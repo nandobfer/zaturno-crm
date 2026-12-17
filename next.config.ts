@@ -14,7 +14,6 @@ const PDF_RUNTIME_FILES = ["./node_modules/.pnpm/pdfkit@*/node_modules/pdfkit/js
 /** Rotas que geram PDF: relatórios, propostas, cotações e quem os chama (assistente, MCP, Agente Vendedor). */
 export const PDF_ROUTES = [
     "/api/[slug]/reports/pdf",
-    "/api/[slug]/reports/[id]/pdf",
     "/api/[slug]/leads/[id]/proposals",
     "/api/[slug]/leads/[id]/proposals/[proposalId]/pdf",
     "/api/[slug]/leads/[id]/proposals/[proposalId]/send",
@@ -48,9 +47,8 @@ const nextConfig: NextConfig = {
         "/api/mcp": ["./aicontext/**/*.md", "./public/brand/*"],
         "/api/assistant/sessions/[id]/messages": ["./aicontext/**/*.md", "./public/brand/*"],
         "/api/assistant/actions/[id]": ["./aicontext/**/*.md", "./public/brand/*"],
-        // Relatórios em PDF (ZC-30): logo de fábrica do Zaturno quando o tema não tem arquivo enviado.
+        // Relatórios em PDF (ZC-30; o download comum `[id]/download` só assina a URL e não entra): logo de fábrica do Zaturno quando o tema não tem arquivo enviado.
         "/api/[slug]/reports/pdf": ["./public/brand/*"],
-        "/api/[slug]/reports/[id]/pdf": ["./public/brand/*"],
         // App instalável (ZC-49): ícones e página offline geram a partir dos arquivos de fábrica quando o Tema não tem envio.
         "/api/platform-theme/pwa-icon/[variant]": ["./public/brand/*"],
         "/offline.html": ["./public/brand/*"],

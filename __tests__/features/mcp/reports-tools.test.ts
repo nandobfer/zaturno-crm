@@ -19,9 +19,10 @@ import { toMessageDto } from '@/features/assistant/server/sessions'
 import { mcpTextResult } from '@/features/mcp/protocol'
 import type { IAssistantToolPart } from '@/lib/db/models/Assistant'
 
-/** Ferramenta `relatorio_pdf_gerar` (ZC-30) e o cartão de arquivo no chat do assistente. */
+/** Ferramentas `relatorio_pdf_gerar` (ZC-30) e `relatorio_planilha_gerar` (ZC-89) e o cartão de arquivo no chat do assistente. */
 
 const tool = MCP_TOOLS.find((item) => item.name === 'relatorio_pdf_gerar')!
+const sheetTool = MCP_TOOLS.find((item) => item.name === 'relatorio_planilha_gerar')!
 const identity = { userId: 'u1', authId: 'a1', sessionId: 's1', displayName: 'Assistente', companySlug: null, companyId: null }
 const routeData = {
   relatorio: { tipo: 'time', titulo: 'Desempenho do time', periodo: '30 dias', resumo: '2 vendedores.', avisos: [] },
@@ -36,9 +37,20 @@ describe('metadados da ferramenta (fixos)', () => {
     expect(toolConfirms(meta!, {})).toBe(false)
   })
 
+  it('ZC-89: planilha — nome, rota, método, grupo, risco, permissões e confirmação desligada; no MCP e no assistente', () => {
+    expect(sheetTool).toMatchObject({ kind: 'route', name: 'relatorio_planilha_gerar', method: 'POST', path: '/[slug]/reports/spreadsheet', dominio: 'relatorios', risco: 'read', permissoes: [] })
+    const meta = assistantToolMetas().find((item) => item.name === 'relatorio_planilha_gerar')
+    expect(meta).toMatchObject({ group: 'relatorios', risk: 'read', permissions: [] })
+    expect(toolConfirms(meta!, {})).toBe(false)
+    const schema = toolJsonSchema(toolInputSchema(sheetTool)) as { properties: Record<string, unknown> }
+    expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(['relatorio', 'formato', 'colunas', 'secao', 'secoes', 'empresa']))
+    expect(sheetTool.description).toContain('XLSX (padrão')
+    expect(sheetTool.description).toContain('CSV')
+  })
+
   it('o grupo tem rótulo legível nos dois mapas (árvore de ferramentas e passo do chat)', () => {
-    expect(MCP_DOMAIN_LABELS.relatorios).toBe('Relatórios em PDF')
-    expect(groupLabelOf('relatorios')).toBe('Relatórios em PDF')
+    expect(MCP_DOMAIN_LABELS.relatorios).toBe('Relatórios e planilhas')
+    expect(groupLabelOf('relatorios')).toBe('Relatórios e planilhas')
     expect(ASSISTANT_DOMAIN_LABELS.relatorios).toEqual({ read: 'Montando o relatório', write: 'Montando o relatório' })
   })
 
@@ -60,6 +72,22 @@ describe('arquivo na conversa (sem link no texto)', () => {
     expect(result.text).not.toContain('https://')
     expect(result.text).toContain('Não escreva link')
     expect(result.text).toContain('2 vendedores.')
+  })
+
+  it('ZC-89: a planilha vira cartão sem páginas; o modelo recebe nome, formato, período e filtros, sem URL', async () => {
+    const sheetData = {
+      relatorio: { tipo: 'resultados', titulo: 'Resultados da empresa', periodo: 'Mês atual · 01/11/2026 a 23/11/2026', filtros: [{ rotulo: 'Filiais', valor: 'Centro' }], resumo: '3 etapas.', avisos: [], formato: 'xlsx', abas: [{ nome: 'Funil', linhas: 3, colunas: 2 }] },
+      arquivo: { id: 'r9', nome: 'resultados-da-empresa-2026-11.xlsx', tamanho: 9_000, paginas: null, formato: 'xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', url: 'https://s3.exemplo/companies/x/reports/r9/a.xlsx?X-Amz-Signature=abc' },
+    }
+    mocks.outcome = { ok: true, status: 200, slug: 'acme', data: sheetData, result: mcpTextResult(JSON.stringify(sheetData)) }
+    const result = await runAppTool(sheetTool, { relatorio: 'resultados' }, identity)
+    expect(result.arquivo).toEqual({ id: 'r9', nome: 'resultados-da-empresa-2026-11.xlsx', tamanho: 9_000, paginas: null, empresa: 'acme' })
+    expect(result.text).not.toContain('https://')
+    expect(result.text).not.toContain('companies/')
+    expect(result.text).toContain('resultados-da-empresa-2026-11.xlsx')
+    expect(result.text).toContain('"formato": "xlsx"')
+    expect(result.text).toContain('01/11/2026 a 23/11/2026')
+    expect(result.text).toContain('Centro')
   })
 
   it('resultado sem arquivo segue como antes', async () => {

@@ -1,10 +1,10 @@
 import { CustomField } from "@/lib/db/models/CustomField"
 import { loggerFor } from "@/lib/logger"
-import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { normalizeText } from "@/lib/constants/ufs"
-import { CUSTOM_FIELDS_EVENT, CUSTOM_FIELD_LIMITS, LIST_TYPES } from "@/features/custom-fields/constants"
+import { CUSTOM_FIELD_LIMITS, LIST_TYPES } from "@/features/custom-fields/constants"
 import { buildCustomFieldValuesSchema, customFieldIssues } from "@/features/custom-fields/schemas"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
+import { publishCustomFieldsUpdated } from "@/features/custom-fields/services/custom-fields-events"
 import type { CustomFieldDto, CustomFieldValue, CustomFieldValues } from "@/features/custom-fields/types"
 
 /**
@@ -59,7 +59,7 @@ export async function saveSourceListOptions(companyId: string, plan: SourceListO
         await CustomField.updateOne({ _id: def.id, companyId }, { $push: { opcoes: { $each: opcoes } } })
         loggerFor({ companyId }).info({ campo: def.chave, opcoes: opcoes.length }, "[fontes] Opções novas no campo da fonte")
     }
-    if (plan.added.length) await publishCompanyEvent({ companyId, filialId: null, event: CUSTOM_FIELDS_EVENT, payload: { entidade: "clientes" } })
+    if (plan.added.length) await publishCustomFieldsUpdated(companyId, "clientes")
 }
 
 /**

@@ -17,6 +17,7 @@ import type { AudienceClientRowDto, AudienceClientsDto, AudienceSampleDto, Reven
 import type { CompanyContext } from "@/lib/auth/context"
 import type { CampaignProductsInput, SegmentInput } from "../schemas"
 import { evaluateAudience, type AudienceClient, type AudienceResult } from "../utils/audience"
+import { clientFieldMatches, precomputeClientFieldMatches } from "./segment-client-fields"
 import { purchaseDay, purchaseMonths, todayBrasilia } from "../utils/purchase-period"
 import { loadUnclosedQuotes, type UnclosedQuotesData } from "@/features/unclosed-quotes/services/unclosed-quotes-service"
 import { clientsMatching, resolveUnclosedFilter } from "@/features/unclosed-quotes/utils/unclosed-quotes"
@@ -71,6 +72,11 @@ export interface PreparedAudience {
     now: Date
     /** Cotações não fechadas da empresa: lidas uma vez só e reaproveitadas pelos públicos prontos. */
     unclosedQuotes?: () => Promise<UnclosedQuotesData>
+    /**
+     * Correspondências dos campos do cliente já calculadas para vários segmentos (ZC-87, cartões dos públicos prontos:
+     * `withClientFieldMatches`), por `clientFieldCriterionKey`. Só os ids ficam retidos, nunca os valores brutos.
+     */
+    clientFieldSets?: ReadonlyMap<string, Set<string>>
 }
 
 /**
@@ -167,6 +173,16 @@ export async function prepareAudience(ctx: CompanyContext, products?: CampaignPr
     let unclosed: Promise<UnclosedQuotesData> | null = null
     const unclosedQuotes = () => (unclosed ??= loadUnclosedQuotes(ctx.companyId, { now, historico }))
     return { clients: result, classificador, historico, escopo, carteiraRestrita: escopo.vendedores !== null, now, unclosedQuotes }
+}
+
+/**
+ * Base preparada com as correspondências dos campos do cliente de vários segmentos (cartões dos públicos prontos, ZC-87):
+ * cada campo é lido uma vez no escopo e os valores brutos são descartados antes do próximo.
+ */
+export async function withClientFieldMatches(ctx: CompanyContext, prepared: PreparedAudience, filtros: ReadonlyArray<SegmentInput["filtros"]>): Promise<PreparedAudience> {
+    const campos = filtros.flatMap((item) => item.camposCliente ?? [])
+    if (!campos.length) return prepared
+    return { ...prepared, clientFieldSets: await precomputeClientFieldMatches(audienceBaseFilter(ctx.companyId, prepared.escopo), campos) }
 }
 
 /**
@@ -277,14 +293,18 @@ export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAu
     const unclosedFilter = effective.filtros.cotacaoNaoFechada
     const unclosedData = unclosedFilter ? await (prepared.unclosedQuotes?.() ?? loadUnclosedQuotes(ctx.companyId, { now: prepared.now, historico })) : null
     const unclosed = unclosedData ? clientsMatching(unclosedData.porCliente, resolveUnclosedFilter(unclosedFilter, todayBrasilia(prepared.now))) : null
+    // Campos do cliente (ZC-87): só consulta quando o segmento os usa; a base do público não carrega `campos`.
+    const fieldFilters = effective.filtros.camposCliente?.filter((campo) => campo.valores.length)
+    const fields = fieldFilters?.length ? await clientFieldMatches(fieldFilters, audienceBaseFilter(ctx.companyId, prepared.escopo), prepared.clientFieldSets) : null
     const clients =
-        regras || periodo || bought || unclosed
+        regras || periodo || bought || unclosed || fields
             ? prepared.clients.map((client) => ({
                   ...client,
                   ...(regras ? { compras: compras.get(client.id) } : {}),
                   ...(periodo ? { comprouNoPeriodo: periodo.has(client.id) } : {}),
                   ...(bought ? { comprouProduto: bought.has(client.id) } : {}),
                   ...(unclosed ? { cotacaoNaoFechada: unclosed.has(client.id) } : {}),
+                  ...(fields ? { camposCliente: Object.fromEntries([...fields].map(([chave, ids]) => [chave, ids.has(client.id)])) } : {}),
               }))
             : prepared.clients
     return {

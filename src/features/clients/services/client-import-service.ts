@@ -481,14 +481,18 @@ export async function importClients(ctx: CompanyContext, rows: RawImportRow[], a
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ ...result, erros: undefined }, "[clients] Importação concluída")
     if (result.criadas > 0) notifyTotalChanged(String(ctx.companyId), "clientes")
-    // Clientes já no funil podem ter mudado nome, cidade, campos e contato principal (card do funil, ZC-46).
-    if (result.atualizadas > 0) {
+    // Clientes já no funil podem ter mudado nome, cidade, campos e contato principal (card do funil, ZC-46). Cliente novo
+    // com campo personalizado também avisa: o público de campanha que filtra por ele recalcula (ZC-87).
+    const newWithFields = valid.some((row) => row.status === "nova" && Object.values(row.dados.campos).some(hasFieldValue))
+    if (result.atualizadas > 0 || newWithFields) {
         // Um evento só, também nos canais das filiais dos clientes (quem só vê a própria filial ouve no canal dela).
         const filiais = [...new Set(clients.flatMap((client) => (client.filialId ? [String(client.filialId)] : [])))]
         await publishClientUpdated(ctx, { clientId: null, filialId: null }, filiais)
     }
     return result
 }
+
+const hasFieldValue = (value: unknown) => value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && value.length === 0)
 
 /**
  * Marca o principal pedido na planilha (pelo celular ou, só com fixo, `fixo:{telefone}`) e garante

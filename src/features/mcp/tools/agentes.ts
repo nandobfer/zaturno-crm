@@ -422,7 +422,8 @@ const assistantTools: McpToolDef[] = [
     customTool({
         name: "agente_assistente_config_ler",
         title: "Configuração do Agente Assistente",
-        description: "Nome de exibição, cor do botão, se está ligado e, só para consulta, as ferramentas desligadas e os ajustes de confirmação do assistente (vale para todas as empresas).",
+        description:
+            "Nome de exibição, cor do botão, se está ligado e, só para consulta, a entrega das ferramentas (sob demanda ou catálogo completo), as ferramentas desligadas e os ajustes de confirmação do assistente (vale para todas as empresas).",
         dominio: "configuracoes",
         risco: "read",
         permissoes: ["integrations.ai.view"],
@@ -430,7 +431,7 @@ const assistantTools: McpToolDef[] = [
         execute: async (_input, { auth }) => {
             assertAssistantSettingsAccess(auth, "integrations.ai.view")
             const { settings } = await (await aiSettings()).loadAiFeature("assistant")
-            return { ligado: settings.enabled, displayName: settings.displayName, fabColor: settings.fabColor, disabledTools: settings.disabledTools, confirmationOverrides: settings.confirmationOverrides }
+            return { ligado: settings.enabled, displayName: settings.displayName, fabColor: settings.fabColor, entregaFerramentas: settings.toolLoading, disabledTools: settings.disabledTools, confirmationOverrides: settings.confirmationOverrides }
         },
     }),
     customTool({

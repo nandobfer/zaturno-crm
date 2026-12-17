@@ -1,5 +1,6 @@
 import type { Trend } from "@/features/dashboard/utils/trend"
-import type { ReportFormat, ReportType } from "./constants"
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import type { ReportFileFormat, ReportFormat, ReportType, SpreadsheetFormat } from "./constants"
 
 /**
  * Modelo do relatório, independente da fonte: os construtores convertem o DTO de cada serviço (ou as seções do
@@ -35,6 +36,13 @@ export type ReportSection =
           total: ReportCell[] | null
           /** Ex.: "Mostrando 2.000 de 2.431 clientes." */
           observacao?: string | null
+          /**
+           * Formato por célula, quando a coluna mistura formatos (ex.: metas em moeda, percentual ou número): o valor
+           * fica cru (número) e cada formato é aplicado na apresentação (PDF) ou na célula (planilha). `null` = o da coluna.
+           */
+          formatos?: Array<Array<ReportFormat | null>> | null
+          /** Permissão além da do tipo que os dados desta tabela exigem (ex.: ranking): o arquivo que a leva passa a exigi-la no download. */
+          exige?: PermissionKey | null
       }
     | { tipo: "texto"; titulo?: string | null; texto: string }
 
@@ -48,6 +56,8 @@ export interface ReportModel {
     titulo: string
     /** Texto do período ("30 dias · 25/10/2026 a 23/11/2026"); `null` = sem recorte de tempo. */
     periodo: string | null
+    /** Dias (AAAA-MM-DD, Brasília) que o período cobre, para o nome da planilha (ZC-89); `null` = sem recorte. */
+    intervalo: { de: string; ate: string } | null
     filtros: ReportFilterLine[]
     secoes: ReportSection[]
     /** Resumo curto para o agente explicar o conteúdo à pessoa. */
@@ -80,17 +90,30 @@ export interface ReportMeta {
     pedido: string | null
 }
 
-/** Arquivo gerado, como volta para o assistente e o MCP. */
+/** Arquivo gerado, como volta para o assistente e o MCP. `paginas`: só no PDF (planilha: `null`). */
 export interface ReportFileDto {
     id: string
     nome: string
     tamanho: number
-    paginas: number
-    contentType: "application/pdf"
+    paginas: number | null
+    formato: ReportFileFormat
+    contentType: string
 }
 
 export interface ReportPdfResponse {
     relatorio: { tipo: ReportType; titulo: string; periodo: string | null; resumo: string; avisos: string[] }
     /** `url`: assinada e curta (para o MCP, que não tem o cartão do chat). */
+    arquivo: ReportFileDto & { url: string }
+}
+
+/** Aba (ou a tabela do CSV) gerada, como volta para o modelo explicar o arquivo. */
+export interface SpreadsheetSheetInfo {
+    nome: string
+    linhas: number
+    colunas: number
+}
+
+export interface ReportSpreadsheetResponse {
+    relatorio: { tipo: ReportType; titulo: string; periodo: string | null; filtros: ReportFilterLine[]; resumo: string; avisos: string[]; formato: SpreadsheetFormat; abas: SpreadsheetSheetInfo[] }
     arquivo: ReportFileDto & { url: string }
 }

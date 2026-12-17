@@ -2,6 +2,7 @@ import { ok } from "@/lib/api/responses"
 import { parseBody, withCompanyRoute } from "@/lib/auth/company-route"
 import { audiencePreviewSchema } from "@/features/campaigns/schemas"
 import { audienceClassificadorSummary, audienceSample, computeAudience, revenueStatus } from "@/features/campaigns/services/audience-service"
+import { withValidClientFields } from "@/features/campaigns/services/segment-client-fields"
 import { purchaseHistoryStatus } from "@/features/purchase-history/services/purchase-history-service"
 import { getPurchaseRules, usesRiskBand } from "@/features/clients/services/purchase-status-service"
 import { purchaseWindowText } from "@/features/clients/constants"
@@ -16,7 +17,8 @@ export const POST = withCompanyRoute(
     async ({ req, ctx }) => {
         const body = await parseBody(req, audiencePreviewSchema)
         if (!body.ok) return body.response
-        const { campanha, ...segment } = body.data
+        const { campanha, ...input } = body.data
+        const segment = await withValidClientFields(ctx.companyId, input)
         const [result, rules, faturamento] = await Promise.all([computeAudience(ctx, segment, campanha), getPurchaseRules(ctx.companyId), revenueStatus(ctx.companyId)])
         return ok({
             clientes: result.clientes,

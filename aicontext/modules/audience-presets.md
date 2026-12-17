@@ -32,6 +32,9 @@ Código: `src/features/audience-presets/` (constantes, schemas, tipos, `services
   editáveis em Configurações, no mesmo grupo da etapa Segmento. O atalho do período **segue relativo** ao
   aplicar o público na campanha (resolvido a cada cálculo do público); depois de aplicar, o usuário ainda troca
   os recortes no próprio filtro.
+- **Dados do cliente** (ZC-87): o filtro por campos de lista do cliente (`camposCliente`, ex.: Categoria) vale no
+  público pronto como na campanha: criar e editar validam o campo e as opções e gravam na grafia do campo (422
+  `SEGMENT_FIELD_INVALID`), e a contagem do cartão aplica o filtro.
 - **Período relativo**: o público guarda o atalho (`periodoCompra: { modo, atalho }`, `presetFiltersSchema`)
   e as datas são calculadas no dia em que é aplicado (`resolvePresetFilters` → `withResolvedDates`). Sem
   atalho, valem as datas escolhidas.
@@ -85,5 +88,5 @@ na campanha não tem chave própria (`campaigns.edit`).
 ## Testes
 
 `__tests__/features/audience-presets/audience-presets.test.ts` (padrões, o sexto padrão e a ordem das empresas
-antigas, criar/duplicado, editar, reordenar, permissões, 404, disponibilidade e período relativo), `__tests__/lib/db/audience-presets-permission-migration.test.ts`
+antigas, criar/duplicado, campos do cliente, editar, reordenar, permissões, 404, disponibilidade e período relativo), `__tests__/lib/db/audience-presets-permission-migration.test.ts`
 e `__tests__/features/campaigns/segment-197-ui.test.tsx` (cartões).

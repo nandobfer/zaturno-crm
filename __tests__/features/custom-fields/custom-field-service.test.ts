@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   dsUpdate: vi.fn(),
   dsFind: vi.fn(),
+  branches: vi.fn(),
+  warn: vi.fn(),
 }))
 const chain = (value: unknown) => {
   const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value) }
@@ -24,9 +26,12 @@ const chain = (value: unknown) => {
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
-vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn() }) }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), error: vi.fn(), warn: mocks.warn }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
-vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish }))
+vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, companyBranchChannel: (c: string, b: string) => `private-company-${c}-branch-${b}` }))
+vi.mock('@/lib/db/models/Branch', () => ({
+  Branch: { find: () => ({ select: () => ({ lean: () => mocks.branches() }) }) },
+}))
 vi.mock('@/features/data-sources/services/data-source-service', () => ({ getEntitySource: mocks.source }))
 // Conector fictício com colunas e painéis: nenhum conector atual tem, mas o mecanismo genérico continua.
 vi.mock('@/features/data-sources/constants', async (importOriginal) => {
@@ -79,6 +84,7 @@ const params = (slug = 'acme') => ({ params: Promise.resolve({ slug }) })
 const STORED = { _id: ID, companyId: IDS.companyA, entidade: 'clientes', chave: 'categoria', rotulo: 'Categoria', descricao: '', tipo: 'lista', opcoes: ['Agro', 'Transportadora'], preenchidoPor: 'usuarios', obrigatorio: false, grupo: '', ordem: 1, usos: {}, arquivadoEm: null }
 
 beforeEach(() => {
+  mocks.branches.mockResolvedValue([{ _id: 'f1' }, { _id: 'f2' }])
   vi.clearAllMocks()
   mocks.find.mockReturnValue([])
   mocks.findOne.mockReturnValue(null)
@@ -121,7 +127,19 @@ describe('criação', () => {
     expect(field).toMatchObject({ chave: 'veiculos_na_frota', tipo: 'numero', preenchidoPor: 'usuarios' })
     expect(mocks.saved).toMatchObject({ ordem: 5, chave: 'veiculos_na_frota' })
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'CampoPersonalizado', acao: 'CRIAR', companyId: IDS.companyA }))
-    expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'custom-fields-updated', companyId: IDS.companyA }))
+    // Também nos canais das filiais: quem só vê a própria filial assina só o canal dela (ZC-87).
+    expect(mocks.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'custom-fields-updated', companyId: IDS.companyA, extraChannels: [`private-company-${IDS.companyA}-branch-f1`, `private-company-${IDS.companyA}-branch-f2`] }),
+    )
+  })
+
+  it('falha só na consulta de filiais: o campo criado volta normalmente, o aviso sai no canal geral e a falha fica no log', async () => {
+    mocks.findOne.mockReturnValue({ ordem: 4 })
+    mocks.branches.mockRejectedValue(new Error('timeout'))
+    const field = await createCustomField(companyCtx(['admin']), customFieldInputSchema.parse({ rotulo: 'Ramo', tipo: 'texto' }))
+    expect(field).toMatchObject({ chave: 'ramo' })
+    expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'custom-fields-updated', companyId: IDS.companyA, extraChannels: [] }))
+    expect(mocks.warn).toHaveBeenCalled()
   })
 
   it('chave gerada do rótulo já usada: ganha _2 (chave digitada nunca muda)', async () => {

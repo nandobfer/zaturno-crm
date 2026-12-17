@@ -17,6 +17,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { goalTypesByIds } from "@/features/goal-types/services/goal-type-service"
 import { assertStage, getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
+import { normalizeSegmentClientFields, withValidClientFields } from "./segment-client-fields"
 import { OPT_OUT_STAGE } from "@/features/funnel/board"
 import type { CampaignStatusFilter } from "../constants"
 import { isReservationHours, type CampaignData, type CampaignProductsInput } from "../schemas"
@@ -220,10 +221,12 @@ export async function toDocument(ctx: CompanyContext, input: Partial<CampaignDat
                 if (key === OPT_OUT_STAGE) throw new DomainError(400, `Opt-out não é uma etapa de público: esses clientes ficam fora de qualquer campanha.`, "INVALID_SEGMENT_STAGE")
             }
         }
+        // Campos do cliente (ZC-87): campo de lista da empresa sem permissão própria; opção fora da lista → 422.
+        const camposCliente = await normalizeSegmentClientFields(ctx.companyId, input.segmento.filtros.camposCliente)
         const lista = input.segmento.lista
         doc.segmento = {
             filiais: input.segmento.filiais === "todas" ? "todas" : input.segmento.filiais.map((id) => new Types.ObjectId(id)),
-            filtros: input.segmento.filtros,
+            filtros: { ...input.segmento.filtros, camposCliente },
             lista: lista?.clientIds.length ? { clientIds: lista.clientIds.map((id) => new Types.ObjectId(id)), arquivo: lista.arquivo, importadaEm: lista.importadaEm ? new Date(lista.importadaEm) : new Date() } : null,
             excluidos: [...new Set(input.segmento.excluidos ?? [])].map((id) => new Types.ObjectId(id)),
             publicoPronto: input.segmento.publicoPronto ?? null,
@@ -284,8 +287,10 @@ export async function publish(ctx: CompanyContext, campaign: Pick<ICampaign, "_i
     await publishCompanyEvent({ companyId: ctx.companyId, filialId: null, event: "campaign-updated", payload: { campaignId: String(campaign._id), status: campaign.status } })
 }
 
-export async function createCampaign(ctx: CompanyContext, input: CampaignData): Promise<CampaignDetailDto> {
+export async function createCampaign(ctx: CompanyContext, received: CampaignData): Promise<CampaignDetailDto> {
     await dbConnect()
+    // Campos do cliente validados e na grafia gravada antes da estimativa: o público estimado usa os mesmos valores gravados.
+    const input = { ...received, segmento: await withValidClientFields(ctx.companyId, received.segmento) }
     const publicoEstimado = await refreshAudience(ctx, input.segmento, productsOfInput(input))
     const document = await toDocument(ctx, input)
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -304,8 +309,9 @@ export async function createCampaign(ctx: CompanyContext, input: CampaignData): 
     throw new DomainError(409, "Não foi possível gerar o código da campanha. Tente novamente.", "CODE_CONFLICT")
 }
 
-export async function updateCampaign(ctx: CompanyContext, id: string, input: Partial<CampaignData>): Promise<CampaignDetailDto> {
+export async function updateCampaign(ctx: CompanyContext, id: string, received: Partial<CampaignData>): Promise<CampaignDetailDto> {
     const current = await findCampaign(ctx, id)
+    const input = received.segmento ? { ...received, segmento: await withValidClientFields(ctx.companyId, received.segmento) } : received
     const mode = campaignEditMode(editModeInput(ctx, current))
     if (mode !== "completo") {
         const message = mode === "alteracao" ? "Campanha em andamento: envie a alteração para aprovação." : (editBlockedReason(editModeInput(ctx, current)) ?? "Edição não permitida")

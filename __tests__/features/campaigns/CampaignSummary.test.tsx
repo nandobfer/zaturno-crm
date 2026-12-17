@@ -247,4 +247,16 @@ describe('resumo da campanha (etapa Confirmar)', () => {
     )
     expect(screen.queryByTestId('summary-unclosed')).toBeNull()
   })
+
+  it('campos do cliente (ZC-87): uma linha por campo com o nome do campo e as opções em chips', async () => {
+    mocks.get.mockImplementation((url: string) => (url.endsWith('/campaigns/client-fields') ? ok([{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado'] }]) : route(url)))
+    render(
+      <QueryClientProvider client={client()}>
+        <CampaignSummary values={{ ...values, segmento: { filiais: 'todas', filtros: { camposCliente: [{ chave: 'categoria', valores: ['Varejo', 'Atacado'] }] } } }} audience={{ clientes: 8, contatos: 10 }} />
+      </QueryClientProvider>,
+    )
+    const chips = await screen.findByRole('list', { name: 'Opções de Categoria' })
+    expect(chips.textContent).toContain('Varejo')
+    expect(chips.textContent).toContain('Atacado')
+  })
 })

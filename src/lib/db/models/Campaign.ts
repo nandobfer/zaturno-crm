@@ -42,6 +42,8 @@ export interface ICampaignSegment {
             productIds?: string[]
             valor?: { de: number | null; ate: number | null } | null
         } | null
+        /** Campos de lista do cliente (ZC-87): chave do campo personalizado e opções (qualquer uma). */
+        camposCliente?: Array<{ chave: string; valores: string[] }>
     }
     /** Clientes importados por planilha: com lista, o público fica restrito a ela. */
     lista?: { clientIds: Types.ObjectId[]; arquivo: string; importadaEm: Date } | null
@@ -188,6 +190,7 @@ const campaignSchema = new Schema<ICampaign>(
                 carteira: { type: Schema.Types.Mixed, default: null },
                 // Filtro ligado sem recortes é um objeto vazio, que o `minimize` do Mongoose apagaria: guarda `{ periodo: null }`.
                 cotacaoNaoFechada: { type: Schema.Types.Mixed, default: null, set: (value: unknown) => (value && typeof value === "object" && !Object.keys(value).length ? { periodo: null } : value) },
+                camposCliente: { type: Schema.Types.Mixed, default: undefined },
             },
             lista: { type: Schema.Types.Mixed, default: null },
             excluidos: { type: [Schema.Types.ObjectId], default: undefined },

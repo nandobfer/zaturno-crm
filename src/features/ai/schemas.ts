@@ -42,7 +42,7 @@ import {
     TRANSCRIPTION_TIMEOUT_MAX,
     TRANSCRIPTION_TIMEOUT_MIN,
 } from "./constants"
-import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_DEFAULT_NAME, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
+import { ASSISTANT_DEFAULT_FAB_COLOR, ASSISTANT_DEFAULT_NAME, ASSISTANT_DEFAULT_TOOL_LOADING, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TOOL_LOADING_MODES, ASSISTANT_TITLE_INSTRUCTIONS_MAX, DEFAULT_ASSISTANT_INSTRUCTIONS, DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS } from "@/features/assistant/constants"
 import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINE_IDS } from "@/lib/web-search/registry"
 import {
     CLIENT_DATA_FIELDS,
@@ -316,6 +316,8 @@ export const assistantFeatureSchema = z
         titleInstructions: z.string().trim().min(1, "Informe as instruções do título").max(ASSISTANT_TITLE_INSTRUCTIONS_MAX, "Até 4.000 caracteres"),
         disabledTools: z.array(z.string().trim().min(1).max(120)).max(500),
         confirmationOverrides: z.record(z.string().trim().min(1).max(120), z.boolean()),
+        /** Entrega das ferramentas ao modelo (ZC-88): `dynamic` (núcleo + busca sob demanda) ou `full` (catálogo inteiro). */
+        toolLoading: z.enum(ASSISTANT_TOOL_LOADING_MODES, { error: "Escolha como entregar as ferramentas" }),
     })
     .superRefine((value, ctx) => {
         requireModelWhenEnabled(value, ctx)
@@ -342,6 +344,7 @@ export const DEFAULT_ASSISTANT_FEATURE: AssistantFeatureSettings = {
     titleInstructions: DEFAULT_ASSISTANT_TITLE_INSTRUCTIONS,
     disabledTools: [],
     confirmationOverrides: {},
+    toolLoading: ASSISTANT_DEFAULT_TOOL_LOADING,
 }
 
 /** Uso "Resumo" (acabamento da necessidade da nota de passagem) — mesmo schema na tela e na API. */

@@ -37,6 +37,11 @@ export interface IAssistantSession {
     /** `guia`: sessão de um guia de primeiros passos (ZC-24); registro antigo sem o campo é conversa. */
     tipo?: "conversa" | "guia"
     guiaId?: Types.ObjectId | null
+    /**
+     * Ferramentas carregadas sob demanda nesta conversa (ZC-88), na ordem de carga (é a ordem em que vão ao provedor).
+     * Revalidadas pelo perfil a cada turno; teto com LRU. Só servidor: nunca entra em DTO, stream ou evento.
+     */
+    loadedTools?: { name: string; lastUsedAt: Date }[]
     createdAt: Date
     updatedAt: Date
 }
@@ -59,6 +64,7 @@ const sessionSchema = new Schema<IAssistantSession>(
         lastMessageAt: { type: Date, default: () => new Date() },
         tipo: { type: String, enum: ["conversa", "guia"], default: "conversa" },
         guiaId: { type: Schema.Types.ObjectId, ref: "Guide", default: null },
+        loadedTools: { type: [{ name: String, lastUsedAt: Date, _id: false }], default: [] },
     },
     { collection: "assistant_sessions", timestamps: true },
 )
@@ -114,7 +120,22 @@ export interface IAssistantMessage {
     usage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null
     durationMs: number | null
     model: string | null
+    /** Contagens do turno sobre a entrega das ferramentas (ZC-88): só números, nunca nomes; fora do DTO. */
+    toolStats?: IAssistantToolStats | null
     createdAt: Date
+}
+
+export interface IAssistantToolStats {
+    modo: "dynamic" | "full"
+    etapas: number
+    ferramentasPorEtapa: number[]
+    tokensEntradaPorEtapa: number[]
+    carregadasNoInicio: number
+    carregadasNoTurno: number
+    buscas: number
+    cargas: number
+    descartadasNaRevalidacao: number
+    chamadasMcpExterno: number
 }
 
 const messageSchema = new Schema<IAssistantMessage>(
@@ -133,6 +154,7 @@ const messageSchema = new Schema<IAssistantMessage>(
         usage: { type: Schema.Types.Mixed, default: null },
         durationMs: { type: Number, default: null },
         model: { type: String, default: null },
+        toolStats: { type: Schema.Types.Mixed, default: null },
     },
     { collection: "assistant_messages", timestamps: { createdAt: true, updatedAt: false } },
 )

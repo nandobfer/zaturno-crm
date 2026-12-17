@@ -389,6 +389,8 @@ export async function createClient(
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ clientId: String(client._id) }, "[clients] Cliente cadastrado")
     notifyTotalChanged(String(ctx.companyId), "clientes")
+    // Cliente novo com campo personalizado: o público de campanha que filtra por ele recalcula (ZC-87).
+    if (campos && Object.keys(campos.depois).length) await publishClientUpdated(ctx, { clientId: String(client._id), filialId: input.filialId })
     return getClient(ctx, String(client._id))
 }
 

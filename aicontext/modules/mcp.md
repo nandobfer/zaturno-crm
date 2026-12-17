@@ -421,6 +421,7 @@ Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` f
 | `campanhas_custo_real` | leitura | `dashboard.campaigns.costs` | `GET /api/{slug}/campaigns/{id}/cost` (ZC-37) |
 | `campanhas_templates_whatsapp` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/whatsapp-templates` |
 | `campanhas_categorias_produto` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/product-categories` |
+| `campanhas_campos_cliente` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/client-fields` (campos de lista do cliente para `filtros.camposCliente`, ZC-87) |
 | `campanhas_sugestoes_cidade` | leitura | `campaigns.edit` | `GET /api/{slug}/campaigns/city-suggestions` |
 | `campanhas_demanda_estoque` | leitura | `campaigns.view` | `POST /api/{slug}/campaigns/stock-demand` |
 | `campanhas_submeter` | escrita | `campaigns.submit` | `POST /api/{slug}/campaigns/{id}/submit` |
@@ -655,21 +656,24 @@ público muda na hora. Igual à vigente → 400 `LANDING_UNCHANGED`; corrida →
 (`LandingPagePlataforma`/`PUBLICAR`, com a origem MCP ou assistente) e o evento `landing-published` são os da rota. Ver
 `modules/landing.md`.
 
-### Relatórios em PDF (`relatorios`, ZC-30)
+### Relatórios e planilhas (`relatorios`, ZC-30 e ZC-89)
 
 | Ferramenta | Risco | Permissão | Rota espelhada |
 |---|---|---|---|
 | `relatorio_pdf_gerar` | leitura (confirmação desligada) | nenhuma na ferramenta; a rota exige a permissão da área de cada tipo (`personalizado`: só o acesso à empresa) | `POST /api/{slug}/reports/pdf` |
+| `relatorio_planilha_gerar` | leitura (confirmação desligada) | nenhuma na ferramenta; a rota exige a permissão da área de cada tipo (`personalizado`: só o acesso à empresa) | `POST /api/{slug}/reports/spreadsheet` |
 
-Gera o PDF com a identidade da empresa e do Zaturno, guarda na pasta da empresa e devolve resumo, avisos e o arquivo
-com uma URL assinada curta (10 min). No assistente, a URL sai do texto do modelo e o arquivo vira cartão no chat. O
-download posterior (`GET /api/{slug}/reports/{id}/pdf`) não é espelhado. Detalhes em `modules/reports.md`.
+O PDF sai com a identidade da empresa e do Zaturno; a planilha, em XLSX (padrão) ou CSV, com os mesmos tipos e filtros
+e o `personalizado` com qualquer dado que o agente consultou. As duas guardam o arquivo na pasta da empresa e devolvem
+resumo, avisos e o arquivo com uma URL assinada curta (10 min); a planilha devolve também formato, filtros e abas. No
+assistente, a URL sai do texto do modelo e o arquivo vira cartão no chat. O download posterior, comum aos formatos
+(`GET /api/{slug}/reports/{id}/download`), não é espelhado. Detalhes em `modules/reports.md`.
 
 ## O que fica fora do MCP, e por quê
 
 | Fora | Motivo |
 |---|---|
-| Importações (planilhas), exportações e PDFs | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela. Única exceção: a **geração** do relatório em PDF (`POST /[slug]/reports/pdf`, ZC-30), que devolve JSON; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
+| Importações (planilhas), exportações, PDFs e downloads | Arquivo e ação em massa; o fluxo prévia → confirmação é da tela. Únicas exceções: a **geração** do relatório em PDF (`POST /[slug]/reports/pdf`, ZC-30) e em planilha (`POST /[slug]/reports/spreadsheet`, ZC-89), que devolvem JSON; o download (`/reports/[id]/download`) segue fora; o `FORBIDDEN_PATHS` do teste do registry guarda o padrão |
 | Lotes (`leads/bulk`, `assign-bulk`, `round-robin`, `alerts/bulk-ignore`, atribuição de conversas em lote, `portfolios/transfer`) | Nada de ação em massa implícita |
 | Uploads e mídia (URLs de upload, imagens, logo, capa, mídia de mensagem, transcrição) | Binário por URL assinada do S3 |
 | Check-in e check-out de visita | Exige presença física (localização e foto) |
