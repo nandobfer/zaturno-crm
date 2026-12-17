@@ -3,6 +3,7 @@ import { AuthorizationError } from "@/lib/auth/errors"
 import { parseBody, withCompanyRoute } from "@/lib/auth/company-route"
 import { audiencePreviewSchema } from "@/features/campaigns/schemas"
 import { campaignStockDemand } from "@/features/campaigns/services/stock-demand-service"
+import { withValidClientFields } from "@/features/campaigns/services/segment-client-fields"
 
 export const runtime = "nodejs"
 
@@ -17,7 +18,7 @@ export const POST = withCompanyRoute(
         if (!ctx.can("stock.view")) throw new AuthorizationError(403)
         const body = await parseBody(req, audiencePreviewSchema)
         if (!body.ok) return body.response
-        return ok(await campaignStockDemand(ctx, body.data))
+        return ok(await campaignStockDemand(ctx, await withValidClientFields(ctx.companyId, body.data)))
     },
     { permission: "campaigns.view" },
 )

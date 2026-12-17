@@ -10,7 +10,8 @@ import { filterKindFor, type CustomFieldFilter } from "../../filters"
 import type { CustomFieldDto } from "../../types"
 
 interface CustomFieldFilterInputProps {
-    def: CustomFieldDto
+    /** Só o que o controle usa: a lista de clientes passa o campo inteiro; o segmento da campanha, o resumo do campo. */
+    def: Pick<CustomFieldDto, "chave" | "rotulo" | "tipo" | "opcoes">
     value: CustomFieldFilter | null
     /** `null` = sem filtro neste campo. */
     onChange: (filter: CustomFieldFilter | null) => void

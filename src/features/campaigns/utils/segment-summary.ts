@@ -5,6 +5,7 @@ import { FREQUENCY_BAND_LABEL } from "../constants"
 import type { PurchaseRuleInput, SegmentInput } from "../schemas"
 import { classificadorSegmentParts } from "@/features/classificador/utils/segment-text"
 import { unclosedQuoteSentence } from "@/features/unclosed-quotes/utils/unclosed-quotes-text"
+import { CLIENT_FIELD_FALLBACK_LABEL, clientFieldValuesText } from "./client-field-filter"
 
 const plural = (count: number, singular: string, pluralForm: string) => `${count.toLocaleString("pt-BR")} ${count === 1 ? singular : pluralForm}`
 
@@ -39,15 +40,20 @@ export interface SegmentSummaryOptions {
     classificadorClasses?: ReadonlyMap<string, string>
     /** Nome da coluna do funil da empresa pela chave; sem ele, os nomes de fábrica. */
     stageLabel?: (key: string) => string
+    /** Rótulo do campo do cliente pela chave; sem ele, "Campo do cliente". */
+    clientFieldLabel?: (chave: string) => string | undefined
 }
 
-export function segmentSummary(segment: SegmentInput | undefined, { productName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage) }: SegmentSummaryOptions = {}): string {
+export function segmentSummary(segment: SegmentInput | undefined, { productName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage), clientFieldLabel }: SegmentSummaryOptions = {}): string {
     if (!segment) return ""
     const { filiais, filtros } = segment
     const parts = [filiais === "todas" ? "Todas as filiais" : plural(filiais.length, "filial", "filiais")]
     if (filtros.ufs?.length) parts.push(filtros.ufs.join(", "))
     if (filtros.cidades?.length) parts.push(filtros.cidades.length <= 2 ? filtros.cidades.join(", ") : plural(filtros.cidades.length, "cidade", "cidades"))
     if (filtros.etapas?.length) parts.push(filtros.etapas.map(stageLabel).join(", "))
+    for (const campo of filtros.camposCliente ?? []) {
+        if (campo.valores.length) parts.push(`${clientFieldLabel?.(campo.chave) ?? CLIENT_FIELD_FALLBACK_LABEL}: ${clientFieldValuesText(campo.valores)}`)
+    }
     if (filtros.interesseMin) parts.push(`Interesse ${filtros.interesseMin}+`)
     if (filtros.campanhasAnteriores?.length) parts.push(`Participou de ${plural(filtros.campanhasAnteriores.length, "campanha", "campanhas")}`)
     if (filtros.situacaoCompra?.length) parts.push(filtros.situacaoCompra.map((status) => PURCHASE_STATUS_LABELS[status]).join(", "))

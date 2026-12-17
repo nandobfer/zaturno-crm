@@ -48,6 +48,10 @@ vi.mock('@/features/campaigns/services/channel-limit-service', () => ({ getChann
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ WHATSAPP_NUMBER_REQUIRED: 'WHATSAPP_NUMBER_REQUIRED', requireCompanyNumber: mocks.requireNumber, findCompanyNumberDoc: async () => null }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([]) } }))
+vi.mock('@/lib/db/models/CustomField', () => ({
+  CustomField: { find: () => chain([{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null, usos: { filtro: true } }]) },
+}))
+vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(() => mocks.branches) } }))
 vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain(() => mocks.products) } }))
@@ -335,5 +339,28 @@ describe('campanha agendada', () => {
     mocks.campaign = campaign({ status: 'agendada', disparo: {} })
     await updateCampaign(companyCtx(['gerente']), ID, { nome: 'Outro nome' })
     expect(mocks.campaign.status).toBe('rascunho')
+  })
+})
+
+describe('campos do cliente no segmento (ZC-87)', () => {
+  const categoria = (...valores: string[]) => ({ filiais: 'todas' as const, filtros: { camposCliente: [{ chave: 'categoria', valores }] } })
+
+  it('editar: a estimativa usa a mesma grafia gravada (opção sem acento/caixa)', async () => {
+    await updateCampaign(companyCtx(['gerente']), ID, { segmento: categoria('INDUSTRIA') })
+    expect(mocks.audience).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ filtros: { camposCliente: [{ chave: 'categoria', valores: ['Indústria'] }] } }), expect.anything(), undefined)
+    expect((mocks.campaign!.segmento as { filtros: unknown }).filtros).toMatchObject({ camposCliente: [{ chave: 'categoria', valores: ['Indústria'] }] })
+  })
+
+  it('aprovar congela o público calculado com o filtro gravado e grava só esses destinatários', async () => {
+    const cliente = 'a1'.repeat(12)
+    mocks.campaign = campaign({
+      whatsappNumberId: NUMBER, status: 'aguardando_aprovacao', submetidaPor: OTHER, segmento: categoria('Varejo'),
+      template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING', variaveis: { 'body.1': { tipo: 'campanha', campo: 'nome' } } },
+    })
+    mocks.audience.mockResolvedValue({ clientes: 1, contatos: 1, exclusoes: {}, incluidos: [{ id: cliente, contatos: [{ id: 'b1'.repeat(12), whatsappValido: true }] }] })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).resolves.toMatchObject({ status: 'agendada' })
+    expect(mocks.audience.mock.calls[0]![1]).toMatchObject({ filtros: { camposCliente: [{ chave: 'categoria', valores: ['Varejo'] }] } })
+    const recipients = mocks.insertMany.mock.calls.flatMap(([docs]) => docs as Array<{ clientId: unknown }>)
+    expect(recipients.map((doc) => String(doc.clientId))).toEqual([cliente])
   })
 })

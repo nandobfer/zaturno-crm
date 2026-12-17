@@ -31,7 +31,16 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, companyBranchChannel: (c: string, b: string) => `private-company-${c}-branch-${b}` }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(() => []) } }))
-vi.mock('@/features/campaigns/services/audience-service', () => ({ prepareAudience: mocks.prepare, evaluatePrepared: mocks.evaluate, revenueStatus: mocks.revenue }))
+vi.mock('@/lib/db/models/CustomField', () => ({
+  CustomField: { find: () => chain(() => [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null, usos: { filtro: true } }]) },
+}))
+vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
+vi.mock('@/features/campaigns/services/audience-service', () => ({
+  prepareAudience: mocks.prepare,
+  evaluatePrepared: mocks.evaluate,
+  revenueStatus: mocks.revenue,
+  withClientFieldMatches: async (_ctx: unknown, prepared: unknown) => prepared,
+}))
 vi.mock('@/features/clients/services/purchase-status-service', () => ({ getPurchaseRules: mocks.rules, usesRiskBand: (rules: { risco: boolean }) => rules.risco }))
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ companyHasSentQuote: mocks.sentQuote }))
 vi.mock('@/lib/db/models/AudiencePreset', () => {
@@ -150,6 +159,19 @@ describe('públicos prontos (Configurações › Públicos prontos, #197)', () =
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ companyId: IDS.companyA, entidade: 'PublicoPronto', acao: 'CRIAR' }))
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'audience-presets-updated' }))
     expect((await POST(body('POST', { nome: 'PNEUS DE CÁRGA', icone: 'truck', filtros: { situacaoCompra: ['ativo'] } }), params)).status).toBe(409)
+  })
+
+  it('campos do cliente (ZC-87): gravados na grafia do campo e opção fora da lista → 422; a contagem do cartão recebe o filtro', async () => {
+    mocks.requireCompany.mockResolvedValue(companyCtx(['diretoria']))
+    const created = await POST(body('POST', { nome: 'Indústrias', icone: 'users', filtros: { camposCliente: [{ chave: 'categoria', valores: ['industria'] }] } }), params)
+    expect(created.status).toBe(201)
+    expect((await created.json()).data.filtros).toEqual({ camposCliente: [{ chave: 'categoria', valores: ['Indústria'] }] })
+    const invalid = await POST(body('POST', { nome: 'Governo', icone: 'users', filtros: { camposCliente: [{ chave: 'categoria', valores: ['Governo'] }] } }), params)
+    expect(invalid.status).toBe(422)
+    expect(await invalid.json()).toMatchObject({ error: 'Categoria: "Governo" não é uma opção do campo.' })
+    mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+    await READY(body('POST', { filiais: 'todas', lista: null }, 'http://x/api/acme/campaigns/ready-audiences'), params)
+    expect(mocks.evaluate).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ filtros: { camposCliente: [{ chave: 'categoria', valores: ['Indústria'] }] } }), undefined)
   })
 
   it('editar e desativar com auditoria; reordenar exige a lista inteira; id de outra empresa → 404', async () => {

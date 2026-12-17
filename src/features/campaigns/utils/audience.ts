@@ -40,6 +40,8 @@ export interface AudienceSegment {
         carteira?: { vendedores: string[]; incluirBolsao: boolean } | null
         /** Cotação não fechada: o serviço resolve em `AudienceClient.cotacaoNaoFechada`. Ligado = objeto. */
         cotacaoNaoFechada?: UnclosedQuoteFilter | null
+        /** Campos de lista do cliente (ZC-87): o serviço resolve em `AudienceClient.camposCliente`. */
+        camposCliente?: Array<{ chave: string; valores: string[] }>
     }
     lista?: { clientIds: string[] } | null
     /** Clientes tirados à mão (#197). */
@@ -82,6 +84,8 @@ export interface AudienceClient {
     comprouProduto?: boolean
     /** Cliente com cotação não fechada que atende aos recortes (`undefined` sem o filtro). */
     cotacaoNaoFechada?: boolean
+    /** Por chave do campo: o cliente tem alguma das opções do filtro (`undefined` sem o filtro). */
+    camposCliente?: Record<string, boolean>
 }
 
 export type ExclusionReason = "foraFiliais" | "foraLista" | "foraFiltros" | "semWhatsapp" | "optOut" | "tiradosMao"
@@ -89,7 +93,10 @@ export type ExclusionReason = "foraFiliais" | "foraLista" | "foraFiltros" | "sem
 export const EXCLUSION_ORDER: readonly ExclusionReason[] = ["foraFiliais", "foraLista", "foraFiltros", "semWhatsapp", "optOut", "tiradosMao"]
 
 /** Filtro preenchido, como o painel mostra: cada regra de compra é uma linha (`compraProdutos:0`). */
-export type AppliedFilterKey = Exclude<keyof AudienceSegment["filtros"], "compraProdutos"> | `compraProdutos:${number}`
+export type AppliedFilterKey = Exclude<keyof AudienceSegment["filtros"], "compraProdutos" | "camposCliente"> | `compraProdutos:${number}` | `camposCliente:${string}`
+
+/** Chave do painel de um campo do cliente (cada campo é uma linha em "Filtros aplicados"). */
+export const clientFieldFilterKey = (chave: string): AppliedFilterKey => `camposCliente:${chave}`
 
 export interface AudienceResult {
     clientes: number
@@ -133,6 +140,9 @@ export function failingFilters(client: AudienceClient, filtros: AudienceSegment[
     if (filtros.cidades?.length && !filtros.cidades.map(norm).includes(norm(client.cidade))) failing.push("cidades")
     if (filtros.ufs?.length && !filtros.ufs.includes(client.uf.toUpperCase())) failing.push("ufs")
     if (filtros.etapas?.length && (!client.etapa || !filtros.etapas.includes(client.etapa))) failing.push("etapas")
+    for (const campo of filtros.camposCliente ?? []) {
+        if (campo.valores.length && client.camposCliente?.[campo.chave] !== true) failing.push(clientFieldFilterKey(campo.chave))
+    }
     if (filtros.interesseMin !== null && filtros.interesseMin !== undefined && filtros.interesseMin > 0 && (client.interesse ?? 0) < filtros.interesseMin) failing.push("interesseMin")
     if (filtros.campanhasAnteriores?.length && !client.campanhas.some((id) => filtros.campanhasAnteriores!.includes(id))) failing.push("campanhasAnteriores")
     if (filtros.situacaoCompra?.length && !filtros.situacaoCompra.includes(client.situacaoCompra)) failing.push("situacaoCompra")

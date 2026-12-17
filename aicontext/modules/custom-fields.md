@@ -10,8 +10,8 @@ Decisões que orientam o módulo:
   único gerador de schema (`buildCustomFieldsSchema`) valida tela, API, planilha e motor.
 - **Cada campo tem um dono** (pessoas ou a fonte dona dos clientes); a fonte nunca sobrescreve campo das
   pessoas.
-- Vertente é modelo copiável de campos, nunca herança. Lead e oferta não têm campos; campanha e template
-  não os usam.
+- Vertente é modelo copiável de campos, nunca herança. Lead e oferta não têm campos; o template não os usa e
+  o segmento da campanha usa só os de lista como filtro (ZC-87).
 
 Cada empresa define os dados próprios do cliente (white label): categoria, tamanho da frota, limite de
 crédito… Os **valores ficam gravados no próprio cliente** (`clients.campos`), diferente dos painéis
@@ -19,7 +19,8 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 
 > Estado atual: definição e preenchimento **manual** (fase 2), mecanismo de colunas da fonte (3a, sem
 > conector que o use hoje), entrada pela **API de entrada** (3b) e pela **planilha** (3c), e **coluna e filtro** na lista de clientes (fase 4).
-> Campanha (segmento) e template **não** usam campos personalizados.
+> O **segmento da campanha** (e os públicos prontos) filtra pelos campos de **lista** do cliente com "Filtro na lista"
+> (ZC-87, ver "Uso"); o template **não** usa campos personalizados.
 > **Painéis da fonte** ligados/desligados e ordenados por empresa (fase 5). Falta: campos no contato (5b).
 
 ## Onde fica
@@ -153,7 +154,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 ## Uso (fase 4)
 
 Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, coluna e `validFieldFilters`)
-(campanha e template não usam). Filtro (`filters.ts`, puro) —
+(o template não usa; o segmento da campanha usa só os de lista — item "Segmento da campanha" abaixo). Filtro (`filters.ts`, puro) —
 `CustomFieldFilter` pelo tipo do campo (`filterKindFor`):
 
 | Tipo do campo | Filtro | URL (`campos=`, separados por vírgula) |
@@ -181,6 +182,16 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   tem, arquivado nunca — e devolve as definições em `FunnelDto.camposCard` e os valores em
   `LeadCardDto.camposFunil` (ver `funnel.md`, "Card do kanban"). Lead sem cliente não lê campos. Independente
   do destaque da ficha (`apresentacao.destaque`).
+
+- **Segmento da campanha (ZC-87)**: o grupo "Dados do cliente" da etapa Segmento (e dos públicos prontos) oferece os
+  campos de cliente **Lista** e **Lista múltipla** ativos com `usos.filtro` e sem `permissao`
+  (`GET /api/{slug}/campaigns/client-fields`), com o mesmo `CustomFieldFilterInput` (opções) da lista de clientes. O
+  cálculo **não** usa a consulta exata da lista (`fieldFilterQuery`, `campos.{chave} $in`): `clientFieldMatches` lê o
+  valor do campo dos clientes da base do escopo (`campos.{chave} $exists`, um campo por vez, sem reter os valores brutos;
+  nos públicos prontos, uma leitura por campo para todos os cartões) e compara com `normalizeText` nos próprios registros (ver `campaigns.md`, "Dados do cliente"). Desmarcar "Filtro na lista" ou arquivar tira o campo da tela, mas o
+  filtro já gravado numa campanha ou público pronto continua valendo (só com as opções gravadas; filtro novo exige o
+  campo elegível). A busca aceita as grafias gravadas que diferem da opção só em acento e
+  caixa (opção que mudou só de grafia), pela mesma regra das opções da definição. Regras em `campaigns.md`, "Dados do cliente".
 
 ## Link no valor de campo Texto (ZC-68)
 
@@ -270,7 +281,9 @@ Todas por `withCompanyRoute` (401 → 404 genérica → 403); campo de outra emp
 
 - Auditoria `CampoPersonalizado`: `CRIAR`, `ATUALIZAR` (antes/depois; arquivar/restaurar aparece em
   `arquivado`) e a ordem (`entidadeId: "ordem"`).
-- `custom-fields-updated` `{ entidade }` em `private-company-{id}-all` (definições mudaram): a aba,
+- `custom-fields-updated` `{ entidade }` em `private-company-{id}-all` **e nos canais de todas as filiais**
+  (`publishCustomFieldsUpdated`; quem só vê a própria filial assina só o canal dela — ZC-87; nunca lança: sem as
+  filiais, publica só no `-all` e registra a falha no log, sem derrubar a gravação) (definições mudaram): a aba,
   a ficha e o formulário refazem (`useCustomFieldsRealtime`), e o quadro do funil também (`useFunnelRealtime`,
   campos do card).
 - Log Pino com `companyId` na criação.

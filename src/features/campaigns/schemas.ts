@@ -11,6 +11,10 @@ import { PURCHASE_PERIOD_MODES, PURCHASE_PERIOD_SHORTCUTS, purchasePeriodIssues,
 
 /** Schemas de campanha (API e assistente). O template é opcional no rascunho e exigido ao submeter. */
 
+/** Filtro "Dados do cliente" (ZC-87): campos de lista e opções por campo. */
+export const SEGMENT_FIELDS_MAX = 10
+export const SEGMENT_FIELD_OPTIONS_MAX = 100
+
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o formato HH:MM")
 /** Dia `yyyy-MM-dd` (horário de Brasília). */
@@ -122,6 +126,20 @@ const segmentFiltersShape = {
     carteira: sellerFilterSchema.nullable().optional(),
     /** Cotação não fechada: ligado = objeto (vazio traz todos); o período por atalho fica relativo. */
     cotacaoNaoFechada: unclosedQuoteFilterSchema.nullable().optional(),
+    /** Campos de lista do cliente (ZC-87): cada campo soma (E); dentro dele, qualquer opção (OU). Validado no serviço. */
+    camposCliente: z
+        .array(
+            z.object({
+                chave: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Campo inválido"),
+                valores: z
+                    .array(z.string().trim().min(1).max(60))
+                    .min(1, "Escolha ao menos uma opção")
+                    .max(SEGMENT_FIELD_OPTIONS_MAX, `Máximo de ${SEGMENT_FIELD_OPTIONS_MAX} opções por campo`),
+            }),
+        )
+        .max(SEGMENT_FIELDS_MAX, `Máximo de ${SEGMENT_FIELDS_MAX} campos do cliente`)
+        .refine((campos) => new Set(campos.map((campo) => campo.chave)).size === campos.length, { message: "Cada campo do cliente pode aparecer uma vez" })
+        .optional(),
 }
 
 export const segmentFiltersSchema = z.object(segmentFiltersShape)

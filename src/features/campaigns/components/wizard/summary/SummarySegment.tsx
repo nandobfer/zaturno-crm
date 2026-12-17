@@ -15,6 +15,7 @@ import { purchaseRuleSummary } from "../../../utils/segment-summary"
 import { purchasePeriodSummary } from "../../../utils/purchase-period"
 import { filterText, revenueSummary } from "../../../utils/segment-filters"
 import { useSegmentNames } from "../../../hooks/useSegmentNames"
+import { CLIENT_FIELD_FALLBACK_LABEL } from "../../../utils/client-field-filter"
 import { unclosedQuoteText } from "@/features/unclosed-quotes/utils/unclosed-quotes-text"
 
 /** Segmento: filiais (chips por nome), filtros ativos (inclusive as regras de "Compra de produtos" e os do #197), tirados à mão e a regra fixa de opt-out. */
@@ -62,6 +63,11 @@ export function SummarySegment({ segmento }: { segmento: CampaignInput["segmento
             <SummaryRow label="Etapa do funil">
                 <ReadOnlyChips items={(filtros.etapas ?? []).map((stage) => names.stageLabel?.(stage) ?? stage)} empty="Todas as etapas" />
             </SummaryRow>
+            {(filtros.camposCliente ?? []).map((campo) => (
+                <SummaryRow key={campo.chave} label={names.clientFieldLabel?.(campo.chave) ?? CLIENT_FIELD_FALLBACK_LABEL}>
+                    <ReadOnlyChips items={campo.valores} aria-label={`Opções de ${names.clientFieldLabel?.(campo.chave) ?? CLIENT_FIELD_FALLBACK_LABEL}`} />
+                </SummaryRow>
+            ))}
             <SummaryRow label="Situação de compra">
                 <ReadOnlyChips items={(filtros.situacaoCompra ?? []).map((status) => PURCHASE_STATUS_LABELS[status])} empty="Todas as situações" />
             </SummaryRow>

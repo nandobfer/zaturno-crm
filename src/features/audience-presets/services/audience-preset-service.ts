@@ -9,7 +9,8 @@ import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { loggerFor } from "@/lib/logger"
 import { companyBranchChannel, publishCompanyEvent } from "@/lib/pusher/channels"
 import { presetFiltersSchema, type PresetFiltersInput, type SegmentInput } from "@/features/campaigns/schemas"
-import { evaluatePrepared, prepareAudience, revenueStatus } from "@/features/campaigns/services/audience-service"
+import { evaluatePrepared, prepareAudience, revenueStatus, withClientFieldMatches } from "@/features/campaigns/services/audience-service"
+import { normalizeSegmentClientFields } from "@/features/campaigns/services/segment-client-fields"
 import { todayBrasilia, withResolvedDates } from "@/features/campaigns/utils/purchase-period"
 import { getPurchaseRules, usesRiskBand } from "@/features/clients/services/purchase-status-service"
 import { companyHasSentQuote } from "@/features/unclosed-quotes/services/unclosed-quotes-service"
@@ -87,6 +88,13 @@ async function notify(ctx: CompanyContext, presetId: string) {
     })
 }
 
+/** Campos do cliente validados e na grafia da definição (ZC-87), como na campanha; sem eles, a chave some. */
+async function withClientFields(companyId: string, filtros: AudiencePresetData["filtros"]): Promise<AudiencePresetData["filtros"]> {
+    const { camposCliente, ...rest } = filtros
+    const normalized = await normalizeSegmentClientFields(companyId, camposCliente)
+    return normalized ? { ...rest, camposCliente: normalized } : rest
+}
+
 const auditView = (item: Pick<IAudiencePreset, "nome" | "descricao" | "icone" | "filtros" | "ativo">) => ({ nome: item.nome, descricao: item.descricao, icone: item.icone, filtros: item.filtros, ativo: item.ativo })
 
 export async function createAudiencePreset(ctx: CompanyContext, input: AudiencePresetData): Promise<AudiencePresetDto> {
@@ -95,7 +103,8 @@ export async function createAudiencePreset(ctx: CompanyContext, input: AudienceP
     if (await AudiencePreset.exists({ companyId: ctx.companyId, chave })) throw duplicate()
     if ((await AudiencePreset.countDocuments({ companyId: ctx.companyId })) >= AUDIENCE_PRESETS_MAX) throw new DomainError(409, `Limite de ${AUDIENCE_PRESETS_MAX} públicos prontos: desative ou edite um existente.`, "AUDIENCE_PRESET_LIMIT")
     const last = await AudiencePreset.findOne({ companyId: ctx.companyId }).sort({ ordem: -1 }).select("ordem").lean()
-    const item = new AudiencePreset({ companyId: ctx.companyId, nome: input.nome, chave, descricao: input.descricao, icone: input.icone, filtros: input.filtros, ativo: input.ativo, ordem: (last?.ordem ?? 0) + 1, padrao: null })
+    const filtros = await withClientFields(ctx.companyId, input.filtros)
+    const item = new AudiencePreset({ companyId: ctx.companyId, nome: input.nome, chave, descricao: input.descricao, icone: input.icone, filtros, ativo: input.ativo, ordem: (last?.ordem ?? 0) + 1, padrao: null })
     item.set("_auditContext", createAuditContext(ctx.auth.authId))
     try {
         await item.save()
@@ -122,7 +131,10 @@ export async function updateAudiencePreset(ctx: CompanyContext, id: string, inpu
     }
     if (input.descricao !== undefined && input.descricao !== current.descricao) $set.descricao = input.descricao
     if (input.icone !== undefined && input.icone !== current.icone) $set.icone = input.icone
-    if (input.filtros !== undefined && JSON.stringify(input.filtros) !== JSON.stringify(current.filtros)) $set.filtros = input.filtros
+    if (input.filtros !== undefined) {
+        const filtros = await withClientFields(ctx.companyId, input.filtros)
+        if (JSON.stringify(filtros) !== JSON.stringify(current.filtros)) $set.filtros = filtros
+    }
     if (input.ativo !== undefined && input.ativo !== current.ativo) $set.ativo = input.ativo
     if (Object.keys($set).length === 0) return toAudiencePresetDto(current)
     let updated: IAudiencePreset | null
@@ -197,12 +209,15 @@ export async function readyAudiences(ctx: CompanyContext, input: ReadyAudiencesI
         cotacaoEnviada,
     }
     const today = todayBrasilia()
-    const result: ReadyAudienceDto[] = []
-    for (const item of active) {
+    const cards = active.flatMap((item) => {
         const stored = filtersOf(item.filtros)
-        if (!Object.keys(stored).length || !presetAvailable(stored, availability)) continue
-        const filtros = resolvePresetFilters(stored, today)
-        const audience = await evaluatePrepared(ctx, prepared, { filiais: input.filiais, lista: input.lista ?? null, filtros }, input.campanha)
+        return Object.keys(stored).length && presetAvailable(stored, availability) ? [{ item, filtros: resolvePresetFilters(stored, today) }] : []
+    })
+    // Campos do cliente (ZC-87): cada campo é lido uma vez para todos os cartões, sem reter os valores brutos.
+    const base = await withClientFieldMatches(ctx, prepared, cards.map((card) => card.filtros))
+    const result: ReadyAudienceDto[] = []
+    for (const { item, filtros } of cards) {
+        const audience = await evaluatePrepared(ctx, base, { filiais: input.filiais, lista: input.lista ?? null, filtros }, input.campanha)
         result.push({ id: String(item._id), nome: item.nome, descricao: item.descricao ?? "", icone: item.icone, filtros, clientes: audience.clientes })
     }
     return result

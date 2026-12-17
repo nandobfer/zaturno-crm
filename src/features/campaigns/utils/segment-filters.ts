@@ -3,7 +3,8 @@ import { PURCHASE_STATUS_LABELS } from "@/features/clients/constants"
 import { classificadorSegmentParts } from "@/features/classificador/utils/segment-text"
 import { FREQUENCY_BAND_LABEL } from "../constants"
 import type { SegmentInput } from "../schemas"
-import { hasSellerFilter, type AppliedFilterKey } from "./audience"
+import { clientFieldFilterKey, hasSellerFilter, type AppliedFilterKey } from "./audience"
+import { CLIENT_FIELD_FALLBACK_LABEL, clientFieldOfKey, clientFieldValuesText } from "./client-field-filter"
 import { purchasePeriodSummary } from "./purchase-period"
 import { purchaseRuleSummary } from "./segment-summary"
 import { PURCHASE_RULE_TYPE_LABEL } from "@/features/purchase-history/utils/purchase-rules"
@@ -16,7 +17,7 @@ import { UNCLOSED_FILTER_LABEL, unclosedQuoteText } from "@/features/unclosed-qu
 
 type Filters = SegmentInput["filtros"]
 
-export const FILTER_GROUPS = ["compra", "cotacao", "carteira", "localizacao", "funil", "classificador"] as const
+export const FILTER_GROUPS = ["compra", "cotacao", "carteira", "localizacao", "funil", "cliente", "classificador"] as const
 export type FilterGroup = (typeof FILTER_GROUPS)[number]
 
 export const FILTER_GROUP_LABEL: Record<FilterGroup, string> = {
@@ -25,6 +26,7 @@ export const FILTER_GROUP_LABEL: Record<FilterGroup, string> = {
     carteira: "Carteira e vendedor",
     localizacao: "Localização",
     funil: "Funil e interesse",
+    cliente: "Dados do cliente",
     classificador: "Agente Classificador",
 }
 
@@ -64,6 +66,7 @@ export function activeFilterKeys(filtros: Filters | undefined): AppliedFilterKey
     if (filtros.etapas?.length) keys.push("etapas")
     if (filtros.interesseMin) keys.push("interesseMin")
     if (filtros.campanhasAnteriores?.length) keys.push("campanhasAnteriores")
+    for (const campo of filtros.camposCliente ?? []) if (campo.valores.length) keys.push(clientFieldFilterKey(campo.chave))
     if (filtros.classificador?.classes?.length || filtros.classificador?.recompra?.length || filtros.classificador?.indicados?.motivos.length) keys.push("classificador")
     return keys
 }
@@ -76,6 +79,7 @@ export function filterGroupOf(key: AppliedFilterKey): FilterGroup {
     if (key === "ufs" || key === "cidades") return "localizacao"
     if (key === "etapas" || key === "interesseMin" || key === "campanhasAnteriores") return "funil"
     if (key === "classificador") return "classificador"
+    if (clientFieldOfKey(key) !== null) return "cliente"
     return "compra"
 }
 
@@ -85,6 +89,11 @@ export function removeFilter(filtros: Filters, key: AppliedFilterKey): Filters {
         const index = Number(key.split(":")[1])
         const rules = (filtros.compraProdutos ?? []).filter((_rule, position) => position !== index)
         return { ...filtros, compraProdutos: rules.length ? rules : undefined }
+    }
+    const chave = clientFieldOfKey(key)
+    if (chave !== null) {
+        const campos = (filtros.camposCliente ?? []).filter((campo) => campo.chave !== chave)
+        return { ...filtros, camposCliente: campos.length ? campos : undefined }
     }
     const next = { ...filtros }
     delete next[key as keyof Filters]
@@ -97,10 +106,17 @@ export interface FilterTextOptions {
     classificadorClasses?: ReadonlyMap<string, string>
     /** Nome da coluna do funil da empresa pela chave (`useFunnelBoard().labelOf`); sem ele, os nomes de fábrica. */
     stageLabel?: (key: string) => string
+    /** Rótulo do campo do cliente pela chave (`useSegmentClientFields`); sem ele, "Campo do cliente". */
+    clientFieldLabel?: (chave: string) => string | undefined
 }
 
 /** Nome e valor do filtro preenchido (linha do painel "Filtros aplicados"). */
-export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage) }: FilterTextOptions = {}): { label: string; value: string } {
+export function filterText(filtros: Filters, key: AppliedFilterKey, { productName, sellerName, classificadorClasses, stageLabel = (stage) => labelOf(undefined, stage), clientFieldLabel }: FilterTextOptions = {}): { label: string; value: string } {
+    const chave = clientFieldOfKey(key)
+    if (chave !== null) {
+        const campo = filtros.camposCliente?.find((item) => item.chave === chave)
+        return { label: clientFieldLabel?.(chave) ?? CLIENT_FIELD_FALLBACK_LABEL, value: campo ? clientFieldValuesText(campo.valores) : "" }
+    }
     if (key.startsWith("compraProdutos:")) {
         const rule = filtros.compraProdutos?.[Number(key.split(":")[1])]
         if (!rule) return { label: "Compra de produtos", value: "" }
@@ -153,6 +169,7 @@ const GROUP_DEFAULT: Record<FilterGroup, string> = {
     carteira: "Todos os vendedores",
     localizacao: "Qualquer UF e cidade",
     funil: "Qualquer etapa e interesse",
+    cliente: "Qualquer categoria e dado do cliente",
     classificador: "Classe, recompra e indicados",
 }
 
@@ -165,7 +182,9 @@ export function groupSummary(filtros: Filters, group: FilterGroup, options: Filt
     const values = keys
         .map((key) => {
             const text = filterText(filtros, key, options)
-            return key.startsWith("compraProdutos:") && text.value ? `${text.label} ${text.value}` : text.value
+            if (key.startsWith("compraProdutos:") && text.value) return `${text.label} ${text.value}`
+            // Campos do cliente: o rótulo diz de qual campo é a opção ("Categoria: Varejo").
+            return clientFieldOfKey(key) !== null && text.value ? `${text.label}: ${text.value}` : text.value
         })
         .filter(Boolean)
     if (group === "localizacao" && options.filiais !== undefined) {

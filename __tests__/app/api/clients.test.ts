@@ -506,6 +506,16 @@ describe('regras de cliente', () => {
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ acao: 'ATUALIZAR', antes: { campos: { potencial: null } }, depois: { campos: { potencial: 'Baixo' } } }))
   })
 
+  it('campos do cliente (ZC-87): cadastrar com campo personalizado publica client-updated (público de campanha recalcula); sem campo, não', async () => {
+    mocks.customFields.mockResolvedValue([{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Agro', 'Transportadora'], obrigatorio: false, preenchidoPor: 'usuarios' }])
+    const updated = () => mocks.publish.mock.calls.map(([event]) => event).filter((event) => event.event === 'client-updated')
+    await createClient(companyCtx(['gerente']), input).catch(() => undefined)
+    expect(updated()).toHaveLength(0)
+    mocks.publish.mockClear()
+    await createClient(companyCtx(['gerente']), { ...input, campos: { categoria: 'agro' } }).catch(() => undefined)
+    expect(updated()).toEqual([expect.objectContaining({ companyId: IDS.companyA, filialId: input.filialId, payload: { clientId: expect.any(String) } })])
+  })
+
   it('card do funil (ZC-46): editar campos ou cidade publica client-updated; mudar só o vendedor não publica', async () => {
     mocks.customFields.mockResolvedValue([{ chave: 'potencial', rotulo: 'Potencial', tipo: 'texto', opcoes: [], obrigatorio: false, preenchidoPor: 'usuarios' }])
     mocks.members.mockResolvedValue([IDS.user])

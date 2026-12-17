@@ -172,6 +172,14 @@ export interface RevenueStatusDto {
     motivo: string | null
 }
 
+/** Campo de lista do cliente oferecido no grupo "Dados do cliente" do segmento (ZC-87). */
+export interface SegmentClientFieldDto {
+    chave: string
+    rotulo: string
+    tipo: "lista" | "lista_multipla"
+    opcoes: string[]
+}
+
 /**
  * Prévia do público. Os detalhes do #197 (`porFiltro` … `faturamento`) vêm só da prévia em tempo real;
  * o público gravado da campanha traz só os números e a régua.
