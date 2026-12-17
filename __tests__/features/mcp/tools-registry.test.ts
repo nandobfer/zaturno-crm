@@ -47,9 +47,10 @@ const routeTools = MCP_TOOLS.filter((tool): tool is RouteToolDef => tool.kind ==
  * Rotas que nunca entram no MCP (segredos, tokens, lote, arquivos, privilégio): ver aicontext/modules/mcp.md. Exceções
  * estreitas: a integração Guias (ZC-24, `/integrations/guides/*`) e as versões da Landing Page (ZC-58,
  * `/integrations/landing/versions`), que não guardam segredo; e a GERAÇÃO do relatório em
- * PDF (ZC-30, `POST /[slug]/reports/pdf`), que devolve JSON com metadados — o download (`/reports/[id]/pdf`) segue fora.
+ * PDF (ZC-30, `POST /[slug]/reports/pdf`) e em planilha (ZC-89, `POST /[slug]/reports/spreadsheet`), que devolvem JSON
+ * com metadados — o download (`/reports/[id]/download`) e as demais rotas `/pdf` seguem fora.
  */
-const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/|\/landing\/versions$)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
+const FORBIDDEN_PATHS = [/^\/integrations(?!\/guides\/|\/landing\/versions$)/, /^\/ai\//, /^\/engramind/, /api-tokens/, /\/tokens/, /\/import(\/|$)/, /\/export$/, /price-imports/, /upload-url/, /\/bulk/, /assign-bulk/, /round-robin/, /\/transfer/, /(?<!^\/\[slug\]\/reports)\/pdf$/, /\/download$/, /^\/view-as/, /^\/learning/, /\/media/, /\/image$/, /\/logo$/, /\/cover$/, /batch-create/, /checkin|checkout/, /^\/users\/me/]
 
 describe('registro das ferramentas do MCP', () => {
   it('nomes únicos, no padrão dominio_acao (exceto as de documentação)', () => {
@@ -159,6 +160,11 @@ describe('registro das ferramentas do MCP', () => {
     expect(pdf.test('/[slug]/reports/[id]/pdf')).toBe(true)
     expect(pdf.test('/[slug]/proposals/[id]/pdf')).toBe(true)
     expect(pdf.test('/[slug]/reports/pdf')).toBe(false)
+    // ZC-89: o download comum dos relatórios (PDF e planilhas) fica fora; a geração da planilha entra.
+    const download = FORBIDDEN_PATHS.find((pattern) => pattern.source.includes('download'))!
+    expect(download.test('/[slug]/reports/[id]/download')).toBe(true)
+    for (const pattern of FORBIDDEN_PATHS) expect(pattern.test('/[slug]/reports/spreadsheet')).toBe(false)
+    expect(routeTools.map((tool) => tool.path).filter((path) => path.startsWith('/[slug]/reports')).sort()).toEqual(['/[slug]/reports/pdf', '/[slug]/reports/spreadsheet'])
     for (const tool of routeTools) for (const pattern of FORBIDDEN_PATHS) expect(pattern.test(tool.path), `${tool.name} → ${tool.path}`).toBe(false)
   })
 

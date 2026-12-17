@@ -1,7 +1,7 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
 
 /**
- * Relatórios em PDF do Agente Assistente e do MCP (ZC-30): catálogo de tipos prontos, que leem os mesmos serviços
+ * Relatórios em PDF (ZC-30) e planilhas (ZC-89) do Agente Assistente e do MCP: catálogo de tipos prontos, que leem os mesmos serviços
  * dos dashboards, e o tipo `personalizado`, montado pelo agente com dados que ele já consultou.
  */
 
@@ -73,8 +73,35 @@ export const REPORT_LIMITS = {
     pedido: 500,
 } as const
 
+/**
+ * Planilhas do assistente e do MCP (ZC-89). Decisões do plano aprovado (v1, 17/12/2026, D1–D5 pelas recomendações):
+ * CSV com `;` e decimal `,` (Excel pt-BR), uma tabela por CSV, até 5.000 linhas por tabela, 40 colunas e 100 mil
+ * células; filtro `colunas` nos tipos prontos; download comum em `/reports/{id}/download`.
+ */
+export const SPREADSHEET_FORMATS = ["xlsx", "csv"] as const
+export type SpreadsheetFormat = (typeof SPREADSHEET_FORMATS)[number]
+export const REPORT_FILE_FORMATS = ["pdf", ...SPREADSHEET_FORMATS] as const
+export type ReportFileFormat = (typeof REPORT_FILE_FORMATS)[number]
+
+export const REPORT_CONTENT_TYPES: Record<ReportFileFormat, string> = {
+    pdf: "application/pdf",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    csv: "text/csv; charset=utf-8",
+}
+
+export const PLANILHA_LIMITS = {
+    secoes: 12,
+    colunas: 40,
+    linhasPorTabela: 5000,
+    celulas: 100_000,
+    indicadores: 100,
+    celulaTexto: 1000,
+    texto: 4000,
+} as const
+
 /** Entidade de auditoria e origem do registro. */
 export const REPORT_AUDIT_ENTITY = "RelatorioPdf"
+export const REPORT_SPREADSHEET_AUDIT_ENTITY = "RelatorioPlanilha"
 export const REPORT_ORIGINS = ["assistente", "mcp", "interface"] as const
 export type ReportOrigin = (typeof REPORT_ORIGINS)[number]
 

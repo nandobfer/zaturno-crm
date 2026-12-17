@@ -44,7 +44,7 @@ export interface AssistantStepPart {
     /** Código do erro (traduzido na tela); nunca o texto técnico. */
     errorCode: string | null
     confirmation: AssistantConfirmationDto | null
-    /** Arquivo gerado pela ferramenta (relatório em PDF, ZC-30): o cartão do chat baixa pela rota autenticada. */
+    /** Arquivo gerado pela ferramenta (relatório em PDF, ZC-30; planilha XLSX ou CSV, ZC-89): o cartão do chat baixa pela rota autenticada. */
     arquivo?: AssistantFileRef | null
 }
 

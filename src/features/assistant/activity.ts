@@ -26,7 +26,7 @@ export function groupAssistantParts(parts: readonly AssistantPart[]): AssistantS
         const last = segments.at(-1)
         if (last?.kind === "activity") last.steps.push(part)
         else segments.push({ kind: "activity", key: part.id, steps: [part] })
-        // Arquivo gerado (relatório em PDF): o passo continua na linha de atividade e o cartão vem logo depois.
+        // Arquivo gerado (relatório em PDF ou planilha): o passo continua na linha de atividade e o cartão vem logo depois.
         if (part.arquivo) segments.push({ kind: "file", key: `file-${part.id}`, step: part, file: part.arquivo })
     })
     return segments

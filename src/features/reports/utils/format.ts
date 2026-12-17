@@ -27,6 +27,14 @@ export function formatDayBr(value: Date | string): string {
     return `${pad(local.getUTCDate())}/${pad(local.getUTCMonth() + 1)}/${local.getUTCFullYear()}`
 }
 
+/** Dia em Brasília no formato `AAAA-MM-DD` (texto nesse formato volta igual). */
+export function isoDayBr(value: Date | string): string | null {
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+    const date = typeof value === "string" ? new Date(value) : value
+    if (Number.isNaN(date.getTime())) return null
+    return new Date(date.getTime() + OFFSET_MS).toISOString().slice(0, 10)
+}
+
 /** Data e hora em Brasília (`dd/MM/yyyy HH:mm`). */
 export function formatDateTimeBr(date: Date): string {
     const local = new Date(date.getTime() + OFFSET_MS)

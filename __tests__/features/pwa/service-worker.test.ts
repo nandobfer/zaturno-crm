@@ -97,7 +97,7 @@ describe('service worker do app instalável', () => {
       { url: 'http://crm.test/api/auth/session' },
       { url: 'http://crm.test/_next/static/chunks/app.js' },
       { url: 'http://crm.test/api/acme/media', method: 'POST' },
-      { url: 'http://crm.test/api/acme/reports/1/pdf' },
+      { url: 'http://crm.test/api/acme/reports/1/download' },
       { url: 'http://crm.test/acme/funil', mode: 'navigate', method: 'POST' },
     ]) {
       expect((await worker.fetchEvent(request)).didRespond).toBe(false)

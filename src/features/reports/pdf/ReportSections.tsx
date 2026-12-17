@@ -45,7 +45,7 @@ function TableView({ section, colors }: { section: Extract<ReportSection, { tipo
                     <View key={`r-${rowIndex}`} style={[styles.row, rowIndex % 2 === 1 ? { backgroundColor: PDF_ZEBRA } : {}]} wrap={false}>
                         {section.colunas.map((column, index) => (
                             <Text key={`c-${index}`} style={[styles.cell, flex(index), { textAlign: alignOf(column.formato) }]}>
-                                {formatReportValue(row[index] ?? null, column.formato)}
+                                {formatReportValue(row[index] ?? null, section.formatos?.[rowIndex]?.[index] ?? column.formato)}
                             </Text>
                         ))}
                     </View>

@@ -93,6 +93,14 @@ describe('confirmações do assistente (Confirmar/Cancelar no chat)', () => {
     expect(mocks.runAppTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'produtos_excluir' }), { id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }, expect.objectContaining({ companySlug: 'acme', sessionId: SESSION }))
   })
 
+  it('ZC-88: a execução confirmada resolve pelo catálogo completo, independente do conjunto carregado na conversa', async () => {
+    // Conversa sem nenhuma ferramenta carregada sob demanda e ação de outra ferramenta do catálogo.
+    mocks.pending = { ...mocks.pending!, toolName: 'campanhas_iniciar' }
+    const outcome = await decideAction(ACTION, 'confirm', identity)
+    expect(outcome.status).toBe('confirmed')
+    expect(mocks.runAppTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'campanhas_iniciar' }), { id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }, expect.objectContaining({ companySlug: 'acme' }))
+  })
+
   it('a política vale também na execução confirmada: desligada depois do pedido → não executa', async () => {
     mocks.settings = { enabled: true, disabledTools: ['produtos_excluir'] }
     const outcome = await decideAction(ACTION, 'confirm', identity)
