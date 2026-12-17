@@ -49,7 +49,7 @@ export const campanhasTools: McpToolDef[] = [
     routeTool({
         name: "campanhas_criar",
         title: "Criar campanha",
-        description: "Cria uma campanha em rascunho (nome, objetivo, segmento do público, oferta, template do WhatsApp, período, metas e regras). Não envia nada: o envio depende de submeter, aprovar e iniciar.",
+        description: "Cria uma campanha em rascunho (nome, objetivo, segmento do público, oferta, template do WhatsApp, período, metas e regras; o segmento filtra também por campos de lista do cliente, como Categoria — ver campanhas_campos_cliente). Não envia nada: o envio depende de submeter, aprovar e iniciar.",
         dominio: "campanhas",
         risco: "write",
         permissoes: ["campaigns.edit"],
@@ -125,7 +125,7 @@ export const campanhasTools: McpToolDef[] = [
     routeTool({
         name: "campanhas_previa_publico",
         title: "Prévia do público",
-        description: "Calcula o público estimado de um segmento (filiais, filtros, lista; com a oferta em campanha): clientes, contatos, régua de exclusões, amostra, contagens por filtro, situação e vendedor e indicados do Agente Classificador. Não grava nada.",
+        description: "Calcula o público estimado de um segmento (filiais, filtros — inclusive campos de lista do cliente, como Categoria —, lista; com a oferta em campanha): clientes, contatos, régua de exclusões, amostra, contagens por filtro, situação e vendedor e indicados do Agente Classificador. Não grava nada.",
         dominio: "campanhas",
         risco: "read",
         permissoes: ["campaigns.edit"],
@@ -221,6 +221,19 @@ export const campanhasTools: McpToolDef[] = [
         method: "GET",
         path: "/[slug]/campaigns/product-categories",
         load: () => import("@/app/api/[slug]/campaigns/product-categories/route"),
+    }),
+    routeTool({
+        name: "campanhas_campos_cliente",
+        title: "Campos do cliente para o segmento",
+        description:
+            "Campos de lista do cliente (ex.: Categoria) que podem filtrar o público da campanha, com as opções de cada um. No segmento, use filtros.camposCliente: [{ chave, valores }] — campos diferentes se somam e, dentro de um campo, vale qualquer opção.",
+        dominio: "campanhas",
+        risco: "read",
+        permissoes: ["campaigns.edit", "campaigns.view", "settings.audiences.edit"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/campaigns/client-fields",
+        load: () => import("@/app/api/[slug]/campaigns/client-fields/route"),
     }),
     routeTool({
         name: "campanhas_sugestoes_cidade",

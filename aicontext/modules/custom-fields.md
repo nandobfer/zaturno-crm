@@ -10,8 +10,8 @@ Decisões que orientam o módulo:
   único gerador de schema (`buildCustomFieldsSchema`) valida tela, API, planilha e motor.
 - **Cada campo tem um dono** (pessoas ou a fonte dona dos clientes); a fonte nunca sobrescreve campo das
   pessoas.
-- Vertente é modelo copiável de campos, nunca herança. Lead e oferta não têm campos; campanha e template
-  não os usam.
+- Vertente é modelo copiável de campos, nunca herança. Lead e oferta não têm campos; o template não os usa e
+  o segmento da campanha usa só os de lista como filtro (ZC-87).
 
 Cada empresa define os dados próprios do cliente (white label): categoria, tamanho da frota, limite de
 crédito… Os **valores ficam gravados no próprio cliente** (`clients.campos`), diferente dos painéis
@@ -19,7 +19,8 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 
 > Estado atual: definição e preenchimento **manual** (fase 2), mecanismo de colunas da fonte (3a, sem
 > conector que o use hoje), entrada pela **API de entrada** (3b) e pela **planilha** (3c), e **coluna e filtro** na lista de clientes (fase 4).
-> Campanha (segmento) e template **não** usam campos personalizados.
+> O **segmento da campanha** (e os públicos prontos) filtra pelos campos de **lista** do cliente com "Filtro na lista"
+> (ZC-87, ver "Uso"); o template **não** usa campos personalizados.
 > **Painéis da fonte** ligados/desligados e ordenados por empresa (fase 5). Falta: campos no contato (5b).
 
 ## Onde fica
@@ -153,7 +154,7 @@ da fonte (compras, crédito, frota), que são lidos na hora (`modules/data-sourc
 ## Uso (fase 4)
 
 Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, coluna e `validFieldFilters`)
-(campanha e template não usam). Filtro (`filters.ts`, puro) —
+(o template não usa; o segmento da campanha usa só os de lista — item "Segmento da campanha" abaixo). Filtro (`filters.ts`, puro) —
 `CustomFieldFilter` pelo tipo do campo (`filterKindFor`):
 
 | Tipo do campo | Filtro | URL (`campos=`, separados por vírgula) |
@@ -181,6 +182,12 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   tem, arquivado nunca — e devolve as definições em `FunnelDto.camposCard` e os valores em
   `LeadCardDto.camposFunil` (ver `funnel.md`, "Card do kanban"). Lead sem cliente não lê campos. Independente
   do destaque da ficha (`apresentacao.destaque`).
+
+- **Segmento da campanha (ZC-87)**: o grupo "Dados do cliente" da etapa Segmento (e dos públicos prontos) oferece os
+  campos de cliente **Lista** e **Lista múltipla** ativos com `usos.filtro` e sem `permissao`
+  (`GET /api/{slug}/campaigns/client-fields`), com o mesmo `CustomFieldFilterInput` (opções) e a mesma consulta
+  (`fieldFilterQuery`, `campos.{chave} $in`). Desmarcar "Filtro na lista" ou arquivar tira o campo da tela, mas o
+  filtro já gravado numa campanha ou público pronto continua valendo. Regras em `campaigns.md`, "Dados do cliente".
 
 ## Link no valor de campo Texto (ZC-68)
 

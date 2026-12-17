@@ -30,6 +30,8 @@ vi.mock('@/features/campaigns/components/wizard/PurchaseFilters', () => ({ Purch
 vi.mock('@/features/campaigns/components/wizard/segment/LocationFilters', () => ({ LocationFilters: () => <p>filtros de localização</p> }))
 vi.mock('@/features/campaigns/components/wizard/segment/FunnelFilters', () => ({ FunnelFilters: () => <p>filtros do funil</p> }))
 vi.mock('@/features/campaigns/components/wizard/segment/SellerFilter', () => ({ SellerFilter: () => <p>filtro de vendedor</p> }))
+// Sem campo de lista do cliente: o grupo "Dados do cliente" (ZC-87) não aparece.
+vi.mock('@/features/campaigns/hooks/useSegmentClientFields', () => ({ useSegmentClientFields: () => ({ data: [] }) }))
 
 import { SegmentFilters } from '@/features/campaigns/components/wizard/SegmentFilters'
 import { UnclosedQuoteFilter } from '@/features/campaigns/components/wizard/segment/UnclosedQuoteFilter'

@@ -196,10 +196,33 @@ Segmento = filiais (`"todas"` inclui filiais futuras, ou lista de ids) + filtros
 **etapa do funil** (as colunas do quadro da empresa, pela chave; o serviço recusa chave inexistente e
 `opt_out`), interesse mínimo, participou de campanha anterior, **situação de compra**,
 **frequência média de compra**, **compra de produtos**, e — **período de compra**, **faturamento dos
-últimos 12 meses** e **vendedor responsável/Bolsão**) + **lista importada** opcional + **tirados à mão**
+últimos 12 meses**, **vendedor responsável/Bolsão** e **dados do cliente** — categoria e demais campos de
+lista, ZC-87) + **lista importada** opcional + **tirados à mão**
 (`segmento.excluidos`). Cada cliente é contado **só no primeiro motivo** de exclusão, nesta ordem: fora das
 filiais → fora da lista importada → fora dos filtros → sem WhatsApp válido → opt-out → **tirados à mão**.
 Contatos = contatos com WhatsApp válido dos clientes incluídos.
+
+- **Dados do cliente** (`filtros.camposCliente: [{ chave, valores }]`, ZC-87): filtra pelos **campos personalizados
+  de cliente do tipo Lista ou Lista múltipla** (ex.: Categoria, Porte), sem exportar a lista de clientes. Campos
+  diferentes se somam (**E**) entre si e com os demais filtros (inclusive a Etapa do funil); dentro de um campo vale
+  **qualquer** opção marcada (**OU**; em lista múltipla, basta o cliente ter uma). Até 10 campos e 100 opções por
+  campo, sem campo repetido.
+  - **Campos oferecidos** (`GET /api/{slug}/campaigns/client-fields`, `campaigns.edit`, `campaigns.view` ou
+    `settings.audiences.edit`, `listSegmentClientFields`): os ativos de lista com **"Filtro na lista"** ligado
+    (`usos.filtro`, a mesma regra da lista de clientes) e **sem permissão própria** (`permissao`, ex.: crédito),
+    `{ chave, rotulo, tipo, opcoes }`.
+  - **Gravar** (campanha, alteração em andamento e público pronto; `normalizeSegmentClientFields`): o campo
+    precisa existir na empresa — ativo **ou arquivado/desmarcado**, para o rascunho antigo continuar salvando —, ser
+    de lista e não ter `permissao`; cada opção precisa existir no campo (sem acento/caixa vale e é gravada na grafia
+    da definição). Fora disso → 422 `SEGMENT_FIELD_INVALID` com a mensagem em pt-BR.
+  - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, uma
+    consulta por campo (`campos.{chave} $in` com o `companyId`, `fieldFilterQuery`) marca `AudienceClient.camposCliente`
+    e `failingFilters` acusa `camposCliente:{chave}`. Filtro gravado de campo arquivado, desmarcado ou que ganhou
+    permissão **continua valendo** (o valor segue gravado no cliente). A aprovação congela o público com o filtro.
+  - **Painel e resumo**: cada campo é uma linha de "Filtros aplicados" com o nome do campo, as opções ("Varejo,
+    Atacado"; mais de 3 → "N opções"), quanto tira e o X (tira só aquele campo); sem o nome, "Campo do cliente". O
+    resumo do grupo e do segmento diz "Categoria: Varejo, Atacado" e o `CampaignSummary` mostra uma linha por campo
+    com as opções em chips. Textos em `utils/client-field-filter.ts` + `segment-filters.ts`.
 
 - **Base do público com a carteira** (decisão D3): além do escopo `filial` de campanhas, a base
   aplica a carteira de `clients.view` (`audienceScope` → `clientScopeFilter`): perfil com carteira
@@ -561,7 +584,11 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     Faturamento 12 meses, Compra de produtos) · **Carteira e vendedor** (`segment/SellerFilter`: vendedores em chips com a quantidade; some com a
     carteira restrita) · **Localização** (Filiais — `BranchSelector`: "Todas as filiais" | "Escolher filiais"
     —, UF, Cidades só da base) · **Funil e interesse** (Etapa do funil, Interesse mínimo, Participou da
-    campanha) · **Agente Classificador** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
+    campanha) · **Dados do cliente** (ZC-87, `segment/ClientFieldFilters`, ícone de etiquetas: uma multisseleção por
+    campo de lista com "Filtro na lista", pelo `CustomFieldFilterInput` da lista de clientes, ocupando a linha; padrão
+    "Qualquer categoria e dado do cliente"; some sem campo elegível, a não ser que o segmento já traga o filtro — campo
+    que saiu da lista aparece como "Campo do cliente: … · campo fora da lista de filtros" com "Remover"; em leitura, só o
+    texto; `custom-fields-updated` refaz a lista) · **Agente Classificador** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
     opções marcadas valem qualquer uma (OU)." e "Limpar filtros". Nenhum filtro mudou de comportamento por
     mudar de lugar. · **Clientes específicos** (lista importada, como antes).
   - Etapa Agenda (`ScheduleStep`), em seções `StepSection` (as mesmas da etapa Segmento):

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { FileText, Filter, MapPin, Award, ShoppingCart, Wallet, X, type LucideIcon } from "lucide-react"
+import { FileText, Filter, MapPin, Award, ShoppingCart, Tags, Wallet, X, type LucideIcon } from "lucide-react"
 import type { SegmentInput } from "../../schemas"
 import type { AudiencePreviewDto, CampaignListItemDto } from "../../types"
 import { PurchaseFilters } from "./PurchaseFilters"
@@ -10,13 +10,15 @@ import type { ClassificadorStatusDto } from "@/features/classificador/types"
 import { FILTER_GROUP_LABEL, groupSummary, hasActiveFilters, type FilterGroup as Group, type FilterTextOptions } from "../../utils/segment-filters"
 import { FilterGroup } from "./segment/FilterGroup"
 import { FunnelFilters } from "./segment/FunnelFilters"
+import { ClientFieldFilters } from "./segment/ClientFieldFilters"
+import { useSegmentClientFields } from "../../hooks/useSegmentClientFields"
 import { LocationFilters } from "./segment/LocationFilters"
 import { SellerFilter } from "./segment/SellerFilter"
 import { UnclosedQuoteFilter } from "./segment/UnclosedQuoteFilter"
 
 type Filters = SegmentInput["filtros"]
 
-const GROUP_ICON: Record<Group, LucideIcon> = { compra: ShoppingCart, cotacao: FileText, carteira: Wallet, localizacao: MapPin, funil: Filter, classificador: Award }
+const GROUP_ICON: Record<Group, LucideIcon> = { compra: ShoppingCart, cotacao: FileText, carteira: Wallet, localizacao: MapPin, funil: Filter, cliente: Tags, classificador: Award }
 
 interface SegmentFiltersProps {
     value: Filters
@@ -39,11 +41,14 @@ interface SegmentFiltersProps {
 
 /**
  * Filtros do segmento em grupos que abrem e fecham (#197): Compra (aberto), Carteira e vendedor,
- * Localização, Funil e interesse e Agente Classificador. Nenhum filtro muda de comportamento por mudar de
+ * Localização, Funil e interesse, Dados do cliente (campos de lista, ZC-87) e Agente Classificador. Nenhum filtro muda de comportamento por mudar de
  * lugar; os grupos se somam (E) e, dentro de um filtro, as opções valem qualquer uma (OU).
  */
 export function SegmentFilters({ value, onChange, previousCampaigns, preview, classificador = null, hasProducts = false, branches, preset = false, names, disabled }: SegmentFiltersProps) {
-    const [open, setOpen] = useState<Record<Group, boolean>>({ compra: true, cotacao: false, carteira: false, localizacao: false, funil: false, classificador: false })
+    const [open, setOpen] = useState<Record<Group, boolean>>({ compra: true, cotacao: false, carteira: false, localizacao: false, funil: false, cliente: false, classificador: false })
+    const clientFields = useSegmentClientFields().data ?? []
+    // Some sem campo de lista com "Filtro na lista", a não ser que o segmento já traga o filtro (para poder removê-lo).
+    const showClientFields = clientFields.length > 0 || Boolean(value.camposCliente?.length)
     const set = (patch: Partial<Filters>) => onChange({ ...value, ...patch })
     const groupProps = (group: Group) => {
         const summary = groupSummary(value, group, { ...names, filiais: group === "localizacao" ? branches?.summary : undefined })
@@ -81,6 +86,11 @@ export function SegmentFilters({ value, onChange, previousCampaigns, preview, cl
             <FilterGroup {...groupProps("funil")}>
                 <FunnelFilters value={value} onChange={set} previousCampaigns={previousCampaigns} disabled={disabled} />
             </FilterGroup>
+            {showClientFields && (
+                <FilterGroup {...groupProps("cliente")}>
+                    <ClientFieldFilters value={value} onChange={set} fields={clientFields} disabled={disabled} />
+                </FilterGroup>
+            )}
             {classificador?.ativo && (
                 <FilterGroup {...groupProps("classificador")}>
                     <ClassificadorSegmentFilters value={value.classificador} onChange={(next) => set({ classificador: next })} status={classificador} hasProducts={hasProducts} disabled={disabled} />

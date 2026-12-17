@@ -17,6 +17,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import { goalTypesByIds } from "@/features/goal-types/services/goal-type-service"
 import { assertStage, getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
+import { normalizeSegmentClientFields } from "./segment-client-fields"
 import { OPT_OUT_STAGE } from "@/features/funnel/board"
 import type { CampaignStatusFilter } from "../constants"
 import type { CampaignData, CampaignProductsInput } from "../schemas"
@@ -219,10 +220,12 @@ export async function toDocument(ctx: CompanyContext, input: Partial<CampaignDat
                 if (key === OPT_OUT_STAGE) throw new DomainError(400, `Opt-out não é uma etapa de público: esses clientes ficam fora de qualquer campanha.`, "INVALID_SEGMENT_STAGE")
             }
         }
+        // Campos do cliente (ZC-87): campo de lista da empresa sem permissão própria; opção fora da lista → 422.
+        const camposCliente = await normalizeSegmentClientFields(ctx.companyId, input.segmento.filtros.camposCliente)
         const lista = input.segmento.lista
         doc.segmento = {
             filiais: input.segmento.filiais === "todas" ? "todas" : input.segmento.filiais.map((id) => new Types.ObjectId(id)),
-            filtros: input.segmento.filtros,
+            filtros: { ...input.segmento.filtros, camposCliente },
             lista: lista?.clientIds.length ? { clientIds: lista.clientIds.map((id) => new Types.ObjectId(id)), arquivo: lista.arquivo, importadaEm: lista.importadaEm ? new Date(lista.importadaEm) : new Date() } : null,
             excluidos: [...new Set(input.segmento.excluidos ?? [])].map((id) => new Types.ObjectId(id)),
             publicoPronto: input.segmento.publicoPronto ?? null,

@@ -6,7 +6,7 @@ import { offerSituation, type OfferSituation } from "@/features/offers/constants
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
 import type { CampaignApprovalAction, CampaignOfferMode } from "../constants"
-import { campaignTemplateSchema, purchaseRuleSchema, type CampaignData, type CampaignInput, type SegmentInput } from "../schemas"
+import { campaignTemplateSchema, purchaseRuleSchema, segmentFiltersSchema, type CampaignData, type CampaignInput, type SegmentInput } from "../schemas"
 import type { CampaignListItemDto, DispatchProgressDto } from "../types"
 import { campaignSituation } from "../utils/campaign-situation"
 import { currentApproval, type NamedApprovalStep } from "../utils/campaign-history"
@@ -48,11 +48,19 @@ export function segmentOf(campaign: Pick<ICampaign, "segmento">): SegmentInput {
             faturamento12m: filtros.faturamento12m ? { de: filtros.faturamento12m.de ?? null, ate: filtros.faturamento12m.ate ?? null } : undefined,
             carteira: filtros.carteira ? { vendedores: (filtros.carteira.vendedores ?? []).map(String), incluirBolsao: filtros.carteira.incluirBolsao !== false } : undefined,
             cotacaoNaoFechada: unclosedFilterOf(filtros.cotacaoNaoFechada),
+            camposCliente: clientFieldsOf(filtros.camposCliente),
         },
         lista: lista?.clientIds?.length ? { clientIds: lista.clientIds.map(String), arquivo: lista.arquivo, importadaEm: lista.importadaEm ? new Date(lista.importadaEm).toISOString() : undefined } : null,
         ...(campaign.segmento?.excluidos?.length ? { excluidos: campaign.segmento.excluidos.map(String) } : {}),
         publicoPronto: campaign.segmento?.publicoPronto ?? null,
     }
+}
+
+/** Campos do cliente gravados → schema (inválido some; nenhum = sem filtro). */
+function clientFieldsOf(raw: unknown): SegmentInput["filtros"]["camposCliente"] {
+    if (!Array.isArray(raw) || !raw.length) return undefined
+    const parsed = segmentFiltersSchema.shape.camposCliente.safeParse(raw)
+    return parsed.success && parsed.data?.length ? parsed.data : undefined
 }
 
 /** Cotação não fechada gravada → schema (inválida some; o objeto vazio é o filtro ligado sem recortes). */

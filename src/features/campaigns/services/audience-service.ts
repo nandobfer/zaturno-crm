@@ -17,6 +17,7 @@ import type { AudienceClientRowDto, AudienceClientsDto, AudienceSampleDto, Reven
 import type { CompanyContext } from "@/lib/auth/context"
 import type { CampaignProductsInput, SegmentInput } from "../schemas"
 import { evaluateAudience, type AudienceClient, type AudienceResult } from "../utils/audience"
+import { clientFieldMatches } from "./segment-client-fields"
 import { purchaseDay, purchaseMonths, todayBrasilia } from "../utils/purchase-period"
 import { loadUnclosedQuotes, type UnclosedQuotesData } from "@/features/unclosed-quotes/services/unclosed-quotes-service"
 import { clientsMatching, resolveUnclosedFilter } from "@/features/unclosed-quotes/utils/unclosed-quotes"
@@ -277,14 +278,18 @@ export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAu
     const unclosedFilter = effective.filtros.cotacaoNaoFechada
     const unclosedData = unclosedFilter ? await (prepared.unclosedQuotes?.() ?? loadUnclosedQuotes(ctx.companyId, { now: prepared.now, historico })) : null
     const unclosed = unclosedData ? clientsMatching(unclosedData.porCliente, resolveUnclosedFilter(unclosedFilter, todayBrasilia(prepared.now))) : null
+    // Campos do cliente (ZC-87): só consulta quando o segmento os usa; a base do público não carrega `campos`.
+    const fieldFilters = effective.filtros.camposCliente?.filter((campo) => campo.valores.length)
+    const fields = fieldFilters?.length ? await clientFieldMatches(ctx.companyId, fieldFilters) : null
     const clients =
-        regras || periodo || bought || unclosed
+        regras || periodo || bought || unclosed || fields
             ? prepared.clients.map((client) => ({
                   ...client,
                   ...(regras ? { compras: compras.get(client.id) } : {}),
                   ...(periodo ? { comprouNoPeriodo: periodo.has(client.id) } : {}),
                   ...(bought ? { comprouProduto: bought.has(client.id) } : {}),
                   ...(unclosed ? { cotacaoNaoFechada: unclosed.has(client.id) } : {}),
+                  ...(fields ? { camposCliente: Object.fromEntries([...fields].map(([chave, ids]) => [chave, ids.has(client.id)])) } : {}),
               }))
             : prepared.clients
     return {

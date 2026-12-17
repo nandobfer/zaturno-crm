@@ -420,6 +420,7 @@ Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` f
 | `campanhas_custo_real` | leitura | `dashboard.campaigns.costs` | `GET /api/{slug}/campaigns/{id}/cost` (ZC-37) |
 | `campanhas_templates_whatsapp` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/whatsapp-templates` |
 | `campanhas_categorias_produto` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/product-categories` |
+| `campanhas_campos_cliente` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/client-fields` (campos de lista do cliente para `filtros.camposCliente`, ZC-87) |
 | `campanhas_sugestoes_cidade` | leitura | `campaigns.edit` | `GET /api/{slug}/campaigns/city-suggestions` |
 | `campanhas_demanda_estoque` | leitura | `campaigns.view` | `POST /api/{slug}/campaigns/stock-demand` |
 | `campanhas_submeter` | escrita | `campaigns.submit` | `POST /api/{slug}/campaigns/{id}/submit` |
