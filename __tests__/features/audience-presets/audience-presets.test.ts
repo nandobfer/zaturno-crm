@@ -32,7 +32,7 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, companyBranchChannel: (c: string, b: string) => `private-company-${c}-branch-${b}` }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(() => []) } }))
 vi.mock('@/lib/db/models/CustomField', () => ({
-  CustomField: { find: () => chain(() => [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null }]) },
+  CustomField: { find: () => chain(() => [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null, usos: { filtro: true } }]) },
 }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
 vi.mock('@/features/campaigns/services/audience-service', () => ({ prepareAudience: mocks.prepare, evaluatePrepared: mocks.evaluate, revenueStatus: mocks.revenue }))

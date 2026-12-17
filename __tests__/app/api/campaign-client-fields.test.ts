@@ -9,8 +9,10 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: mocks.activeFields }))
 vi.mock('@/lib/db/models/CustomField', () => {
   const defs = [
-    { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null },
+    { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Indústria'], permissao: null, usos: { filtro: true } },
     { chave: 'obs', rotulo: 'Observação', tipo: 'texto', opcoes: [], permissao: null },
+    // Campo de lista legado, sem a marca "Filtro na lista" (o catálogo não o oferece).
+    { chave: 'legado', rotulo: 'Legado', tipo: 'lista', opcoes: ['A'], permissao: null },
   ]
   const query = (filter: { chave: { $in: string[] } }) => {
     const chain = { select: () => chain, lean: async () => defs.filter((def) => filter.chave.$in.includes(def.chave)) }
@@ -18,6 +20,9 @@ vi.mock('@/lib/db/models/CustomField', () => {
   }
   return { CustomField: { find: query } }
 })
+// Nenhum segmento gravado usa o campo legado.
+vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
+vi.mock('@/lib/db/models/AudiencePreset', () => ({ AudiencePreset: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
 vi.mock('@/features/campaigns/services/audience-service', () => ({
   computeAudience: mocks.compute,
   listAudienceClients: mocks.listClients,
@@ -83,6 +88,7 @@ describe('GET /api/{slug}/campaigns/client-fields', () => {
       const refused = await post(route, 'obs', ['João'])
       expect(refused.status).toBe(422)
       expect((await post(route, 'ramo', ['A'])).status).toBe(422)
+      expect((await post(route, 'legado', ['A'])).status).toBe(422)
     }
     expect(mocks.compute).not.toHaveBeenCalled()
     expect(mocks.listClients).not.toHaveBeenCalled()

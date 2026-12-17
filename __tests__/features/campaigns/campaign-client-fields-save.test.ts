@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
  */
 
 const definitions = vi.hoisted(() => [
-  { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado'], permissao: null, arquivadoEm: null },
+  { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado'], permissao: null, arquivadoEm: null, usos: { filtro: true } },
   { chave: 'antigo', rotulo: 'Antigo', tipo: 'lista_multipla', opcoes: ['X'], permissao: null, arquivadoEm: new Date() },
 ])
 const chain = (value: () => unknown) => {

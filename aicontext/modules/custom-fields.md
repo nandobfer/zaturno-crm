@@ -188,7 +188,8 @@ Na **lista de clientes** e na **lista de produtos** (`offers.md`; mesmo filtro, 
   (`GET /api/{slug}/campaigns/client-fields`), com o mesmo `CustomFieldFilterInput` (opções) e a mesma consulta
   (`fieldFilterQuery`, `campos.{chave} $in`). Desmarcar "Filtro na lista" ou arquivar tira o campo da tela, mas o
   filtro já gravado numa campanha ou público pronto continua valendo (só com as opções gravadas; filtro novo exige o
-  campo elegível). A busca ignora acento e caixa (opção que mudou só de grafia). Regras em `campaigns.md`, "Dados do cliente".
+  campo elegível). A busca aceita as grafias gravadas que diferem da opção só em acento e
+  caixa (opção que mudou só de grafia), pela mesma regra das opções da definição. Regras em `campaigns.md`, "Dados do cliente".
 
 ## Link no valor de campo Texto (ZC-68)
 
@@ -279,7 +280,8 @@ Todas por `withCompanyRoute` (401 → 404 genérica → 403); campo de outra emp
 - Auditoria `CampoPersonalizado`: `CRIAR`, `ATUALIZAR` (antes/depois; arquivar/restaurar aparece em
   `arquivado`) e a ordem (`entidadeId: "ordem"`).
 - `custom-fields-updated` `{ entidade }` em `private-company-{id}-all` **e nos canais de todas as filiais**
-  (`publishCustomFieldsUpdated`; quem só vê a própria filial assina só o canal dela — ZC-87) (definições mudaram): a aba,
+  (`publishCustomFieldsUpdated`; quem só vê a própria filial assina só o canal dela — ZC-87; nunca lança: sem as
+  filiais, publica só no `-all` e registra a falha no log, sem derrubar a gravação) (definições mudaram): a aba,
   a ficha e o formulário refazem (`useCustomFieldsRealtime`), e o quadro do funil também (`useFunnelRealtime`,
   campos do card).
 - Log Pino com `companyId` na criação.

@@ -214,7 +214,7 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
   - **Gravar** (campanha, alteração em andamento e público pronto; `normalizeSegmentClientFields`): o campo
     precisa existir na empresa, ser de lista e não ter `permissao`; cada opção precisa existir no campo (sem
     acento/caixa vale e é gravada na grafia da definição). **Filtro novo** exige o critério do catálogo (campo ativo
-    com "Filtro na lista"); campo **arquivado ou desmarcado** só vale com as opções que já estavam gravadas num
+    com `usos.filtro` ligado; campo legado sem a marca conta como desligado, como no catálogo); campo **arquivado ou desmarcado** só vale com as opções que já estavam gravadas num
     segmento da empresa (campanha ou público pronto, lido pelo servidor) — o rascunho antigo continua salvando e
     calculando, mas o payload não abre filtro novo pelo campo. Fora disso → 422 `SEGMENT_FIELD_INVALID` com a
     mensagem em pt-BR.
@@ -231,10 +231,12 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
   - **Limite na tela**: com 10 campos escolhidos, os escolhidos seguem editáveis e os demais mostram "Todas — limite de
     10 campos atingido", com o aviso "Até 10 campos do cliente por público. Tire as opções de um campo para escolher
     outro." (campanha e público pronto).
-  - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, uma
-    consulta por campo (`campos.{chave} $in` com o `companyId`, `fieldFilterQuery`, **collation `pt` força 1**: sem
-    acento e sem caixa, para a opção que mudou só de grafia na definição — sem regravar clientes nem segmentos — achar os
-    mesmos clientes na prévia, na lista e na aprovação) marca `AudienceClient.camposCliente`
+  - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, por
+    campo, um `distinct` dos valores gravados e uma consulta exata (`campos.{chave} $in` com o `companyId`,
+    `fieldFilterQuery`) com as opções escolhidas mais as grafias gravadas que equivalem a elas pela **mesma regra das
+    opções da definição** (`normalizeText`: sem acento e sem caixa, nada além — "Straße" e "Strasse" seguem distintas).
+    Assim a opção que mudou só de grafia na definição (sem regravar clientes nem segmentos) acha os mesmos clientes na
+    prévia, na lista e na aprovação. Marca `AudienceClient.camposCliente`
     e `failingFilters` acusa `camposCliente:{chave}`. Filtro gravado de campo arquivado, desmarcado ou que ganhou
     permissão **continua valendo** (o valor segue gravado no cliente). A aprovação congela o público com o filtro.
   - **Painel e resumo**: cada campo é uma linha de "Filtros aplicados" com o nome do campo, as opções ("Varejo,

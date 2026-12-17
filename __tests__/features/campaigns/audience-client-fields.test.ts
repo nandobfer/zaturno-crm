@@ -8,35 +8,28 @@ const mocks = vi.hoisted(() => ({
   definitions: [] as Array<Record<string, unknown>>,
   /** Segmentos gravados nos públicos prontos (opções já gravadas de campo que deixou de ser elegível). */
   presets: [] as Array<Record<string, unknown>>,
-  collations: [] as unknown[],
+  distinct: vi.fn(),
 }))
 const chain = (value: () => unknown) => {
-  const query = {
-    select: () => query,
-    sort: () => query,
-    collation: (collation: unknown) => {
-      mocks.collations.push(collation)
-      return query
-    },
-    lean: () => Promise.resolve(value()),
-  }
+  const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value()) }
   return query
 }
-/** Mesma regra da collation `pt` força 1: sem acento e sem caixa. */
-const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** `distinct("campos.{chave}")` do Mongo: os valores gravados, com as listas múltiplas abertas. */
+const distinctOf = (path: string) => [...new Set(mocks.clients.flatMap((client) => [mocks.campos[String(client._id)]?.[path.slice('campos.'.length)] ?? []].flat()))]
 /** `{ "campos.categoria": { $in: [...] } }` → clientes com alguma das opções. */
 const matchFields = (filter: Record<string, unknown>) =>
   mocks.clients.filter((client) =>
     Object.entries(filter).every(([path, condition]) => {
       if (!path.startsWith('campos.')) return true
       const value = mocks.campos[String(client._id)]?.[path.slice('campos.'.length)]
-      const wanted = (condition as { $in: string[] }).$in.map(fold)
-      return Array.isArray(value) ? value.some((item) => wanted.includes(fold(item))) : value !== undefined && wanted.includes(fold(value))
+      // Igualdade exata, como o `$in` do Mongo sem collation.
+      const wanted = (condition as { $in: string[] }).$in
+      return Array.isArray(value) ? value.some((item) => wanted.includes(item)) : value !== undefined && wanted.includes(value)
     }),
   )
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/db/models/Client', () => ({ Client: { find: mocks.clientFind } }))
+vi.mock('@/lib/db/models/Client', () => ({ Client: { find: mocks.clientFind, distinct: mocks.distinct } }))
 vi.mock('@/lib/db/models/CustomField', () => ({ CustomField: { find: () => chain(() => mocks.definitions) } }))
 vi.mock('@/lib/db/models/AudiencePreset', () => ({ AudiencePreset: { find: () => chain(() => mocks.presets) } }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
@@ -97,9 +90,10 @@ beforeEach(() => {
   ]
   mocks.campos = { a: { categoria: 'Varejo', porte: ['Grande'] }, b: { categoria: 'Varejo' }, c: { categoria: 'Atacado', porte: ['Pequeno', 'Grande'] } }
   mocks.clientFind.mockImplementation((filter: Record<string, unknown>) => chain(() => matchFields(filter)))
+  mocks.distinct.mockImplementation(async (path: string) => distinctOf(path))
   mocks.definitions = [
-    { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado', 'Indústria'], permissao: null },
-    { chave: 'porte', rotulo: 'Porte', tipo: 'lista_multipla', opcoes: ['Pequeno', 'Grande'], permissao: null },
+    { chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Atacado', 'Indústria'], permissao: null, usos: { filtro: true } },
+    { chave: 'porte', rotulo: 'Porte', tipo: 'lista_multipla', opcoes: ['Pequeno', 'Grande'], permissao: null, usos: { filtro: true } },
     { chave: 'frota', rotulo: 'Frota', tipo: 'numero', opcoes: [], permissao: null },
     { chave: 'credito', rotulo: 'Faixa de crédito', tipo: 'lista', opcoes: ['A'], permissao: 'clients.credit.view' },
   ]
@@ -152,16 +146,27 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     expect(result.exclusoes.foraFiltros).toBe(3)
   })
 
-  it('opção que mudou só de grafia na definição: prévia (grafia atual), lista e aprovação (grafia gravada) acham os mesmos clientes', async () => {
-    // Clientes e segmento gravados com "Atacado"; a definição passou a "ATACADO" sem regravar ninguém.
-    mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'ATACADO'], permissao: null }]
-    const stored = segmentOf(new Campaign({ companyId: IDS.companyA, codigo: 'CMP-0002', nome: 'Atacado', segmento: { filiais: 'todas', filtros: { camposCliente: [categoria('Atacado')] } } }).toObject() as never)
+  it('opção que mudou só de grafia na definição (Indústria → Industria): prévia (grafia atual) e aprovação (grafia gravada) acham os mesmos clientes', async () => {
+    // Clientes e segmento gravados com "Indústria"; a definição passou a "Industria" sem regravar ninguém.
+    mocks.campos = { a: { categoria: 'Indústria' }, b: { categoria: 'Varejo' }, c: { categoria: 'Indústria' } }
+    mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Industria'], permissao: null, usos: { filtro: true } }]
+    const stored = segmentOf(new Campaign({ companyId: IDS.companyA, codigo: 'CMP-0002', nome: 'Indústria', segmento: { filiais: 'todas', filtros: { camposCliente: [categoria('Indústria')] } } }).toObject() as never)
     const preview = await withValidClientFields(IDS.companyA, stored)
-    expect(preview.filtros.camposCliente).toEqual([categoria('ATACADO')])
+    expect(preview.filtros.camposCliente).toEqual([categoria('Industria')])
     const [fromPreview, fromApproval] = [await computeAudience(companyCtx(['admin']), preview), await computeAudience(companyCtx(['admin']), stored)]
-    expect(fromPreview.incluidos.map((item) => item.id)).toEqual(['c'])
-    expect(fromApproval.incluidos.map((item) => item.id)).toEqual(['c'])
-    expect(mocks.collations).toContainEqual({ locale: 'pt', strength: 1 })
+    expect(fromPreview.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
+    expect(fromApproval.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
+    // A consulta é exata com as grafias gravadas equivalentes (sem collation).
+    expect(mocks.clientFind).toHaveBeenCalledWith({ companyId: IDS.companyA, 'campos.categoria': { $in: ['Industria', 'Indústria'] } })
+  })
+
+  it('opções que a definição mantém distintas (Straße e Strasse) não se misturam', async () => {
+    mocks.campos = { a: { categoria: 'Straße' }, b: { categoria: 'Strasse' }, c: { categoria: 'STRASSE' } }
+    mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Straße', 'Strasse'], permissao: null, usos: { filtro: true } }]
+    const strasse = await computeAudience(companyCtx(['admin']), await withValidClientFields(IDS.companyA, { filiais: 'todas', filtros: { camposCliente: [categoria('Strasse')] } }))
+    expect(strasse.incluidos.map((item) => item.id).sort()).toEqual(['b', 'c'])
+    const strasseEszett = await computeAudience(companyCtx(['admin']), await withValidClientFields(IDS.companyA, { filiais: 'todas', filtros: { camposCliente: [categoria('Straße')] } }))
+    expect(strasseEszett.incluidos.map((item) => item.id)).toEqual(['a'])
   })
 
   it('combinado com a etapa do funil, só entra quem atende aos dois', async () => {
@@ -191,6 +196,13 @@ describe('campo que deixou de ser elegível (arquivado ou sem "Filtro na lista")
       { chave: 'porte', rotulo: 'Porte', tipo: 'lista', opcoes: ['Pequeno', 'Grande'], permissao: null, arquivadoEm: new Date() },
     ]
     mocks.presets = []
+  })
+
+  it('campo legado sem a marca "Filtro na lista" e sem segmento gravado: filtro novo recusado (422), como o catálogo', async () => {
+    mocks.definitions = [{ chave: 'ramo', rotulo: 'Ramo', tipo: 'lista', opcoes: ['Agro'], permissao: null }]
+    campaignFind().mockReturnValue(chain(() => []) as never)
+    await expect(withValidClientFields(IDS.companyA, { filtros: { camposCliente: [{ chave: 'ramo', valores: ['Agro'] }] } })).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
+    expect(mocks.clientFind).not.toHaveBeenCalled()
   })
 
   it('filtro novo é recusado (422) sem consultar clientes, mesmo com opção válida', async () => {

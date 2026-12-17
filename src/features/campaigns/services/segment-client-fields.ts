@@ -31,8 +31,8 @@ const invalid = (message: string) => new DomainError(422, message, "SEGMENT_FIEL
 
 type FieldDef = Pick<ICustomField, "chave" | "rotulo" | "tipo" | "opcoes" | "permissao" | "arquivadoEm"> & { usos?: { filtro?: boolean } | null }
 
-/** Elegível para filtro novo: o mesmo critério do catálogo (ativo e com "Filtro na lista"; campo antigo sem `usos` = ligado). */
-const eligible = (def: FieldDef) => !def.arquivadoEm && def.usos?.filtro !== false
+/** Elegível para filtro novo: a mesma regra do catálogo (`toCustomFieldDto`: ativo e `usos.filtro` ligado; sem a marca = desligado). */
+const eligible = (def: FieldDef) => !def.arquivadoEm && Boolean(def.usos?.filtro)
 
 /**
  * Opções do campo já gravadas em segmentos da empresa (campanhas e públicos prontos), sem acento/caixa: base para
@@ -94,15 +94,19 @@ export async function withValidClientFields<T extends { filtros: SegmentInput["f
 }
 
 /**
- * Por chave do campo, os clientes da empresa com alguma das opções (uma consulta por campo filtrado). A comparação
- * ignora acento e caixa (collation `pt`, força 1): a opção pode ter mudado só de grafia na definição sem regravar os
- * clientes nem os segmentos, e a prévia (grafia atual) e a aprovação (grafia gravada) precisam achar os mesmos clientes.
+ * Por chave do campo, os clientes da empresa com alguma das opções. A opção pode ter mudado só de grafia na definição
+ * sem regravar clientes nem segmentos, então a prévia (grafia atual) e a aprovação (grafia gravada) precisam achar os
+ * mesmos clientes. A equivalência é a MESMA que identifica as opções na definição (`normalizeText`: sem acento e sem
+ * caixa — nada além disso, ex.: "Straße" ≠ "Strasse"): os valores gravados no campo (`distinct`) que equivalem a uma
+ * opção escolhida entram na consulta exata (`$in`). Duas consultas por campo filtrado.
  */
 export async function clientFieldMatches(companyId: string, campos: ClientFields): Promise<Map<string, Set<string>>> {
     const entries = await Promise.all(
         campos.map(async (campo) => {
-            const found = (await Client.find({ companyId, ...fieldFilterQuery({ chave: campo.chave, tipo: "opcoes", valores: campo.valores }) })
-                .collation({ locale: "pt", strength: 1 })
+            const wanted = new Set(campo.valores.map(normalizeText))
+            const stored = (await Client.distinct(`campos.${campo.chave}`, { companyId })) as unknown[]
+            const valores = [...new Set([...campo.valores, ...stored.filter((value): value is string => typeof value === "string" && wanted.has(normalizeText(value)))])]
+            const found = (await Client.find({ companyId, ...fieldFilterQuery({ chave: campo.chave, tipo: "opcoes", valores }) })
                 .select("_id")
                 .lean()) as Array<{ _id: unknown }>
             return [campo.chave, new Set(found.map((client) => String(client._id)))] as const
