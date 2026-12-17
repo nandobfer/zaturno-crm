@@ -26,17 +26,43 @@ interface SectionLimits {
     celulaTexto: number
 }
 
-/** Seções do `personalizado` com os limites de cada formato (PDF: ZC-30; planilha: ZC-89, maiores). */
-function customSectionWith(limits: SectionLimits) {
+const NUMERIC_FORMATS: ReadonlySet<string> = new Set(["numero", "moeda", "percentual", "quantidade", "minutos"])
+const MAX_CELL_ISSUES = 5
+
+/**
+ * Valor compatível com o formato (planilha, ZC-89): formatos numéricos só aceitam número (texto como "1500,50" viraria
+ * célula de texto e ficaria fora do total) e `data` só aceita `AAAA-MM-DD` (com hora opcional) ou número. Devolve o
+ * motivo da recusa, ou `null`.
+ */
+export function cellFormatProblem(value: string | number | null, formato: string): string | null {
+    if (value === null) return null
+    if (NUMERIC_FORMATS.has(formato) && typeof value !== "number") return `use número (sem "R$", "%" nem separador de milhar; decimal com ponto) para o formato ${formato}`
+    if (formato === "data" && typeof value === "string" && (!/^\d{4}-\d{2}-\d{2}(T|$)/.test(value) || Number.isNaN(new Date(value).getTime()))) return "use a data no formato AAAA-MM-DD"
+    return null
+}
+
+/**
+ * Seções do `personalizado` com os limites de cada formato (PDF: ZC-30; planilha: ZC-89, maiores). `strict`: só na
+ * planilha, o valor de cada célula e indicador precisa combinar com o formato (o contrato do PDF não muda).
+ */
+function customSectionWith(limits: SectionLimits, strict = false) {
     const cell = z.union([z.string().max(limits.celulaTexto, `Célula com até ${count(limits.celulaTexto)} caracteres`), z.number().finite(), z.null()])
-    const indicatorsSection = z.object({
-        tipo: z.literal("indicadores"),
-        titulo: label(80),
-        itens: z
-            .array(z.object({ rotulo: label(60), valor: z.union([z.number().finite(), z.string().max(60), z.null()]), formato: format }))
-            .min(1, "Informe ao menos um indicador")
-            .max(limits.indicadores, `Até ${limits.indicadores} indicadores por seção`),
-    })
+    const indicatorsSection = z
+        .object({
+            tipo: z.literal("indicadores"),
+            titulo: label(80),
+            itens: z
+                .array(z.object({ rotulo: label(60), valor: z.union([z.number().finite(), z.string().max(60), z.null()]), formato: format }))
+                .min(1, "Informe ao menos um indicador")
+                .max(limits.indicadores, `Até ${limits.indicadores} indicadores por seção`),
+        })
+        .superRefine((value, ctx) => {
+            if (!strict) return
+            value.itens.forEach((item, index) => {
+                const problem = cellFormatProblem(item.valor, item.formato)
+                if (problem) ctx.addIssue({ code: "custom", path: ["itens", index, "valor"], message: `Indicadores "${value.titulo}", "${item.rotulo}": ${problem}.` })
+            })
+        })
     const tableSection = z
         .object({
             tipo: z.literal("tabela"),
@@ -54,6 +80,16 @@ function customSectionWith(limits: SectionLimits) {
             value.colunas.forEach((column, index) => {
                 if (column.totalizar && !SUMMABLE_FORMATS.has(column.formato)) ctx.addIssue({ code: "custom", path: ["colunas", index, "totalizar"], message: "Só colunas de número, moeda ou quantidade podem ser totalizadas." })
             })
+            if (!strict) return
+            let issues = 0
+            for (let r = 0; r < value.linhas.length && issues < MAX_CELL_ISSUES; r++) {
+                value.colunas.forEach((column, c) => {
+                    const problem = issues < MAX_CELL_ISSUES ? cellFormatProblem(value.linhas[r]![c] ?? null, column.formato) : null
+                    if (!problem) return
+                    issues++
+                    ctx.addIssue({ code: "custom", path: ["linhas", r, c], message: `Tabela "${value.titulo}", linha ${r + 1}, coluna "${column.rotulo}": ${problem}.` })
+                })
+            }
         })
     const textSection = z.object({ tipo: z.literal("texto"), titulo: label(80).optional(), texto: label(limits.texto) })
     return z.discriminatedUnion("tipo", [indicatorsSection, tableSection, textSection])
@@ -63,7 +99,7 @@ export const customSectionSchema = customSectionWith({ ...REPORT_LIMITS, celulaT
 export type CustomSection = z.infer<typeof customSectionSchema>
 
 /** Seções do `personalizado` da planilha (ZC-89): até 5.000 linhas e 40 colunas por tabela. */
-export const spreadsheetSectionSchema = customSectionWith(PLANILHA_LIMITS)
+export const spreadsheetSectionSchema = customSectionWith(PLANILHA_LIMITS, true)
 
 const opportunitiesFilters = opportunitiesQuerySchema.omit({ offset: true, limit: true })
 

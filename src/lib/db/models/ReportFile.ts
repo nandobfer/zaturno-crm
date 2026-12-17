@@ -16,6 +16,8 @@ export interface IReportFile {
     titulo: string
     filtros: Array<{ rotulo: string; valor: string }>
     periodo: string | null
+    /** Permissões além da do tipo que os dados exigiram (ex.: `dashboard.ranking`); conferidas a cada download. */
+    permissoes?: string[]
     arquivo: { key: string; nome: string; size: number; sha256: string; contentType?: string; paginas?: number | null; linhas?: number | null }
     origem: ReportOrigin
     createdAt: Date
@@ -30,6 +32,7 @@ const reportFileSchema = new Schema<IReportFile>(
         titulo: { type: String, required: true },
         filtros: { type: [new Schema({ rotulo: String, valor: String }, { _id: false })], default: [] },
         periodo: { type: String, default: null },
+        permissoes: { type: [String], default: [] },
         arquivo: {
             type: new Schema(
                 { key: { type: String, required: true }, nome: { type: String, required: true }, size: Number, sha256: String, contentType: String, paginas: { type: Number, default: null }, linhas: { type: Number, default: null } },

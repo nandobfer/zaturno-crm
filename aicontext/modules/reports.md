@@ -59,10 +59,13 @@ upload, registro, auditoria, log e URL do download) ficam em `services/report-fi
   empresa. Falha no storage: 503 `REPORT_STORAGE_UNAVAILABLE`.
 - `GET /api/{slug}/reports/{id}/download?download=1` (ZC-89, comum a PDF, XLSX e CSV; substituiu `/reports/{id}/pdf`)
   → `{ url }` assinada, com o nome do arquivo no download. Busca por empresa **e** dono (`userId`): de outra pessoa ou de
-  outra empresa é 404; quem perdeu a permissão do tipo recebe 403. Não é espelhada no MCP (o guarda `/download$` do
+  outra empresa é 404; quem perdeu a permissão do tipo recebe 403, e quem perdeu uma das permissões extras gravadas
+  no registro (ex.: `dashboard.ranking`, quando o relatório da campanha trouxe o ranking) recebe 403 "Seu perfil não
+  permite mais baixar esse relatório.". Não é espelhada no MCP (o guarda `/download$` do
   registro barra; só as gerações entram). Não é rota de PDF (só assina a URL), então fica fora de `PDF_ROUTES`.
 - `report_files`: `companyId`, `userId`, `tipo`, `formato` (`pdf`, `xlsx` ou `csv`; registro anterior à ZC-89 sem o
-  campo é lido como `pdf`), `titulo`, `filtros`, `periodo`, `arquivo { key, nome, size, sha256, contentType, paginas
+  campo é lido como `pdf`), `titulo`, `filtros`, `periodo`, `permissoes` (permissões além da do tipo que os dados exigiram, conferidas a cada
+  download; hoje `dashboard.ranking` no `relatorio_campanha` com ranking), `arquivo { key, nome, size, sha256, contentType, paginas
   (só PDF), linhas (só planilha) }`, `origem` (`assistente`, `mcp` ou `interface`, pela origem do principal),
   `createdAt`. Sem expiração nesta fase e sem tela de histórico.
 - Período personalizado do dashboard (PDF e planilha): o dia `AAAA-MM-DD` de `de`/`ate` vale como o dia de Brasília
@@ -78,7 +81,12 @@ dúvidas D1–D5 do plano aprovado (v1, 17/12/2026) seguiram as recomendações 
 
 - Entrada: a do PDF, mais `formato` (`xlsx` padrão ou `csv`), `colunas` (nomes das colunas mantidas nas tabelas, sem
   acento/caixa; nome desconhecido vira aviso; tabela sem nenhuma coluna pedida sai — D5), `secao` (só CSV: número da
-  tabela, a partir de 1) e, no `personalizado`, `de`/`ate` (só para o nome do arquivo).
+  tabela, a partir de 1) e, no `personalizado`, `de`/`ate` (nome do arquivo e, sem `periodoDescricao`, o período da
+  resposta, do registro e da aba "Sobre": "01/11/2026 a 30/11/2026").
+- No `personalizado` da planilha, cada valor precisa combinar com o formato (o PDF mantém o contrato da ZC-30): colunas e
+  indicadores numéricos (`numero`, `moeda`, `percentual`, `quantidade`, `minutos`) só aceitam número e `data` só aceita
+  `AAAA-MM-DD` (hora opcional). Valor incompatível (ex.: "1500,50" em moeda) é 400 com a célula identificada
+  (`Tabela "Vendas", linha 1, coluna "Valor": use número …`, até 5 células por tabela), para o total nunca sair errado.
 - A descrição orienta o modelo: "planilha" → XLSX; CSV quando a pessoa pedir ou for importar em outro sistema; oferecer o
   outro formato; dizer nome, formato e período e repassar os avisos.
 - Resposta: `{ relatorio: { tipo, titulo, periodo, filtros, resumo, avisos, formato, abas: [{ nome, linhas, colunas }] },
@@ -88,12 +96,16 @@ dúvidas D1–D5 do plano aprovado (v1, 17/12/2026) seguiram as recomendações 
   o pedido. Nos tipos prontos, as oportunidades do Classificador são lidas até 5.000 (o PDF segue com 2.000) e o corte
   vira observação e aviso ("Mostrando 5.000 de N clientes"); qualquer tabela acima de 5.000 linhas é cortada com aviso.
   Os limites do PDF não mudaram.
+- Coluna com formatos mistos (`formatos` por célula na seção): as **metas da campanha** levam valor e realizado crus
+  (com centavos), com o formato da meta em cada célula (moeda, percentual ou número); o PDF apresenta como antes e a
+  planilha grava números.
 - **XLSX** (SheetJS, em memória): uma aba por seção de tabela ou de indicadores (`Indicador | Valor | Período
   anterior`, a última só quando o serviço calcula) e, por último, **"Sobre o relatório"** (`Campo | Valor`: relatório,
   período, filtros legíveis, "Gerado em dd/MM/yyyy HH:mm (Brasília)", gerado por, pedido, "Montado pelo assistente com
   dados consultados na conversa." no `personalizado`, avisos e os textos das seções `texto`). Cabeçalho na linha 1 com
   filtro automático (a linha **Total**, calculada pelo servidor, fica fora do filtro) e largura pelo conteúdo (10 a 60).
-  Células: `numero` número sem formato; `quantidade` `#,##0`; `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
+  Células: `numero` número sem formato; `quantidade` com até 2 casas, como o painel (`#,##0`, `#,##0.0` ou `#,##0.00`
+  conforme o valor: 1,25 L aparece 1,25); `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
   com `0.0%`; `minutos` número com " (min)" no cabeçalho; `data` número de série do dia de Brasília com `dd/mm/yyyy`;
   `texto` texto (nunca fórmula). Sem dado → célula vazia, nunca zero. Abas sem `[]:*?/\`, até 31 caracteres e sem
   repetir (" (2)"). Sem estilos de marca (fora do escopo).
@@ -149,8 +161,9 @@ dúvidas D1–D5 do plano aprovado (v1, 17/12/2026) seguiram as recomendações 
   cartão volta ao reabrir a conversa. `groupAssistantParts` cria o segmento `file` logo depois da linha de atividade.
 - `AssistantFileCard`: ícone, nome, tamanho, páginas (só PDF), tipo ("PDF", "Planilha XLSX" ou "CSV", pela extensão
   do nome; ícone de planilha nos dois últimos) e **Baixar** (`useReportDownload` pede a URL à rota autenticada
-  `/{slug}/reports/{id}/download` na hora do clique, com a empresa gravada no cartão ou a aberta); entrada com Framer Motion (respeita movimento
-  reduzido) e toast pt-BR em caso de falha.
+  `/{slug}/reports/{id}/download` a cada clique, com a empresa gravada no cartão ou a aberta, e só abre o arquivo
+  quando chega uma URL nova — uma recusa nunca reabre a URL anterior); entrada com Framer Motion (respeita movimento
+  reduzido) e toast pt-BR em caso de falha (403: "Seu perfil não permite mais baixar este arquivo.").
 
 ## Pendências registradas
 

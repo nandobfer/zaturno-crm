@@ -10,6 +10,7 @@ import { loggerFor } from "@/lib/logger"
 import { reportFileKey } from "@/lib/storage/keys"
 import { deleteFile, getFileUrl, uploadFile } from "@/lib/storage/s3"
 import { REPORT_CONTENT_TYPES, REPORT_PERMISSION, REPORT_URL_EXPIRES_IN, type ReportFileFormat, type ReportOrigin, type ReportType } from "../constants"
+import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { ReportFileDto, ReportModel } from "../types"
 import { isoDayBr } from "../utils/format"
 
@@ -68,7 +69,7 @@ export function reportOriginOf(): ReportOrigin {
 export interface StoreReportFileInput {
     tipo: ReportType
     formato: ReportFileFormat
-    model: Pick<ReportModel, "titulo" | "filtros" | "periodo">
+    model: Pick<ReportModel, "titulo" | "filtros" | "periodo" | "permissoesExtras">
     nome: string
     buffer: Buffer
     paginas?: number | null
@@ -107,6 +108,7 @@ export async function storeReportFile(ctx: CompanyContext, input: StoreReportFil
             titulo: input.model.titulo,
             filtros: input.model.filtros,
             periodo: input.model.periodo,
+            permissoes: input.model.permissoesExtras ?? [],
             arquivo: { key, nome: input.nome, size, sha256, contentType, paginas: input.paginas ?? null, linhas: input.linhas ?? null },
             origem: input.origem,
         })
@@ -143,8 +145,10 @@ export async function storeReportFile(ctx: CompanyContext, input: StoreReportFil
 export async function reportDownloadUrl(ctx: CompanyContext, id: string, download: boolean): Promise<string> {
     await dbConnect()
     if (!Types.ObjectId.isValid(id)) throw new DomainError(404, "Relatório não encontrado.")
-    const report = await ReportFile.findOne({ _id: id, companyId: ctx.companyId, userId: ctx.auth.userId }).lean<{ tipo: ReportType; arquivo: { key: string; nome: string } } | null>()
+    const report = await ReportFile.findOne({ _id: id, companyId: ctx.companyId, userId: ctx.auth.userId }).lean<{ tipo: ReportType; permissoes?: PermissionKey[]; arquivo: { key: string; nome: string } } | null>()
     if (!report) throw new DomainError(404, "Relatório não encontrado.")
     assertReportPermission(ctx, report.tipo)
+    // Permissões que os dados do arquivo exigiram além da do tipo (ex.: ranking): quem perdeu uma delas não baixa mais.
+    if ((report.permissoes ?? []).some((permission) => !ctx.can(permission))) throw new DomainError(403, "Seu perfil não permite mais baixar esse relatório.", "FORBIDDEN")
     return getFileUrl(report.arquivo.key, download ? { downloadName: report.arquivo.nome, expiresIn: REPORT_URL_EXPIRES_IN } : { expiresIn: REPORT_URL_EXPIRES_IN })
 }

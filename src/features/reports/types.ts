@@ -1,4 +1,5 @@
 import type { Trend } from "@/features/dashboard/utils/trend"
+import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { ReportFileFormat, ReportFormat, ReportType, SpreadsheetFormat } from "./constants"
 
 /**
@@ -35,6 +36,11 @@ export type ReportSection =
           total: ReportCell[] | null
           /** Ex.: "Mostrando 2.000 de 2.431 clientes." */
           observacao?: string | null
+          /**
+           * Formato por célula, quando a coluna mistura formatos (ex.: metas em moeda, percentual ou número): o valor
+           * fica cru (número) e cada formato é aplicado na apresentação (PDF) ou na célula (planilha). `null` = o da coluna.
+           */
+          formatos?: Array<Array<ReportFormat | null>> | null
       }
     | { tipo: "texto"; titulo?: string | null; texto: string }
 
@@ -54,6 +60,11 @@ export interface ReportModel {
     secoes: ReportSection[]
     /** Resumo curto para o agente explicar o conteúdo à pessoa. */
     resumo: string
+    /**
+     * Permissões além da do tipo que os dados do arquivo exigiram (ex.: `dashboard.ranking` quando o relatório da
+     * campanha trouxe o ranking): gravadas no registro e conferidas de novo a cada download.
+     */
+    permissoesExtras?: PermissionKey[]
 }
 
 /** Identidade visual resolvida para o documento. */

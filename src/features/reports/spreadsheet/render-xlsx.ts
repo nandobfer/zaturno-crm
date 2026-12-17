@@ -16,6 +16,12 @@ export const XLSX_NUMBER_FORMATS: Partial<Record<ReportFormat, string>> = {
     data: "dd/mm/yyyy",
 }
 
+/** Quantidade com até 2 casas, como o painel (`maximumFractionDigits: 2`): 3 → `#,##0`; 1,5 → `#,##0.0`; 1,25 → `#,##0.00`. */
+export function quantityFormat(value: number): string {
+    const cents = Math.round(value * 100)
+    if (cents % 100 === 0) return "#,##0"
+    return cents % 10 === 0 ? "#,##0.0" : "#,##0.00"
+}
 const COLUMN_WIDTH = { min: 10, max: 60 }
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30)
 
@@ -38,6 +44,8 @@ export function xlsxCell({ valor, formato }: SheetCell): XLSX.CellObject | null 
     if (typeof valor === "string") return { t: "s", v: valor }
     if (formato === "texto") return { t: "s", v: String(valor) }
     if (formato === "percentual") return { t: "n", v: valor / 100, z: XLSX_NUMBER_FORMATS.percentual }
+    // Volumes podem ser fracionados (litros, metros): até 2 casas, como no painel; inteiros sem vírgula sobrando.
+    if (formato === "quantidade") return { t: "n", v: valor, z: quantityFormat(valor) }
     const z = XLSX_NUMBER_FORMATS[formato]
     return z ? { t: "n", v: valor, z } : { t: "n", v: valor }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 import { buildSpreadsheetPlan, pickCsvTable, safeSheetName, ABOUT_SHEET_NAME, CUSTOM_NOTE } from '@/features/reports/spreadsheet/sheet-model'
-import { renderXlsx } from '@/features/reports/spreadsheet/render-xlsx'
+import { quantityFormat, renderXlsx } from '@/features/reports/spreadsheet/render-xlsx'
 import { renderCsv } from '@/features/reports/spreadsheet/render-csv'
 import { periodFileKey, reportFileName } from '@/features/reports/services/report-file-service'
 import { tableSection } from '@/features/reports/utils/format'
@@ -67,6 +67,21 @@ describe('XLSX', () => {
     expect(XLSX.SSF.format('dd/mm/yyyy', sheet.E3!.v as number)).toBe('02/11/2026')
     expect(sheet.F2).toMatchObject({ t: 'n', v: 45 })
     expect(sheet.B4).toMatchObject({ t: 'n', v: -50 })
+  })
+
+  it('F5: quantidade fracionada aparece com até 2 casas, como no painel; inteira sem casas', () => {
+    expect(quantityFormat(3)).toBe('#,##0')
+    expect(quantityFormat(1.5)).toBe('#,##0.0')
+    expect(quantityFormat(1.25)).toBe('#,##0.00')
+    expect(XLSX.SSF.format(quantityFormat(1.25), 1.25)).toBe('1.25')
+    expect(XLSX.SSF.format(quantityFormat(1.001), 1.001)).toBe('1')
+  })
+
+  it('formato por célula (metas mistas) vale na planilha', () => {
+    const metas = { ...tableSection('Metas', [{ rotulo: 'Meta', formato: 'texto' }, { rotulo: 'Valor', formato: 'texto' }], [['Faturamento', 1234.56], ['Conversão', 12.5]]), formatos: [[null, 'moeda'], [null, 'percentual']] } as ReportSection
+    const sheet = readBook(renderXlsx(buildSpreadsheetPlan(model([metas]), meta))).Sheets.Metas!
+    expect(sheet.B2).toMatchObject({ t: 'n', v: 1234.56, z: '"R$" #,##0.00' })
+    expect(sheet.B3).toMatchObject({ t: 'n', v: 0.125, z: '0.0%' })
   })
 
   it('célula sem dado fica vazia (nunca zero) e texto continua texto', () => {

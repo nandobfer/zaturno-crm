@@ -35,12 +35,9 @@ export function AssistantFileCard({ file }: { file: AssistantFileRef }) {
     const Icon = kind.spreadsheet ? FileSpreadsheet : FileText
     const details = [fileSizeLabel(file.tamanho), file.paginas ? `${file.paginas} ${file.paginas === 1 ? "página" : "páginas"}` : null, kind.label].filter(Boolean).join(" · ")
     const handleDownload = async () => {
-        try {
-            const result = await download()
-            if (result.error) throw result.error
-        } catch {
-            toast.error("Não consegui preparar o download agora. Tente novamente em instantes.")
-        }
+        const result = await download()
+        if (!result.error) return
+        toast.error(result.forbidden ? "Seu perfil não permite mais baixar este arquivo." : "Não consegui preparar o download agora. Tente novamente em instantes.")
     }
     return (
         <motion.div

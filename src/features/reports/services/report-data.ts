@@ -1,5 +1,6 @@
 import { Types } from "mongoose"
 import type { CompanyContext } from "@/lib/auth/context"
+import type { PermissionKey } from "@/lib/permissions/catalog"
 import { dbConnect } from "@/lib/db"
 import { Branch } from "@/lib/db/models/Branch"
 import { Campaign } from "@/lib/db/models/Campaign"
@@ -134,6 +135,7 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportReque
     let built: BuiltReport
     let periodo: string | null = null
     let intervalo: Interval = null
+    const permissoesExtras: PermissionKey[] = []
     switch (request.relatorio) {
         case "meu_dia":
             built = buildMyDay(await myDay(ctx, dashboardQuery(request)))
@@ -164,6 +166,8 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportReque
             built = buildCampaignReport(dto, await stageLabels(ctx.companyId))
             periodo = dayRange(dto.periodo ?? dto.vigencia)
             intervalo = dayInterval(dto.periodo ?? dto.vigencia)
+            // O ranking só vem com `dashboard.ranking`: o arquivo passa a exigi-la também no download (ZC-89).
+            if (dto.ranking) permissoesExtras.push("dashboard.ranking")
             break
         }
         case "agente_vendedor": {
@@ -186,13 +190,14 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportReque
         }
         case "personalizado":
             built = buildCustom(request.secoes)
-            periodo = request.periodoDescricao || null
             if ("de" in request && request.de) intervalo = { de: request.de, ate: request.ate ?? request.de }
+            // Sem descrição explícita, o período vem das datas informadas (o mesmo do nome do arquivo, ZC-89).
+            periodo = request.periodoDescricao || (intervalo ? (intervalo.de === intervalo.ate ? formatDayBr(intervalo.de) : dayRange(intervalo)) : null)
             break
     }
     if (DASHBOARD_PERIOD_TYPES.has(request.relatorio)) intervalo = dashboardInterval(request as DashboardQuery, now)
     const titulo = request.titulo?.trim() || built.titulo || REPORT_TITLE[request.relatorio]
-    return { tipo: request.relatorio, titulo, periodo, intervalo, filtros: await filterLines(ctx, request), secoes: built.secoes, resumo: built.resumo }
+    return { tipo: request.relatorio, titulo, periodo, intervalo, filtros: await filterLines(ctx, request), secoes: built.secoes, resumo: built.resumo, permissoesExtras }
 }
 
 /** Tipos cujo período é o do dashboard (`periodo`/`de`/`ate`). */

@@ -340,7 +340,8 @@ conexão de quem pediu:
     `AssistantStepPart.arquivo` (`{ id, nome, tamanho, paginas, empresa }`, gravado na parte e enviado no `step-end`),
     nunca de link no texto: o modelo recebe o resultado sem a URL e com a instrução de não escrever link. Baixar pede a
     URL assinada à rota autenticada da empresa na hora do clique (`useReportDownload`, `GET /{slug}/reports/{id}/download`,
-    comum aos formatos), então funciona ao reabrir a
+    comum aos formatos, uma URL nova a cada clique; recusa nunca reabre a anterior e 403 vira "Seu perfil não permite
+    mais baixar este arquivo."), então funciona ao reabrir a
     conversa; falha vira toast. Ver `reports.md`;
   - a mensagem enviada aparece **uma vez só**: o balão otimista sai quando chega a gravada com o mesmo
     `clientMessageId`, venha ela pelo tempo real (`assistant-session-updated` recarrega a conversa logo depois de

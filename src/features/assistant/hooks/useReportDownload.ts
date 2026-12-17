@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import type { AssistantFileRef } from "../types"
 
@@ -25,24 +25,26 @@ export const ReportDownloadContext = createContext<ReportDownloadContextValue>({
 export function useReportDownload(file: AssistantFileRef) {
     const { companySlug } = useContext(ReportDownloadContext)
     const slug = file.empresa ?? companySlug
-    const query = useQuery({
-        queryKey: ["assistant-report-url", file.id, slug],
-        queryFn: async () => {
+    // Mutação (e não consulta): cada clique pede uma URL nova e nenhuma URL anterior fica guardada para ser reaberta
+    // quando a rota recusa (ex.: 403 depois de perder a permissão, ZC-89).
+    const mutation = useMutation({
+        mutationFn: async () => {
             if (!slug) throw new Error("Sem empresa")
             const { data } = await api.get<{ data: { url: string } }>(`/${slug}/reports/${file.id}/download`, { params: { download: 1 } })
             return data.data.url
         },
-        enabled: false,
-        staleTime: 0,
-        gcTime: 0,
     })
     return {
-        /** Busca a URL assinada e abre o download (mesma aba; o S3 devolve attachment). */
-        download: async () => {
-            const result = await query.refetch()
-            if (result.data) window.location.assign(result.data)
-            return result
+        /** Busca uma URL assinada nova e só abre o download quando ela chega (mesma aba; o S3 devolve attachment). */
+        download: async (): Promise<{ data: string | null; error: unknown; forbidden: boolean }> => {
+            try {
+                const url = await mutation.mutateAsync()
+                window.location.assign(url)
+                return { data: url, error: null, forbidden: false }
+            } catch (error) {
+                return { data: null, error, forbidden: (error as { response?: { status?: number } } | null)?.response?.status === 403 }
+            }
         },
-        downloading: query.isFetching,
+        downloading: mutation.isPending,
     }
 }

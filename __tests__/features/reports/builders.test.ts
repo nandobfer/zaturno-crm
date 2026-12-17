@@ -158,6 +158,19 @@ describe('ZC-89: pedido de planilha', () => {
     expect(reportPdfRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Clientes', secoes: [table(row(REPORT_LIMITS.linhasPorTabela + 1))] }).success).toBe(false)
   })
 
+  it('F3: na planilha, valor precisa combinar com o formato (célula e indicador); o PDF mantém o contrato', () => {
+    const body = (linhas: unknown[][]) => ({ relatorio: 'personalizado', titulo: 'Vendas', secoes: [table(linhas)] })
+    const bad = reportSpreadsheetRequestSchema.safeParse(body([['A', '1500,50']]))
+    expect(bad.success).toBe(false)
+    expect(bad.error!.issues[0]!.message).toBe('Tabela "Clientes", linha 1, coluna "Valor": use número (sem "R$", "%" nem separador de milhar; decimal com ponto) para o formato moeda.')
+    expect(reportSpreadsheetRequestSchema.safeParse(body([['A', 1500.5], ['B', null]])).success).toBe(true)
+    expect(reportPdfRequestSchema.safeParse(body([['A', '1500,50']])).success).toBe(true)
+    const dates = reportSpreadsheetRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Datas', secoes: [table([['A', '20/11/2026']], [{ rotulo: 'Cliente', formato: 'texto' }, { rotulo: 'Compra', formato: 'data' }])] })
+    expect(dates.error!.issues[0]!.message).toContain('use a data no formato AAAA-MM-DD')
+    const kpi = reportSpreadsheetRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'KPIs', secoes: [{ tipo: 'indicadores', titulo: 'Resumo', itens: [{ rotulo: 'Receita', valor: 'R$ 10', formato: 'moeda' }] }] })
+    expect(kpi.error!.issues[0]!.message).toContain('Indicadores "Resumo", "Receita": use número')
+  })
+
   it('teto de 100 mil células no arquivo', () => {
     const colunas = Array.from({ length: 40 }, (_, i) => ({ rotulo: `C${i}`, formato: 'numero' }))
     const big = Array.from({ length: 2600 }, () => Array.from({ length: 40 }, () => 1))

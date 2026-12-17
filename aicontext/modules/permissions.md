@@ -530,5 +530,6 @@ de negócio em `src/features/roles/services/role-service.ts`.
 | `personalizado` | só o acesso à empresa (os dados vieram de ferramentas que já exigiram as suas permissões) |
 
 - **Download só por quem gerou**: `GET /api/{slug}/reports/{id}/download` (comum aos formatos) busca por empresa e dono (de outra pessoa ou de
-  outra empresa: 404) e repete a permissão do tipo (quem perdeu: 403). Ver `reports.md`.
+  outra empresa: 404) e repete a permissão do tipo e as extras gravadas no registro (`dashboard.ranking` quando o
+  relatório da campanha trouxe o ranking; quem perdeu qualquer uma: 403). Ver `reports.md`.
 

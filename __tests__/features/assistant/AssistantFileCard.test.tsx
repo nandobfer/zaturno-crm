@@ -87,6 +87,17 @@ describe('AssistantFileCard', () => {
     expect(fileKindOf('a.PDF')).toEqual({ label: 'PDF', spreadsheet: false })
   })
 
+  it('F2: 403 depois de um download bem-sucedido não reabre a URL anterior e avisa a falta de permissão', async () => {
+    mocks.get.mockResolvedValueOnce({ data: { data: { url: 'https://s3.exemplo/a.xlsx' } } }).mockRejectedValueOnce(Object.assign(new Error('403'), { response: { status: 403 } }))
+    renderCard()
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Seu perfil não permite mais baixar este arquivo.'))
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    expect(mocks.assign).toHaveBeenCalledTimes(1)
+  })
+
   it('falha no download vira toast em pt-BR', async () => {
     mocks.get.mockRejectedValue(new Error('403'))
     renderCard()

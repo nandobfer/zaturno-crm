@@ -73,7 +73,8 @@ function filterColumns(secoes: ReportSection[], colunas: readonly string[] | und
         const keep = section.colunas.map((column, index) => ({ column, index })).filter(({ column }) => wanted.has(normalize(column.rotulo)))
         keep.forEach(({ column }) => found.add(normalize(column.rotulo)))
         if (!keep.length) continue
-        out.push(tableSection(section.titulo, keep.map(({ column }) => column), section.linhas.map((row) => keep.map(({ index }) => row[index] ?? null)), section.observacao ?? null))
+        const kept = tableSection(section.titulo, keep.map(({ column }) => column), section.linhas.map((row) => keep.map(({ index }) => row[index] ?? null)), section.observacao ?? null)
+        out.push(section.formatos ? { ...kept, formatos: section.formatos.map((row) => keep.map(({ index }) => row[index] ?? null)) } : kept)
     }
     const missing = colunas.filter((name) => !found.has(normalize(name)))
     return { secoes: out, avisos: missing.length ? [`Não encontrei estas colunas no relatório: ${missing.join(", ")}.`] : [] }
@@ -84,18 +85,20 @@ function cutRows(section: TableSectionT, limit: number): TableSectionT {
     if (section.linhas.length <= limit) return section
     const total = section.linhas.length
     const observacao = `Mostrando ${limit.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")} linhas.`
-    return tableSection(section.titulo, section.colunas, section.linhas.slice(0, limit), observacao)
+    const cut = tableSection(section.titulo, section.colunas, section.linhas.slice(0, limit), observacao)
+    return section.formatos ? { ...cut, formatos: section.formatos.slice(0, limit) } : cut
 }
 
 function tableSheet(section: TableSectionT, used: Set<string>): SheetTable {
-    const cell = (row: ReportCell[]) => row.map((valor, index): SheetCell => ({ valor: valor ?? null, formato: section.colunas[index]?.formato ?? "texto" }))
+    // Formato da célula quando a coluna mistura formatos (metas da campanha); senão, o da coluna.
+    const cell = (row: ReportCell[], r: number | null) => row.map((valor, index): SheetCell => ({ valor: valor ?? null, formato: (r === null ? null : section.formatos?.[r]?.[index]) ?? section.colunas[index]?.formato ?? "texto" }))
     return {
         nome: safeSheetName(section.titulo, used),
         titulo: section.titulo,
         tipo: "tabela",
         cabecalho: section.colunas.map((column) => ({ rotulo: column.rotulo, formato: column.formato })),
-        linhas: section.linhas.map(cell),
-        total: section.total ? cell(section.total) : null,
+        linhas: section.linhas.map((row, r) => cell(row, r)),
+        total: section.total ? cell(section.total, null) : null,
     }
 }
 

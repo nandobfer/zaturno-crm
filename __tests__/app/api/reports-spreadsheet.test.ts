@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   branches: [] as Array<{ _id: string; nome: string }>,
   listOpportunities: vi.fn(),
+  campaignReport: vi.fn(),
+  stored: null as Record<string, unknown> | null,
 }))
 
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
@@ -27,8 +29,10 @@ vi.mock('@/lib/db/models/ReportFile', () => ({
       mocks.created.push(doc)
       return doc
     },
+    findOne: () => ({ lean: async () => mocks.stored }),
   },
 }))
+vi.mock('@/features/dashboard/services/campaign-report', () => ({ campaignReport: mocks.campaignReport }))
 const chain = (value: unknown) => ({ select: () => ({ lean: async () => value }) })
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { find: () => chain(mocks.branches) } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: { find: () => chain([]) } }))
@@ -40,6 +44,7 @@ vi.mock('@/features/dashboard/services/results', () => ({ results: mocks.results
 vi.mock('@/features/funnel/services/funnel-board-service', async () => (await import('../../helpers/funnel-board')).funnelBoardServiceMock())
 
 import { POST } from '@/app/api/[slug]/reports/spreadsheet/route'
+import { GET as downloadRoute } from '@/app/api/[slug]/reports/[id]/download/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { REPORT_SPREADSHEET_AUDIT_ENTITY } from '@/features/reports/constants'
 import { buildReportModel } from '@/features/reports/services/report-data'
@@ -64,9 +69,44 @@ const uploaded = () => {
   return { key: key as string, buffer: buffer as Buffer, type: type as string }
 }
 
+const REPORT_ID = 'cccccccccccccccccccccccc'
+const download = () => downloadRoute(new NextRequest(`http://x/api/acme/reports/${REPORT_ID}/download?download=1`), { params: Promise.resolve({ slug: 'acme', id: REPORT_ID }) })
+
+/** Mesmo perfil, sem `dashboard.ranking` (a revogação só dessa permissão). */
+const withoutRanking = () => {
+  const ctx = companyCtx(['gerente'])
+  return { ...ctx, can: (permission: string) => permission !== 'dashboard.ranking' && ctx.can(permission as never) }
+}
+
+const campaignDto = (overrides: Record<string, unknown> = {}) => ({
+  campanhas: [],
+  campanha: { id: 'c1', codigo: 'C-1', nome: 'Verão' },
+  vigencia: { de: '2026-11-01', ate: '2026-11-30' },
+  periodo: null,
+  indicadoresVolume: [{ id: 'v1', nome: 'Óleo', unidade: 'L' }],
+  relatorio: {
+    kpis: { clientes: 10, contatados: 8, naoContatados: 2, convertidos: 3, valor: 4500.75, volumes: { v1: 1.25 } },
+    conversao: { comContato: 3, semContato: 0 },
+    etapas: [],
+    responsaveis: [],
+    motivos: [],
+    entrega: { publico: 10, enviadas: 10, entregues: 9, lidas: 8, responderam: 5 },
+    diario: [],
+  },
+  ranking: { podeAlternar: false, filiais: null, empresa: [{ vendedorId: 'a', nome: 'Ana', vendas: 2, valor: 3000.5, volumes: {}, oportunidades: 4, voce: false }] },
+  metas: [
+    { nome: 'Faturamento', tipoValor: 'moeda', valor: 5000, realizado: 1234.56, progresso: 0.2469, status: 'em_andamento' },
+    { nome: 'Conversão', tipoValor: 'percentual', valor: 30, realizado: 12.5, progresso: 0.4167, status: null },
+  ],
+  agente: null,
+  ...overrides,
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.created = []
+  mocks.stored = null
+  mocks.campaignReport.mockResolvedValue(campaignDto())
   mocks.branches = [{ _id: IDS.branch1, nome: 'Centro' }]
   mocks.team.mockResolvedValue(teamDto)
   mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
@@ -118,6 +158,56 @@ describe('POST /api/{slug}/reports/spreadsheet', () => {
     expect(buffer.toString('utf8')).toBe('\uFEFFCliente;Total comprado (R$)\r\nPadaria São João;1500,50\r\n')
     expect(mocks.created[0]).toMatchObject({ formato: 'csv', arquivo: { linhas: 1 } })
   }, 30_000)
+
+  it('F1: planilha com o ranking exige dashboard.ranking também no download; revogar só ela → 403', async () => {
+    const res = await POST(post({ relatorio: 'relatorio_campanha', campanhaId: 'aaaaaaaaaaaaaaaaaaaaaaa1' }), params)
+    expect(res.status).toBe(200)
+    expect((await res.json()).data.relatorio.abas.map((sheet: { nome: string }) => sheet.nome)).toContain('Ranking de vendedores')
+    expect(mocks.created[0]).toMatchObject({ permissoes: ['dashboard.ranking'] })
+    mocks.stored = { tipo: 'relatorio_campanha', permissoes: mocks.created[0]!.permissoes, arquivo: { key: 'k', nome: 'a.xlsx' } }
+    expect((await download()).status).toBe(200)
+    mocks.requireCompany.mockResolvedValue(withoutRanking())
+    const denied = await download()
+    expect(denied.status).toBe(403)
+    expect((await denied.json()).error).toBe('Seu perfil não permite mais baixar esse relatório.')
+  }, 30_000)
+
+  it('F1: sem ranking no relatório, nenhuma permissão extra é exigida', async () => {
+    mocks.campaignReport.mockResolvedValue(campaignDto({ ranking: null }))
+    await POST(post({ relatorio: 'relatorio_campanha' }), params)
+    expect(mocks.created[0]).toMatchObject({ permissoes: [] })
+  }, 30_000)
+
+  it('F4/F5: metas da campanha como números com centavos e quantidade fracionada visível', async () => {
+    await POST(post({ relatorio: 'relatorio_campanha' }), params)
+    const book = XLSX.read(uploaded().buffer, { type: 'buffer', cellNF: true })
+    const metas = book.Sheets['Metas da campanha']!
+    expect(metas.B2).toMatchObject({ t: 'n', v: 5000, z: '"R$" #,##0.00' })
+    expect(metas.C2).toMatchObject({ t: 'n', v: 1234.56 })
+    expect(XLSX.SSF.format(metas.C2!.z as string, 1234.56)).toBe('R$ 1,234.56')
+    expect(metas.C3).toMatchObject({ t: 'n', v: 0.125, z: '0.0%' })
+    const kpis = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets['Indicadores da campanha']!, { header: 1, raw: true })
+    expect(kpis).toContainEqual(['Óleo (L)', 1.25])
+    const oleo = Object.values(book.Sheets['Indicadores da campanha']!).find((cell) => (cell as XLSX.CellObject).v === 1.25) as XLSX.CellObject
+    expect(XLSX.SSF.format(oleo.z as string, 1.25)).toBe('1.25')
+  }, 30_000)
+
+  it('F6: personalizado com de/ate e sem descrição: o período sai das datas na resposta, no registro e na aba Sobre', async () => {
+    const res = await POST(post({ relatorio: 'personalizado', titulo: 'Clientes', de: '2026-11-01', ate: '2026-11-30', secoes: [{ tipo: 'tabela', titulo: 'Clientes', colunas: [{ rotulo: 'Cliente', formato: 'texto' }], linhas: [['A']] }] }), params)
+    const { data } = await res.json()
+    expect(data.relatorio.periodo).toBe('01/11/2026 a 30/11/2026')
+    expect(data.arquivo.nome).toBe('clientes-2026-11.xlsx')
+    expect(mocks.created[0]).toMatchObject({ periodo: '01/11/2026 a 30/11/2026' })
+    const sobre = XLSX.utils.sheet_to_json<string[]>(XLSX.read(uploaded().buffer, { type: 'buffer' }).Sheets['Sobre o relatório']!, { header: 1 })
+    expect(sobre).toContainEqual(['Período', '01/11/2026 a 30/11/2026'])
+  }, 30_000)
+
+  it('F3: texto em coluna numérica é recusado com a célula identificada (sem total errado)', async () => {
+    const res = await POST(post({ relatorio: 'personalizado', titulo: 'Vendas', secoes: [{ tipo: 'tabela', titulo: 'Vendas', colunas: [{ rotulo: 'Cliente', formato: 'texto' }, { rotulo: 'Valor', formato: 'moeda', totalizar: true }], linhas: [['A', '1500,50'], ['B', 200]] }] }), params)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('Tabela \\"Vendas\\", linha 1, coluna \\"Valor\\": use número')
+    expect(mocks.uploadFile).not.toHaveBeenCalled()
+  })
 
   it('CSV com seção inexistente → 400 claro, sem arquivo', async () => {
     const res = await POST(post({ relatorio: 'personalizado', formato: 'csv', secao: 3, titulo: 'Clientes', secoes: [{ tipo: 'tabela', titulo: 'Clientes', colunas: [{ rotulo: 'Cliente', formato: 'texto' }], linhas: [['A']] }] }), params)
