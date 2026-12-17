@@ -65,8 +65,20 @@ export interface TurnTool {
     risk: AssistantToolRisk
     description: string
     confirms: boolean
-    /** Esquema exposto ao modelo (sem `confirmar`: a confirmação é o botão do chat). */
+    /**
+     * Esquema exposto ao modelo (sem `confirmar`: a confirmação é o botão do chat). Nas ferramentas do CRM é um getter
+     * memoizado: o Zod só é montado quando a ferramenta vai ao provedor (ZC-88).
+     */
     modelInput: z.ZodType | { jsonSchema: Record<string, unknown> }
+    /**
+     * Chave do JSON Schema convertido no cache do processo (`cachedSchema`): muda sempre que o schema pode mudar.
+     * Sem chave, a conversão é feita a cada turno.
+     */
+    schemaKey?: string
+    /** Uma linha sobre o que faz (busca sob demanda); sem ela, a primeira frase da descrição. */
+    summary?: string
+    /** Domínio na busca sob demanda (padrão: `group`); as de MCP externo usam `mcp:<slug>`. */
+    domain?: string
     /** Campos da entrada que são segredo: nunca vão para o passo gravado nem para o resumo da confirmação. */
     segredos?: readonly string[]
     run: (input: Record<string, unknown>) => Promise<ToolRunResult>
@@ -144,6 +156,17 @@ export async function runAppTool(tool: McpToolDef, input: Record<string, unknown
     })
 }
 
+/** Zod da entrada exposta ao modelo, montado uma vez por processo e só quando pedido (ZC-88). */
+const appInputs = new WeakMap<McpToolDef, z.ZodType>()
+export function appModelInput(tool: McpToolDef): z.ZodType {
+    let input = appInputs.get(tool)
+    if (!input) {
+        input = z.object({ ...tool.input.shape, ...companyInputShape(tool) })
+        appInputs.set(tool, input)
+    }
+    return input
+}
+
 function appTurnTool(tool: McpToolDef, identity: TurnIdentity, overrides: Readonly<Record<string, boolean>>): TurnTool {
     const risk = tool.risco
     return {
@@ -154,7 +177,10 @@ function appTurnTool(tool: McpToolDef, identity: TurnIdentity, overrides: Readon
         risk,
         description: tool.description,
         confirms: toolConfirms({ name: tool.name, risk }, overrides),
-        modelInput: z.object({ ...tool.input.shape, ...companyInputShape(tool) }),
+        get modelInput() {
+            return appModelInput(tool)
+        },
+        schemaKey: `app:${tool.name}`,
         ...(tool.segredos?.length ? { segredos: tool.segredos } : {}),
         run: (input) => runAppTool(tool, input, identity),
     }
@@ -170,7 +196,7 @@ const ownMeta = (name: string) => ASSISTANT_OWN_TOOLS.find((tool) => tool.name =
 
 export function ownTool(name: string, overrides: Readonly<Record<string, boolean>>, modelInput: z.ZodType, run: TurnTool["run"]): TurnTool {
     const meta = ownMeta(name)
-    return { name, title: meta.title, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, run }
+    return { name, title: meta.title, label: stepLabelOf({ name, group: meta.group, risk: meta.risk }), group: meta.group, risk: meta.risk, description: meta.description, confirms: toolConfirms(meta, overrides), modelInput, schemaKey: `own:${name}`, run }
 }
 
 export const json = (value: unknown): ToolRunResult => ({ ok: true, code: null, text: clip(JSON.stringify(value ?? null)) })
@@ -256,40 +282,103 @@ export interface McpTurn {
     tools: TurnTool[]
     /** Ferramenta do modelo → servidor e nome original (para a execução confirmada). */
     origins: Map<string, { server: IAssistantMcpServer; original: string }>
+    /** Servidores que entraram no turno (catálogo de domínios do modo sob demanda). */
+    servers: IAssistantMcpServer[]
+    /** Conexões abertas no turno (métrica: no modo sob demanda, só as dos servidores realmente usados). */
+    connections: () => number
     close: () => Promise<void>
 }
 
-/** MCPs externos liberados para algum perfil da pessoa: conecta em paralelo; falha de um vira só log. */
-export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIdentity): Promise<McpTurn> {
+export interface McpTurnOptions {
+    /**
+     * `true` (modo `full`, como antes da ZC-88): conecta em todos no início do turno e deixa de fora o servidor que
+     * falhar. `false` (modo `dynamic`): as ferramentas vêm da lista sincronizada no banco (`server.tools`) e a conexão
+     * só abre na primeira chamada a uma ferramenta daquele servidor (uma por servidor no turno).
+     */
+    eager: boolean
+}
+
+const mcpDomainOf = (server: Pick<IAssistantMcpServer, "slug">) => `mcp:${server.slug}`
+
+function mcpTurnTools(server: IAssistantMcpServer, call: (original: string, input: Record<string, unknown>) => Promise<ToolRunResult>): { name: string; original: string; tool: TurnTool }[] {
+    const synced = server.toolsSyncedAt ? new Date(server.toolsSyncedAt).getTime() : 0
+    return (server.tools ?? []).map((info) => {
+        const name = mcpToolName(server.slug, info.name)
+        const risk = mcpToolRisk(info.annotations)
+        return {
+            name,
+            original: info.name,
+            tool: {
+                name,
+                title: `${info.title || info.name} (${server.name})`,
+                label: stepLabelOf({ name, group: "mcp", risk }),
+                group: "mcp",
+                domain: mcpDomainOf(server),
+                risk,
+                description: `[${server.name}] ${info.description || info.title}`.slice(0, 1000),
+                confirms: mcpToolConfirms(info, server.confirmations ?? {}),
+                modelInput: { jsonSchema: cleanMcpInputSchema(info.inputSchema) },
+                schemaKey: `mcp:${String(server._id)}:${synced}:${info.name}`,
+                run: (input) => call(info.name, input),
+            },
+        }
+    })
+}
+
+/** MCPs externos liberados para algum perfil da pessoa; falha de um vira só log (ou `MCP_UNAVAILABLE` na chamada). */
+export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIdentity, options: McpTurnOptions = { eager: true }): Promise<McpTurn> {
     const servers = await mcpServersFor(roleIds).catch(() => [])
     const clients: MCPClient[] = []
     const tools: TurnTool[] = []
     const origins = new Map<string, { server: IAssistantMcpServer; original: string }>()
-    await Promise.all(
-        servers.map(async (server) => {
-            try {
-                const client = await connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) })
-                clients.push(client)
-                for (const info of server.tools ?? []) {
-                    const name = mcpToolName(server.slug, info.name)
-                    const risk = mcpToolRisk(info.annotations)
-                    origins.set(name, { server, original: info.name })
-                    tools.push({
-                        name,
-                        title: `${info.title || info.name} (${server.name})`,
-                        label: stepLabelOf({ name, group: "mcp", risk }),
-                        group: "mcp",
-                        risk,
-                        description: `[${server.name}] ${info.description || info.title}`.slice(0, 1000),
-                        confirms: mcpToolConfirms(info, server.confirmations ?? {}),
-                        modelInput: { jsonSchema: cleanMcpInputSchema(info.inputSchema) },
-                        run: (input) => callMcpTool(server, info.name, input, client),
-                    })
+    const used: IAssistantMcpServer[] = []
+    const add = (server: IAssistantMcpServer, call: (original: string, input: Record<string, unknown>) => Promise<ToolRunResult>) => {
+        used.push(server)
+        for (const item of mcpTurnTools(server, call)) {
+            origins.set(item.name, { server, original: item.original })
+            tools.push(item.tool)
+        }
+    }
+    const close = async () => void (await Promise.all(clients.map((client) => client.close().catch(() => undefined))))
+    if (options.eager) {
+        await Promise.all(
+            servers.map(async (server) => {
+                try {
+                    const client = await connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) })
+                    clients.push(client)
+                    add(server, (original, input) => callMcpTool(server, original, input, client))
+                } catch (error) {
+                    log.warn({ server: server.slug, sessionId: identity.sessionId, err: error instanceof Error ? error.message : error }, "[assistant] MCP externo indisponível neste turno")
                 }
+            }),
+        )
+        return { tools, origins, servers: used, connections: () => clients.length, close }
+    }
+    // Sob demanda: uma promessa de conexão por servidor, criada na primeira chamada (a falha vale para o turno todo).
+    const pending = new Map<string, Promise<MCPClient>>()
+    const clientOf = (server: IAssistantMcpServer) => {
+        const key = String(server._id)
+        let connecting = pending.get(key)
+        if (!connecting) {
+            connecting = connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) }).then((client) => {
+                clients.push(client)
+                return client
+            })
+            pending.set(key, connecting)
+        }
+        return connecting
+    }
+    for (const server of servers) {
+        add(server, async (original, input) => {
+            let client: MCPClient
+            try {
+                client = await clientOf(server)
             } catch (error) {
                 log.warn({ server: server.slug, sessionId: identity.sessionId, err: error instanceof Error ? error.message : error }, "[assistant] MCP externo indisponível neste turno")
+                return fail("MCP_UNAVAILABLE", `o serviço ${server.name} está indisponível no momento.`)
             }
-        }),
-    )
-    return { tools, origins, close: async () => void (await Promise.all(clients.map((client) => client.close().catch(() => undefined)))) }
+            return callMcpTool(server, original, input, client)
+        })
+    }
+    return { tools, origins, servers: used, connections: () => pending.size, close }
 }

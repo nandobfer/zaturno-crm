@@ -1,5 +1,6 @@
 import Fuse from "fuse.js"
 import { MCP_DOMAIN_LABELS, type McpDomain } from "@/features/mcp/constants"
+import { ASSISTANT_DISCOVERY_TOOLS } from "./constants"
 
 /**
  * Árvore de ferramentas da aba do assistente (módulo PURO; cópia de `tool-tree.ts` do Agente Opex): grupos por
@@ -24,7 +25,11 @@ export const ASSISTANT_OWN_GROUP_LABELS: Record<string, string> = {
     memorias: "Memórias do assistente",
     skills: "Skills",
     tela: "Tela da pessoa (destaques)",
+    ferramentas: "Descoberta de ferramentas",
 }
+
+/** Sempre ligada (as meta-ferramentas do modo sob demanda, ZC-88): o interruptor fica travado e desligar é recusado. */
+export const enableLocked = (tool: Pick<AssistantToolMetaDto, "name">) => ASSISTANT_DISCOVERY_TOOLS.includes(tool.name)
 
 export const groupLabelOf = (group: string) => ASSISTANT_OWN_GROUP_LABELS[group] ?? MCP_DOMAIN_LABELS[group as McpDomain] ?? group
 

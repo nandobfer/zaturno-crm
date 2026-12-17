@@ -1,4 +1,4 @@
-import { dynamicTool, isStepCount, jsonSchema, streamText, type ModelMessage, type ToolSet } from "ai"
+import { dynamicTool, isStepCount, jsonSchema, streamText, type JSONSchema7, type ModelMessage, type ToolSet } from "ai"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { DomainError } from "@/lib/auth/company-route"
@@ -15,14 +15,16 @@ import { runModelChain } from "@nandobfer/integracoes/ia/agents"
 import { loggerFor } from "@/lib/logger"
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import { maskSecrets } from "@/features/mcp/tools/define"
-import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart } from "@/lib/db/models/Assistant"
+import { AssistantMessage, AssistantSession, type IAssistantMessage, type IAssistantPart, type IAssistantToolPart, type IAssistantToolStats } from "@/lib/db/models/Assistant"
+import { cachedSchema, type LoadedTool } from "@/lib/ai/dynamic-tools"
 import { availabilityOf, loadAiFeature } from "@/features/ai/server/settings"
 import { fallbackChoices, type AssistantFeatureSettings } from "@/features/ai/schemas"
-import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_FEATURE, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_HEARTBEAT_MS, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
+import { ASSISTANT_ABORT_GRACE_MS, ASSISTANT_DEFAULT_TOOL_LOADING, ASSISTANT_FEATURE, type AssistantToolLoadingMode, ASSISTANT_LANGUAGE_RULES, ASSISTANT_SCREEN_RULES, ASSISTANT_TURN_HEARTBEAT_MS, ASSISTANT_TURN_TIMEOUT_MS } from "../constants"
 import type { AuthContext } from "@/lib/auth/context"
 import { screenContextBlock } from "@/features/guides/services/screen-highlight"
 import type { ScreenContext } from "@/features/guides/types"
 import { screenToolsFor } from "./screen-tools"
+import { createAssistantDynamicTurn, screenDomainHint, type AssistantDynamicTurn } from "./dynamic-tools"
 import { errorCodeOfToolText } from "../friendly"
 import { selectHistory, stripPastReasoning, withTurnContext } from "../history"
 import { partsText } from "../live-message"
@@ -110,10 +112,10 @@ function parseModelMessages(json: string): unknown[] {
     }
 }
 
-async function loadHistory(sessionId: Types.ObjectId, summary: string, tela?: ScreenContext | null): Promise<ModelMessage[]> {
+async function loadHistory(sessionId: Types.ObjectId, summary: string, tela?: ScreenContext | null, extraContext = ""): Promise<ModelMessage[]> {
     const stored = await AssistantMessage.find({ sessionId }).sort({ seq: 1 }).select({ role: 1, modelMessages: 1 }).lean<Pick<IAssistantMessage, "role" | "modelMessages">[]>()
     const turns = stored.map((item) => ({ role: item.role, modelMessages: parseModelMessages(item.modelMessages) }))
-    const context = [nowContext(), screenContextBlock(tela)].filter(Boolean).join("\n")
+    const context = [nowContext(), screenContextBlock(tela), extraContext].filter(Boolean).join("\n")
     return withTurnContext(stripPastReasoning(selectHistory(turns, summary).messages), context) as ModelMessage[]
 }
 
@@ -171,7 +173,7 @@ export async function startTurn(input: TurnRequest): Promise<ReadableStream<Uint
         async () => {
             const stopHeartbeat = startHeartbeat(claimed._id, turn)
             try {
-                await runWithAgentPrincipal(principalOf(identity), () => executeTurn(request, settings, auth, { sessionId: claimed._id, summary: claimed.summary, seq: claimed.nextSeq + 1, assistantId }, turn))
+                await runWithAgentPrincipal(principalOf(identity), () => executeTurn(request, settings, auth, { sessionId: claimed._id, summary: claimed.summary, seq: claimed.nextSeq + 1, assistantId, loadedTools: claimed.loadedTools ?? [] }, turn))
                 const session = await AssistantSession.findById(claimed._id).lean()
                 if (session) turn.publish({ type: "session", session: toSessionDto(session) })
             } finally {
@@ -210,6 +212,14 @@ interface TurnState {
     summary: string
     seq: number
     assistantId: Types.ObjectId
+    /** Ferramentas carregadas sob demanda nesta conversa (ZC-88), como estavam gravadas no começo do turno. */
+    loadedTools: LoadedTool[]
+}
+
+/** JSON Schema da ferramenta pela regra única do MCP (`toolJsonSchema`), guardado por processo quando há chave. */
+function convertSchema(tool: TurnTool): Record<string, unknown> {
+    const convert = () => ("jsonSchema" in tool.modelInput ? tool.modelInput.jsonSchema : toolJsonSchema(tool.modelInput))
+    return tool.schemaKey ? cachedSchema(tool.schemaKey, convert) : convert()
 }
 
 async function executeTurn(request: TurnRequest, settings: AssistantFeatureSettings, auth: AuthContext, state: TurnState, turn: TurnHandle): Promise<void> {
@@ -227,43 +237,68 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
     let usage: IAssistantMessage["usage"] = null
     let mcp: McpTurn | null = null
     let usedModel: AiModelChoice | null = null
+    const mode: AssistantToolLoadingMode = settings.toolLoading ?? ASSISTANT_DEFAULT_TOOL_LOADING
+    let dynamicTurn: AssistantDynamicTurn | null = null
+    let mcpCalls = 0
+    let fullToolCount = 0
+    const fullStepTokens: number[] = []
     const textOfParts = () => partsText(parts as { type: string; text?: string }[])
 
     try {
         const scoped = await scopedAuthFor(auth, identity.companySlug)
         const company = identity.companySlug ? await findActiveCompanyBySlug(identity.companySlug) : null
         const [memory, skills] = await Promise.all([assistantMemoryContext(identity.userId, identity.companyId), skillToolsFor(settings)])
+        // Sob demanda (ZC-88), o MCP externo só conecta quando uma ferramenta dele é chamada; no `full`, como antes.
         mcp = await mcpToolsFor(
             scoped.roles.map((role) => role.id),
             identity,
+            { eager: mode === "full" },
         )
         const screen = screenToolsFor(settings, identity, request.tela ?? null, (action) => emit({ type: "client-action", action }))
         const tools: TurnTool[] = [...appToolsFor(scoped, settings, identity), ...memoryToolsFor(settings, identity), ...skills.tools, ...screen]
         const names = new Set(tools.map((tool) => tool.name))
         tools.push(...mcp.tools.filter((tool) => !names.has(tool.name)))
+        // JSON Schema pela regra única do MCP (antes, o Zod cru ia ao `streamText`, e um `z.coerce.date()` derrubava o
+        // turno inteiro). Uma ferramenta sem conversão fica fora do turno com log; o turno segue. No modo sob demanda a
+        // conversão só acontece para o núcleo e para o que for carregado (`canActivate`), nunca para o catálogo inteiro.
+        const broken = new Set<string>()
+        const convertible = (tool: TurnTool): boolean => {
+            if (broken.has(tool.name)) return false
+            try {
+                convertSchema(tool)
+                return true
+            } catch (error) {
+                broken.add(tool.name)
+                log.error({ err: error, tool: tool.name, sessionId: identity.sessionId }, "[assistant] ferramenta fora do turno: schema de entrada sem conversão")
+                return false
+            }
+        }
+        if (mode === "dynamic") {
+            const pool = new Map(tools.map((tool) => [tool.name, tool]))
+            dynamicTurn = createAssistantDynamicTurn({ tools, servers: mcp.servers, persisted: state.loadedTools, settings, canActivate: (name) => (pool.has(name) ? convertible(pool.get(name)!) : false) })
+            tools.push(...dynamicTurn.metaTools)
+        }
+        const core = new Set(dynamicTurn?.coreNames ?? [])
         const byName = new Map(tools.map((tool) => [tool.name, tool]))
         const codes = new Map<string, string | null>()
         const confirmations = new Map<string, AssistantConfirmationDto>()
         const durations = new Map<string, number>()
-    const arquivos = new Map<string, AssistantFileRef>()
+        const arquivos = new Map<string, AssistantFileRef>()
         const toolSet: ToolSet = {}
         for (const tool of tools) {
-            // JSON Schema convertido AQUI, pela regra única do MCP (antes, o Zod cru ia ao `streamText`, e um
-            // `z.coerce.date()` derrubava o turno inteiro). Uma ferramenta sem conversão sai do catálogo; o turno segue.
-            let schema: Record<string, unknown>
-            try {
-                schema = "jsonSchema" in tool.modelInput ? tool.modelInput.jsonSchema : toolJsonSchema(tool.modelInput)
-            } catch (error) {
-                log.error({ err: error, tool: tool.name, sessionId: identity.sessionId }, "[assistant] ferramenta fora do turno: schema de entrada sem conversão")
+            if ((!dynamicTurn || core.has(tool.name)) && !convertible(tool)) {
                 byName.delete(tool.name)
                 continue
             }
             toolSet[tool.name] = dynamicTool({
                 description: tool.description,
-                inputSchema: jsonSchema(schema),
+                // Preguiçoso: só é lido quando a ferramenta vai ao provedor (já convertida e guardada acima ou na carga).
+                inputSchema: jsonSchema(() => convertSchema(tool) as JSONSchema7),
                 execute: async (input: unknown, options) => {
                     const begun = Date.now()
                     const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>
+                    dynamicTurn?.controller.onToolCalled(tool.name)
+                    if (tool.group === "mcp") mcpCalls++
                     try {
                         if (tool.confirms) {
                             const origin = mcp?.origins.get(tool.name)
@@ -282,8 +317,19 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 },
             })
         }
-        const instructions = instructionsFor(settings, { personName: auth.user.nome ?? "", companyName: company?.nome ?? null, companySlug: identity.companySlug, memories: memory.block, skills: skills.catalog })
-        const history = await loadHistory(state.sessionId, state.summary, request.tela)
+        fullToolCount = Object.keys(toolSet).length
+        const baseInstructions = instructionsFor(settings, { personName: auth.user.nome ?? "", companyName: company?.nome ?? null, companySlug: identity.companySlug, memories: memory.block, skills: skills.catalog })
+        const instructions = dynamicTurn ? `${baseInstructions}\n\n${dynamicTurn.promptBlock}` : baseInstructions
+        // A dica do domínio da tela vai no contexto do turno, nunca nas instruções (trocar de página não quebra o cache).
+        const history = await loadHistory(state.sessionId, state.summary, request.tela, dynamicTurn ? screenDomainHint(request.tela, dynamicTurn.domains) : "")
+        const activeTurn = dynamicTurn
+        const prepareStep = activeTurn
+            ? () => {
+                  const step = activeTurn.controller.prepareStep()
+                  const active = step.activeTools.filter((name) => name in toolSet)
+                  return { activeTools: active, toolOrder: active }
+              }
+            : undefined
         const choices: AiModelChoice[] = [{ provider: settings.provider!, model: settings.model!, variant: settings.variant }]
         // Reservas na ordem da lista: só as que executam ferramentas, sem repetir o principal nem outro item.
         for (const candidate of fallbackChoices(settings.fallbacks)) {
@@ -308,6 +354,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                     instructions,
                     messages: history,
                     tools: toolSet,
+                    ...(prepareStep ? { prepareStep } : {}),
                     stopWhen: isStepCount(MAX_STEPS),
                     abortSignal: signal,
                     maxRetries: 0,
@@ -349,6 +396,10 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                                 break
                             case "abort":
                                 aborted = true
+                                break
+                            case "finish-step":
+                                if (dynamicTurn) dynamicTurn.controller.recordStepUsage(part.usage?.inputTokens)
+                                else fullStepTokens.push(numberOrNull(part.usage?.inputTokens) ?? 0)
                                 break
                             case "finish":
                                 usage = { inputTokens: numberOrNull(part.totalUsage.inputTokens), outputTokens: numberOrNull(part.totalUsage.outputTokens), totalTokens: numberOrNull(part.totalUsage.totalTokens) }
@@ -419,6 +470,9 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
     for (const part of parts) if (part.type === "tool" && part.state === "running") Object.assign(part, { state: "error", errorCode: "interrupted" })
     const text = textOfParts()
     const fallbackMessages = [{ role: "assistant", content: text || (status === "complete" ? "(sem resposta)" : "(resposta interrompida)") }]
+    const toolStats = turnToolStats(mode, dynamicTurn, { mcpCalls, fullToolCount, fullStepTokens })
+    // Só contagens (ZC-88): nunca nomes de ferramentas, entradas ou saídas.
+    log.info({ sessionId: identity.sessionId, status, ...toolStats }, "[assistant] métricas do turno")
     try {
         await AssistantMessage.create({
             _id: state.assistantId,
@@ -435,11 +489,23 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             usage,
             durationMs: Date.now() - startedAt,
             model: usedModel ? `${(usedModel as AiModelChoice).provider}/${(usedModel as AiModelChoice).model}` : null,
+            toolStats,
         })
         const pending = parts.some((part) => part.type === "tool" && part.confirmation?.status === "pending")
         await AssistantSession.updateOne(
             { _id: state.sessionId },
-            { $set: { status: status === "error" ? "error" : pending ? "awaiting_confirmation" : "idle", lastError: status === "error" ? errorCode : null, turnStartedAt: null, turnHeartbeatAt: null, stopRequestedAt: null, lastMessageAt: new Date() } },
+            {
+                $set: {
+                    status: status === "error" ? "error" : pending ? "awaiting_confirmation" : "idle",
+                    lastError: status === "error" ? errorCode : null,
+                    turnStartedAt: null,
+                    turnHeartbeatAt: null,
+                    stopRequestedAt: null,
+                    lastMessageAt: new Date(),
+                    // Conjunto carregado para o próximo turno (teto com LRU), gravado mesmo com erro ou "Parar".
+                    ...(dynamicTurn ? { loadedTools: (dynamicTurn as AssistantDynamicTurn).controller.snapshot() } : {}),
+                },
+            },
         )
     } catch (error) {
         log.error({ err: error, sessionId: identity.sessionId }, "[assistant] falha ao gravar o turno")
@@ -449,6 +515,23 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
     await publishSessionUpdated(identity.userId, identity.sessionId)
     if (status === "complete" || text) {
         await refreshSessionTitle(identity.sessionId, identity.userId, identity.companyId, settings, { userText: request.text, assistantText: text }).catch((error: unknown) => log.warn({ err: error, sessionId: identity.sessionId }, "[assistant] falha no título"))
+    }
+}
+
+/** Contagens do turno sobre a entrega das ferramentas (log e `assistant_messages.toolStats`). */
+export function turnToolStats(mode: AssistantToolLoadingMode, dynamicTurn: AssistantDynamicTurn | null, full: { mcpCalls: number; fullToolCount: number; fullStepTokens: number[] }): IAssistantToolStats {
+    if (dynamicTurn) return { modo: mode, ...dynamicTurn.controller.metrics(), chamadasMcpExterno: full.mcpCalls }
+    return {
+        modo: mode,
+        etapas: full.fullStepTokens.length,
+        ferramentasPorEtapa: full.fullStepTokens.map(() => full.fullToolCount),
+        tokensEntradaPorEtapa: [...full.fullStepTokens],
+        carregadasNoInicio: 0,
+        carregadasNoTurno: 0,
+        buscas: 0,
+        cargas: 0,
+        descartadasNaRevalidacao: 0,
+        chamadasMcpExterno: full.mcpCalls,
     }
 }
 

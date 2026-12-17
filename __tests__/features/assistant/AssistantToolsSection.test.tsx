@@ -16,6 +16,8 @@ const TOOLS: AssistantToolMetaDto[] = [
   { name: 'produtos_excluir', title: 'Excluir produto', description: 'Remove o produto', group: 'produtos', risk: 'destructive', permissions: ['products.edit'] },
   { name: 'configuracoes_whatsapp_numero_salvar', title: 'Cadastrar ou trocar o número do WhatsApp', description: 'Número e credenciais da Meta', group: 'configuracoes', risk: 'destructive', permissions: ['settings.whatsapp.edit'] },
   { name: 'agente_vendedor_config_salvar', title: 'Salvar configuração do Agente Vendedor', description: 'Seções do agente', group: 'configuracoes', risk: 'write', permissions: ['sales_agent.configure'] },
+  { name: 'ferramentas_buscar', title: 'Procurar ferramentas', description: 'Busca sob demanda', group: 'ferramentas', risk: 'read', permissions: [] },
+  { name: 'ferramentas_carregar', title: 'Carregar ferramentas', description: 'Carga sob demanda', group: 'ferramentas', risk: 'read', permissions: [] },
 ]
 
 vi.mock('framer-motion', () => framerMotionMock())
@@ -87,6 +89,16 @@ describe('busca da lista de ferramentas (ZC-28)', () => {
     expect(screen.queryByText('Salvar configuração do Agente Vendedor')).toBeNull()
     fireEvent.click(screen.getByRole('switch', { name: 'Ligar todas de Configurações' }))
     expect(screen.getByTestId('disabled-tools').textContent).toBe('agente_vendedor_config_salvar,configuracoes_whatsapp_numero_salvar')
+  })
+
+  it('ZC-88: as meta-ferramentas ficam sempre ligadas: interruptor travado e o "ligar todas" não as desliga', async () => {
+    renderSection()
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'Procurar ferramentas' } })
+    const own = screen.getByRole('switch', { name: 'Ligar Procurar ferramentas' })
+    expect(own.getAttribute('aria-checked')).toBe('true')
+    expect(own.hasAttribute('disabled') || own.getAttribute('aria-disabled') === 'true' || own.getAttribute('data-disabled') !== null).toBe(true)
+    fireEvent.click(screen.getByRole('switch', { name: 'Ligar todas de Descoberta de ferramentas' }))
+    expect(screen.getByTestId('disabled-tools').textContent).toBe('')
   })
 
   it('o filtro procura também na descrição e no rótulo do grupo, preservando a ordem', () => {

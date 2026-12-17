@@ -4,7 +4,8 @@ import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE } from '@/features/ai
 import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX } from '@/features/assistant/constants'
 import { assertKnownAssistantTools, assistantToolMetas } from '@/features/assistant/server/tool-catalog'
 import { MCP_TOOLS } from '@/features/mcp/tools'
-import { confirmationLocked, nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
+import { ASSISTANT_DOMAIN_LABELS } from '@/features/assistant/constants'
+import { ASSISTANT_OWN_GROUP_LABELS, buildAssistantToolTree, confirmationLocked, enableLocked, nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
 
 describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
   it('o uso e a aba existem no mesmo padrão dos demais', () => {
@@ -68,6 +69,35 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(meta).toMatchObject({ risk: 'destructive', permissions: ['conversations.reset'] })
     expect(confirmationLocked(meta!)).toBe(true)
     expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { atendimento_conversa_resetar: false } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_CONFIRMATION_LOCKED' }))
+  })
+
+  it('ZC-88: entrega das ferramentas sob demanda por padrão; só "dynamic" ou "full"; configuração antiga sem o campo lê o padrão', () => {
+    expect(DEFAULT_ASSISTANT_FEATURE.toolLoading).toBe('dynamic')
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, toolLoading: 'full' }).success).toBe(true)
+    expect(assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, toolLoading: 'metade' }).success).toBe(false)
+    const { toolLoading: _ignored, ...legacy } = DEFAULT_ASSISTANT_FEATURE
+    void _ignored
+    const parsed = assistantFeatureSchema.safeParse({ ...DEFAULT_ASSISTANT_FEATURE, ...legacy })
+    expect(parsed.success && parsed.data.toolLoading).toBe('dynamic')
+  })
+
+  it('ZC-88: metadados das meta-ferramentas (grupo próprio com rótulo nos dois mapas, leitura, sem permissão, sem confirmação) e sempre ligadas', () => {
+    const metas = assistantToolMetas().filter((tool) => tool.group === 'ferramentas')
+    expect(metas.map(({ name, group, risk, permissions }) => ({ name, group, risk, permissions }))).toEqual([
+      { name: 'ferramentas_buscar', group: 'ferramentas', risk: 'read', permissions: [] },
+      { name: 'ferramentas_carregar', group: 'ferramentas', risk: 'read', permissions: [] },
+    ])
+    for (const meta of metas) {
+      expect(toolConfirms(meta, {})).toBe(false)
+      expect(confirmationLocked(meta)).toBe(false)
+      expect(enableLocked(meta)).toBe(true)
+    }
+    expect(ASSISTANT_OWN_GROUP_LABELS.ferramentas).toBe('Descoberta de ferramentas')
+    expect(ASSISTANT_DOMAIN_LABELS.ferramentas).toEqual({ read: 'Procurando o recurso certo', write: 'Procurando o recurso certo' })
+    expect(buildAssistantToolTree(metas)[0]!.label).toBe('Descoberta de ferramentas')
+    expect(enableLocked({ name: 'clientes_listar' })).toBe(false)
+    expect(() => assertKnownAssistantTools({ disabledTools: ['ferramentas_buscar'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
+    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_carregar: true } })).not.toThrow()
   })
 
   it('as demais seguem o ajuste: padrão sem confirmação; o ajuste igual ao padrão sai da lista', () => {

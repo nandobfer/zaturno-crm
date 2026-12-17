@@ -69,6 +69,19 @@ describe('aba "Agente Assistente" em Integrações › Agentes', () => {
     expect(vi.mocked(api.put)).toHaveBeenCalledWith('/ai/features/assistant', expect.objectContaining({ fabColor: 'primary' }))
   })
 
+  it('ZC-88: Geral escolhe a entrega das ferramentas (sob demanda por padrão) e o salvar leva o modo', async () => {
+    renderTab()
+    const group = await screen.findByRole('radiogroup', { name: 'Entrega das ferramentas' })
+    const dynamic = screen.getByRole('radio', { name: 'Sob demanda' })
+    const full = screen.getByRole('radio', { name: 'Catálogo completo' })
+    expect(group.contains(full)).toBe(true)
+    expect(dynamic.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(full)
+    expect(full.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /Salvar/ }))
+    await waitFor(() => expect(vi.mocked(api.put)).toHaveBeenCalledWith('/ai/features/assistant', expect.objectContaining({ toolLoading: 'full' })))
+  })
+
   it('Geral: avatar das respostas com os padrões, e o salvar leva os campos', async () => {
     renderTab()
     expect(await screen.findByRole('heading', { name: 'Avatar das respostas' })).toBeTruthy()

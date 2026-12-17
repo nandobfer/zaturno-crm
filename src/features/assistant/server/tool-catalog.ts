@@ -2,6 +2,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import { MCP_TOOLS } from "@/features/mcp/tools"
 import type { McpToolDef } from "@/features/mcp/tools/define"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
+import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_TOOL_LOAD, ASSISTANT_TOOL_SEARCH } from "../constants"
 import type { AssistantToolMetaDto } from "../tool-tree"
 
 /**
@@ -20,6 +21,24 @@ export const ASSISTANT_OWN_TOOLS: readonly AssistantToolMetaDto[] = [
     // Tela da pessoa (ZC-24): só no assistente (o MCP não tem navegador).
     { name: "tela_elementos_listar", title: "Ver elementos da tela", description: "Lista os elementos identificados da tela aberta que podem ser destacados.", group: "tela", risk: "read", permissions: [] },
     { name: "tela_destacar", title: "Destacar na tela", description: "Destaca elementos da tela aberta, com uma legenda curta, sem bloquear a tela.", group: "tela", risk: "write", permissions: [] },
+    // Ferramentas sob demanda (ZC-88): sempre ligadas; buscam e ativam só entre as que a pessoa pode usar no turno.
+    {
+        name: ASSISTANT_TOOL_SEARCH,
+        title: "Procurar ferramentas",
+        description:
+            "Procura, entre as ferramentas que você pode usar, as que atendem a um pedido (consulta em poucas palavras e, opcionalmente, o domínio). As primeiras encontradas ficam disponíveis a partir da próxima etapa.",
+        group: "ferramentas",
+        risk: "read",
+        permissions: [],
+    },
+    {
+        name: ASSISTANT_TOOL_LOAD,
+        title: "Carregar ferramentas",
+        description: "Deixa disponíveis, a partir da próxima etapa, ferramentas pelo nome exato (já vistas numa busca desta conversa).",
+        group: "ferramentas",
+        risk: "read",
+        permissions: [],
+    },
 ]
 
 export const appToolMeta = (tool: McpToolDef): AssistantToolMetaDto => ({
@@ -41,6 +60,9 @@ export const ASSISTANT_TOOL_NAMES: ReadonlySet<string> = new Set([...MCP_TOOLS.m
 export function assertKnownAssistantTools(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">): void {
     const unknown = [...settings.disabledTools, ...Object.keys(settings.confirmationOverrides)].filter((name) => !ASSISTANT_TOOL_NAMES.has(name))
     if (unknown.length) throw new DomainError(400, `Ferramenta desconhecida: ${[...new Set(unknown)].join(", ")}`, "ASSISTANT_TOOL_NOT_FOUND")
+    // Sem as meta-ferramentas o modo sob demanda não alcança nada além do núcleo (ZC-88).
+    const locked = settings.disabledTools.filter((name) => ASSISTANT_DISCOVERY_TOOLS.includes(name))
+    if (locked.length) throw new DomainError(400, `Estas ferramentas ficam sempre ligadas: ${[...new Set(locked)].join(", ")}`, "ASSISTANT_TOOL_LOCKED")
     // A confirmação das irreversíveis não é desligável (AGENTS.md: confirmação explícita em ações críticas).
     const destructive = new Set(MCP_TOOLS.filter((tool) => tool.risco === "destructive").map((tool) => tool.name))
     const unlocked = Object.entries(settings.confirmationOverrides)
