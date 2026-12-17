@@ -50,11 +50,11 @@ export async function failPendingCampaignsOfNumber(companyId: string, numberId: 
         for (const recipient of expired) {
             const key = recipientKey(campaign._id, recipient)
             const attempt = await WhatsAppSendAttempt.findOne({ companyId: companyObjectId, idempotencyKey: key, state: "completed", "result.status": "sent" })
-                .select({ result: 1, updatedAt: 1 }).lean()
+                .select({ result: 1, updatedAt: 1, createdAt: 1 }).lean()
             const providerMessageId = attempt?.result?.providerMessageId
             const reconciled = await CampaignRecipient.updateOne(
                 { ...pending, _id: recipient._id, "envio.reservadoAte": recipient.envio?.reservadoAte, "envio.seq": recipient.envio?.seq ?? null },
-                { $set: providerMessageId ? { status: "enviado", providerMessageId, enviadoEm: attempt.updatedAt, falha: null, "envio.chave": key, "envio.reservadoAte": null, "envio.tentativas": (recipient.envio?.tentativas ?? 0) + 1 } : { ...failed, "envio.reservadoAte": null } },
+                { $set: providerMessageId ? { status: "enviado", providerMessageId, enviadoEm: attempt.updatedAt, envioIniciadoEm: attempt.createdAt ?? null, falha: null, "envio.chave": key, "envio.reservadoAte": null, "envio.tentativas": (recipient.envio?.tentativas ?? 0) + 1 } : { ...failed, "envio.reservadoAte": null } },
             )
             if (providerMessageId && reconciled.modifiedCount) await completeAcceptedRecipient(companyObjectId, recipient._id, providerMessageId, attempt.updatedAt)
         }

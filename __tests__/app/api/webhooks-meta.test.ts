@@ -140,7 +140,8 @@ describe('POST /api/webhooks/meta', () => {
     expect(await res.json()).toEqual({ received: true, outcome: 'recebido' })
     // Processa depois da resposta (runAfterResponse): a situação do último evento fecha o processamento.
     await vi.waitFor(() => expect(mocks.stateUpdate).toHaveBeenCalledWith(expect.anything(), { $set: expect.objectContaining({ lastOutcome: 'processado' }) }, expect.anything()))
-    expect(mocks.processInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: 'P1', wabaId: 'W1', profileName: 'Ana', message: expect.objectContaining({ id: 'wamid.IN1' }) }))
+    // ZC-90: a chegada na rota (antes da resposta 200) segue junto, para virar o recebimento da mensagem.
+    expect(mocks.processInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: 'P1', wabaId: 'W1', profileName: 'Ana', message: expect.objectContaining({ id: 'wamid.IN1' }) }), expect.any(Date))
     expect(mocks.applyStatusEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'wamid.OUT1', status: 'delivered', phoneNumberId: 'P1' }))
     expect(mocks.stateUpdate).toHaveBeenCalledWith({ _id: 'global' }, { $set: expect.objectContaining({ lastOutcome: 'processado' }) }, { upsert: true })
   })

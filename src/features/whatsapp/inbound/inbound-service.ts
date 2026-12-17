@@ -87,6 +87,8 @@ export interface InboundSender {
 
 /** Entrega uma mensagem recebida a UMA empresa (Meta e WhatsApp Web). Idempotente por `(companyId, canalMessageId)`. */
 export async function deliverInbound(target: InboundTarget, sender: InboundSender, inbound: NormalizedInbound): Promise<InboundOutcome> {
+    // Chegada no CRM (ZC-90): a do webhook quando informada; senão, a entrada aqui — antes do roteamento e da gravação.
+    const arrivedAt = inbound.arrivedAt ?? new Date()
     const companyId = String(target.companyId)
     const log = loggerFor({ companyId })
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) {
@@ -127,7 +129,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
                 botaoRespondidoId: inbound.buttonPayload,
                 roteamento: route.roteamento,
                 enviadaEm: inbound.receivedAt,
-                recebidaEm: new Date(),
+                recebidaEm: arrivedAt,
                 // ZC-90: etapas do encaminhamento, com a reserva desta entrega (expira se ela cair no meio).
                 encaminhamento: "descadastro",
                 encaminhamentoReserva: claim,
@@ -149,6 +151,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
                     // A janela de 24 h só existe na Meta (ZC-47): no WhatsApp Web a conversa fica sem prazo.
                     ...(channelHasWindow(target.canal) ? { janelaExpiraEm: new Date(inbound.receivedAt.getTime() + WINDOW_MS) } : {}),
                     ultimaMensagemEm: inbound.receivedAt,
+                    ultimaEntradaEm: arrivedAt,
                     ultimaMensagemPrevia: messagePreviewText(inbound.tipo, conteudo).slice(0, 140),
                     ultimaMensagemTipo: previewKind(inbound.tipo, conteudo),
                     vez: "nos",
@@ -225,7 +228,7 @@ function metaTarget(companyId: Types.ObjectId, number: IWhatsAppNumber, mediaMod
  * empresa é isolada: a falha numa (registrada no log e no debug, com a empresa) não impede a entrega
  * às outras — a Meta já recebeu 200 e não reenvia.
  */
-export async function processInboundEvent(event: InboundEvent): Promise<{ outcome: InboundOutcome; companies: number; failures: number }> {
+export async function processInboundEvent(event: InboundEvent, arrivedAt: Date = new Date()): Promise<{ outcome: InboundOutcome; companies: number; failures: number }> {
     await dbConnect()
     const registered = (await WhatsAppNumber.find({ phoneNumberId: event.phoneNumberId }).lean()) as IWhatsAppNumber[]
     if (registered.length === 0) {
@@ -248,7 +251,7 @@ export async function processInboundEvent(event: InboundEvent): Promise<{ outcom
     } catch {
         mediaMode = "storage"
     }
-    const inbound = normalizeInbound(event.message)
+    const inbound: NormalizedInbound = { ...normalizeInbound(event.message), arrivedAt }
     let processed = 0
     let failures = 0
     for (const company of companies) {

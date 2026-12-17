@@ -239,6 +239,18 @@ describe('processInboundEvent', () => {
     expect(evaluateConversationOwner).not.toHaveBeenCalled()
   })
 
+  it('ZC-90 F18: a chegada no webhook vira o recebimento da mensagem e o da última entrada da conversa', async () => {
+    const { Message } = await import('@/lib/db/models/Message')
+    const { Conversation } = await import('@/lib/db/models/Conversation')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, responsavelId: 'u1' }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    const arrivedAt = new Date('2026-12-17T10:00:00.300Z')
+    await processInboundEvent({ ...event, message: { id: 'wamid.11', from: '5541999999999', type: 'text', text: { body: 'Oi' } } }, arrivedAt)
+    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ recebidaEm: arrivedAt })
+    expect(Conversation.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: expect.objectContaining({ ultimaEntradaEm: arrivedAt }) })
+  })
+
   it('ZC-90: descadastro sem a marca do agente não mexe no agente', async () => {
     const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
     mocks.numbers = [mocks.numbers[0]!]

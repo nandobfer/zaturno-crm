@@ -33,9 +33,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+    // Chegada no CRM (ZC-90): limita a atribuição da resposta às campanhas enviadas antes dela.
+    const arrivedAt = new Date()
     const raw = Buffer.from(await req.arrayBuffer())
     const rejected = await authenticateMetaWebhook(raw, req.headers.get("x-hub-signature-256"))
     if (rejected) return NextResponse.json({ received: false, outcome: rejected.outcome }, { status: rejected.status })
-    runAfterResponse("meta-webhook", () => processMetaWebhookBody(raw))
+    runAfterResponse("meta-webhook", () => processMetaWebhookBody(raw, arrivedAt))
     return NextResponse.json({ received: true, outcome: "recebido" }, { status: 200 })
 }

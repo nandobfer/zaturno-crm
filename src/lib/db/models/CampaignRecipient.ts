@@ -21,6 +21,11 @@ const campaignRecipientSchema = new Schema(
         outboundMessageId: { type: String, default: null },
         providerMessageId: { type: String, default: null },
         enviadoEm: { type: Date, default: null },
+        /**
+         * ZC-90: início da tentativa que o canal aceitou (antes da chamada à Meta). `enviadoEm` só é gravado depois do retorno e
+         * das gravações do envio; a atribuição da resposta sem citação compara a chegada dela com este horário.
+         */
+        envioIniciadoEm: { type: Date, default: null },
         falha: { type: Schema.Types.Mixed, default: null },
         respondeuEm: { type: Date, default: null },
         leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },

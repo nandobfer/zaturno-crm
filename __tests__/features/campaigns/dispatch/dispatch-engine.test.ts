@@ -123,6 +123,20 @@ describe('motor de disparo de campanhas', () => {
     expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } })])
     expect(stored().status).toBe('concluida')
   })
+  it('ZC-90: grava o início da tentativa aceita (antes da chamada ao canal) junto com o envio', async () => {
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([recipient(1)])
+    let startedBefore: number | null = null
+    mocks.sendOutbound.mockImplementationOnce(async () => {
+      startedBefore = Date.now()
+      return { status: 'sent', providerMessageId: 'wamid.inicio' }
+    })
+    await tick('instancia')
+    const [sent] = recipientsByStatus('enviado')
+    expect(sent).toMatchObject({ providerMessageId: 'wamid.inicio', envioIniciadoEm: expect.any(Date) })
+    expect((sent!.envioIniciadoEm as Date).getTime()).toBeLessThanOrEqual(startedBefore!)
+  })
+
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
     const acceptedAt = new Date(NOW.getTime() - 600_000)
     const expired = { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 1 }

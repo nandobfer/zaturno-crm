@@ -248,6 +248,6 @@ messageSchema.index({ companyId: 1, conversationId: 1, enviadaEm: -1 })
 messageSchema.index({ companyId: 1, transcricaoBusca: 1 }, { partialFilterExpression: { transcricaoBusca: { $type: "string" } } })
 messageSchema.index({ companyId: 1, canalMessageId: 1 }, { unique: true, partialFilterExpression: { canalMessageId: { $type: "string" } } })
 // Rotina do encaminhamento pendente (ZC-90): só as mensagens com encaminhamento por terminar.
-messageSchema.index({ encaminhamento: 1, recebidaEm: 1 }, { partialFilterExpression: { encaminhamento: { $in: ["descadastro", "atribuir_campanha", "encaminhar"] } } })
+messageSchema.index({ companyId: 1, encaminhamento: 1, recebidaEm: 1 }, { partialFilterExpression: { encaminhamento: { $in: ["descadastro", "atribuir_campanha", "encaminhar"] } } })
 
 export const Message: Model<IMessage> = (mongoose.models.Message as Model<IMessage>) || mongoose.model<IMessage>("Message", messageSchema)

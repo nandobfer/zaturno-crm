@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto"
 import type { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { Company } from "@/lib/db/models/Company"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 import { Message, type IMessage, type InboundRoutingStage } from "@/lib/db/models/Message"
@@ -102,10 +103,17 @@ export async function sendSystemReply(conversation: IConversation, celular: stri
                 : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
         )
     }
-    // Resumo só se a confirmação ainda for a última mensagem (na retomada, outra pode ter chegado depois);
-    // `ultimoOutboundEm` nunca volta no tempo.
+    // Resumo só se a confirmação ainda for a última mensagem (na retomada, outra pode ter chegado depois): nenhuma
+    // mensagem posterior no resumo e nenhuma entrada do cliente que chegou ao CRM depois dela (`ultimaEntradaEm`, em
+    // milissegundos — a Meta informa a entrada em segundos inteiros). `ultimoOutboundEm` nunca volta no tempo.
     await Conversation.updateOne(
-        { _id: conversation._id, $or: [{ ultimaMensagemEm: null }, { ultimaMensagemEm: { $lte: reply.enviadaEm } }] },
+        {
+            _id: conversation._id,
+            $and: [
+                { $or: [{ ultimaMensagemEm: null }, { ultimaMensagemEm: { $lte: reply.enviadaEm } }] },
+                { $or: [{ ultimaEntradaEm: null }, { ultimaEntradaEm: { $lte: reply.enviadaEm } }] },
+            ],
+        },
         { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: text.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente" } },
     )
     await Conversation.updateOne({ _id: conversation._id, $or: [{ ultimoOutboundEm: null }, { ultimoOutboundEm: { $lt: reply.enviadaEm } }] }, { $set: { ultimoOutboundEm: reply.enviadaEm } })
@@ -222,35 +230,38 @@ export async function resumeInboundRouting(message: RoutingMessage, now: Date = 
 }
 
 /**
- * Rotina `atendimento-encaminhamento-pendente` (a cada minuto): retoma as mensagens recebidas há mais de um minuto com o
- * encaminhamento por terminar (falha transitória do banco, da IA, do descadastro ou da atribuição à campanha), de todas as
- * empresas. Mensagem com a reserva vigente de outro executor fica para a próxima rodada.
+ * Rotina `atendimento-encaminhamento-pendente` (a cada minuto): retoma, empresa por empresa (ativas), as mensagens
+ * recebidas há mais de um minuto com o encaminhamento por terminar (falha transitória do banco, da IA, do descadastro ou
+ * da atribuição à campanha). Mensagem com a reserva vigente de outro executor fica para a próxima rodada.
  */
 export async function runPendingInboundRouting(now: Date = new Date()): Promise<string> {
     await dbConnect()
     const deadline = Date.now() + TIME_BUDGET_MS
     const before = new Date(now.getTime() - PENDING_ROUTING_MIN_AGE_MS)
-    const skipped: Types.ObjectId[] = []
+    const companies = (await Company.find({ ativa: true }).select({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId }>
     let settled = 0
     let pending = 0
-    while (Date.now() < deadline) {
-        const rows = (await Message.find({ encaminhamento: { $in: [...PENDING_ROUTING_STAGES] }, direcao: "entrada", recebidaEm: { $lte: before }, _id: { $nin: skipped } })
-            .sort({ recebidaEm: 1 })
-            .limit(BATCH)
-            .lean()) as IMessage[]
-        if (!rows.length) break
-        for (const row of rows) {
-            const ok = await resumeInboundRouting(row, now).catch((error: unknown) => {
-                loggerFor({ companyId: String(row.companyId) }).error({ err: error, messageId: String(row._id) }, "[whatsapp] Falha ao retomar o encaminhamento da mensagem")
-                return false
-            })
-            if (ok) settled += 1
-            else {
-                pending += 1
-                skipped.push(row._id)
+    for (const company of companies) {
+        const skipped: Types.ObjectId[] = []
+        while (Date.now() < deadline) {
+            const rows = (await Message.find({ companyId: company._id, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] }, recebidaEm: { $lte: before }, direcao: "entrada", _id: { $nin: skipped } })
+                .sort({ recebidaEm: 1 })
+                .limit(BATCH)
+                .lean()) as IMessage[]
+            if (!rows.length) break
+            for (const row of rows) {
+                const ok = await resumeInboundRouting(row, now).catch((error: unknown) => {
+                    loggerFor({ companyId: String(row.companyId) }).error({ err: error, messageId: String(row._id) }, "[whatsapp] Falha ao retomar o encaminhamento da mensagem")
+                    return false
+                })
+                if (ok) settled += 1
+                else {
+                    pending += 1
+                    skipped.push(row._id)
+                }
             }
+            if (rows.length < BATCH) break
         }
-        if (rows.length < BATCH) break
     }
     return `Mensagens encaminhadas: ${settled}; ainda pendentes: ${pending}`
 }

@@ -42,6 +42,7 @@ vi.mock('@/lib/db/models/CampaignRecipient', () => ({ get CampaignRecipient() { 
 vi.mock('@/lib/db/models/Contact', () => ({ get Contact() { return mocks.db.contacts } }))
 vi.mock('@/lib/db/models/Quote', () => ({ get Quote() { return mocks.db.quotes } }))
 vi.mock('@/lib/db/models/Campaign', () => ({ get Campaign() { return mocks.db.campaigns } }))
+vi.mock('@/lib/db/models/Company', () => ({ Company: { find: () => ({ select: () => ({ lean: async () => [{ _id: COMPANY }] }) }) } }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishToConversation: vi.fn(),
   publishConversationUpdated: vi.fn(),
@@ -211,16 +212,26 @@ beforeEach(() => {
 })
 
 /** Disparo de uma campanha ao contato (destinatário congelado como no `freezeRecipients`). */
-async function dispatch(campaign: Doc, wamid: string, responsavelId: Types.ObjectId | null = null, enviadoEm = new Date()) {
+async function dispatch(campaign: Doc, wamid: string, responsavelId: Types.ObjectId | null = null, enviadoEm = new Date(), envioIniciadoEm: Date = enviadoEm) {
   const campaigns = (mocks.db.campaigns as ReturnType<typeof collection>).docs
   if (!campaigns.some((item) => String(item._id) === String(campaign._id))) campaigns.push(campaign)
-  const recipient = await db().recipients.create({ companyId: COMPANY, campaignId: campaign._id, clientId: CLIENT, contactId: CONTACT, responsavelId, leadId: null, status: 'enviado', providerMessageId: wamid, enviadoEm, respondeuEm: null })
+  const recipient = await db().recipients.create({ companyId: COMPANY, campaignId: campaign._id, clientId: CLIENT, contactId: CONTACT, responsavelId, leadId: null, status: 'enviado', providerMessageId: wamid, enviadoEm, envioIniciadoEm, respondeuEm: null })
   await applyRecipientSent({ campaign: campaign as never, recipient: recipient as never, providerMessageId: wamid, texto: 'Olá Ana', sentAt: new Date() })
 }
 
 /** Resposta do cliente citando o template, pelo recebimento real. */
-const reply = (wamid: string | null, id = 'wamid.reply', texto = 'Quero saber mais', receivedAt = new Date()) =>
-  deliverInbound(target, { from: '5541999999999', displayName: 'Ana' }, { channelMessageId: id, receivedAt, tipo: 'text', conteudo: { texto, ...(wamid ? { citacao: { canalMessageId: wamid } } : {}) }, buttonPayload: null, optOutText: texto, reaction: null })
+const reply = (wamid: string | null, id = 'wamid.reply', texto = 'Quero saber mais', receivedAt = new Date(), arrivedAt?: Date) =>
+  deliverInbound(target, { from: '5541999999999', displayName: 'Ana' }, { channelMessageId: id, receivedAt, tipo: 'text', conteudo: { texto, ...(wamid ? { citacao: { canalMessageId: wamid } } : {}) }, buttonPayload: null, optOutText: texto, reaction: null, ...(arrivedAt ? { arrivedAt } : {}) })
+/** Roda `fn` com o relógio parado em `at` (só `Date`). */
+async function at<T>(time: number, fn: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(time)
+  try {
+    return await fn()
+  } finally {
+    vi.useRealTimers()
+  }
+}
 const inboundMessage = () => db().messages.docs.find((item) => item.direcao === 'entrada')!
 /** Rotina rodando depois da janela de 1 min das mensagens recentes. */
 const later = () => new Date(Date.now() + 5 * 60_000)
@@ -375,9 +386,12 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     await reply('wamid.tpl')
     expect(inboundMessage()).toMatchObject({ encaminhamento: 'encaminhar', encaminhamentoReserva: null })
     vi.mocked(consumeQuota).mockClear()
+    vi.mocked(releaseQuota).mockClear()
     await Promise.all([runPendingInboundRouting(later()), reply('wamid.tpl'), reply('wamid.tpl')])
     expect(db().sessions.docs).toHaveLength(1)
-    expect(consumeQuota).toHaveBeenCalledTimes(1)
+    // A rotina roda com o relógio 5 min à frente (a reserva das reentregas já venceu para ela): quem esbarra no índice
+    // único da abertura devolve a cota — consumo líquido de uma conversa.
+    expect(vi.mocked(consumeQuota).mock.calls.length - vi.mocked(releaseQuota).mock.calls.length).toBe(1)
     expect(inboundMessage()).toMatchObject({ encaminhamento: 'feito', encaminhamentoReserva: null })
   })
 
@@ -457,6 +471,41 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     await runPendingInboundRouting(later())
     expect(String(inboundMessage().campanhaId)).toBe(String(before._id))
     expect(db().recipients.docs.find((item) => String(item.campaignId) === String(after._id))!.respondeuEm).toBeNull()
+  })
+
+  it('F17 (rodada 7): entrada da Meta no mesmo segundo, depois da confirmação: a retomada não sobrescreve a prévia', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    const second = Math.floor(Date.now() / 1000) * 1000 + 5_000
+    mocks.replySummaryFails = 1
+    await at(second + 300, () => expect(reply('wamid.tpl', 'wamid.sair', 'SAIR', new Date(second))).rejects.toThrow('banco instável'))
+    // Nova mensagem do cliente chega às :00.800; a Meta informa :00.000 (antes da confirmação das :00.300).
+    await at(second + 800, () => reply(null, 'wamid.oi', 'Oi, ainda estou aqui', new Date(second)))
+    await runPendingInboundRouting(later())
+    expect(conversationDoc()).toMatchObject({ ultimaMensagemPrevia: 'Oi, ainda estou aqui', vez: 'nos' })
+  })
+
+  it('F18: disparo intercalado entre a chegada da resposta e a gravação dela não entra na atribuição', async () => {
+    const answered = agentCampaign()
+    const later_ = agentCampaign()
+    const second = Math.floor(Date.now() / 1000) * 1000 + 5_000
+    await dispatch(answered, 'wamid.a', null, new Date(second - 60_000))
+    await dispatch(later_, 'wamid.b', null, new Date(second + 700))
+    mocks.summaryWriteFails = 1
+    // Chegou ao webhook às :00.300; só é gravada às :00.850 (depois do envio de B às :00.700).
+    await at(second + 850, () => expect(reply(null, 'wamid.r', 'Quero saber mais', new Date(second), new Date(second + 300))).rejects.toThrow('banco instável'))
+    expect((inboundMessage().recebidaEm as Date).getTime()).toBe(second + 300)
+    await runPendingInboundRouting(later())
+    expect(String(inboundMessage().campanhaId)).toBe(String(answered._id))
+    expect(db().recipients.docs.find((item) => String(item.campaignId) === String(later_._id))!.respondeuEm).toBeNull()
+  })
+
+  it('F20: aceite antes da resposta e gravação do envio depois dela: a resposta fica com essa campanha', async () => {
+    const accepted = agentCampaign()
+    const second = Math.floor(Date.now() / 1000) * 1000 + 5_000
+    // Tentativa iniciada às :00.100; `enviadoEm` só gravado às :00.700, depois da resposta (chegada :00.300).
+    await dispatch(accepted, 'wamid.a', null, new Date(second + 700), new Date(second + 100))
+    await at(second + 300, () => reply(null, 'wamid.r', 'Quero saber mais', new Date(second)))
+    expect(String(inboundMessage().campanhaId)).toBe(String(accepted._id))
   })
 
   it('F16: a confirmação foi lida antes da retomada: o status "lida" fica e nada é reenviado', async () => {

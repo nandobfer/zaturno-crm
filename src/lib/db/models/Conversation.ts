@@ -41,6 +41,11 @@ export interface IConversation {
     ultimaInteracaoClienteEm: Date | null
     janelaExpiraEm: Date | null
     ultimaMensagemEm: Date | null
+    /**
+     * ZC-90: chegada no CRM da última mensagem do cliente (relógio do servidor, em milissegundos — `ultimaMensagemEm` da
+     * entrada vem da Meta em segundos inteiros). Ordena a entrada contra as saídas do sistema na retomada.
+     */
+    ultimaEntradaEm?: Date | null
     ultimaMensagemPrevia: string
     /** Tipo da última mensagem (ícone da prévia na lista). */
     ultimaMensagemTipo?: string | null
@@ -86,6 +91,7 @@ const conversationSchema = new Schema<IConversation>(
         ultimaInteracaoClienteEm: { type: Date, default: null },
         janelaExpiraEm: { type: Date, default: null },
         ultimaMensagemEm: { type: Date, default: null },
+        ultimaEntradaEm: { type: Date, default: null },
         ultimaMensagemPrevia: { type: String, default: "" },
         ultimaMensagemTipo: { type: String, default: null },
         vez: { type: String, enum: ["cliente", "nos", null], default: null },

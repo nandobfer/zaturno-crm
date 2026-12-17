@@ -172,6 +172,6 @@ agentSessionSchema.index({ companyId: 1, campanhaId: 1, iniciadoEm: -1 })
 agentSessionSchema.index({ companyId: 1, quoteId: 1 })
 agentSessionSchema.index({ companyId: 1, leadId: 1, iniciadoEm: -1 })
 // Criado e conferido pela migração `agent-session-opening-index` (o autoIndex não é garantido).
-agentSessionSchema.index({ companyId: 1, aberturaMensagemId: 1 }, { name: "agent_session_opening_message_unique", unique: true, partialFilterExpression: { aberturaMensagemId: { $type: "objectId" } } })
+agentSessionSchema.index({ companyId: 1, aberturaMensagemId: 1 }, { unique: true, partialFilterExpression: { aberturaMensagemId: { $type: "objectId" } } })
 
 export const AgentSession: Model<IAgentSession> = (mongoose.models.AgentSession as Model<IAgentSession>) || mongoose.model<IAgentSession>("AgentSession", agentSessionSchema)

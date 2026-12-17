@@ -110,7 +110,7 @@ export async function authenticateMetaWebhook(rawBody: Buffer, signature: string
 }
 
 /** Processa um corpo já autenticado (cada item isolado: a falha de um não derruba os outros). */
-export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookResult> {
+export async function processMetaWebhookBody(rawBody: Buffer, arrivedAt: Date = new Date()): Promise<WebhookResult> {
     const text = rawBody.toString("utf8")
     let body: unknown
     try {
@@ -123,7 +123,7 @@ export async function processMetaWebhookBody(rawBody: Buffer): Promise<WebhookRe
     const counts = { mensagens: 0, descartadas: 0, ecos: 0, historico: 0, contatos: 0, status: 0, templates: 0, conta: 0, erros: 0 }
     for (const event of parsed.messages) {
         try {
-            const result = await processInboundEvent(event)
+            const result = await processInboundEvent(event, arrivedAt)
             if (result.outcome === "descartada") counts.descartadas += 1
             else counts.mensagens += 1
             counts.erros += result.failures ?? 0
