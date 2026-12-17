@@ -43,7 +43,7 @@ export function excelDateSerial(day: string): number {
 export const headerLabel = (column: { rotulo: string; formato: ReportFormat }) => (column.formato === "minutos" && !/\bmin\b/i.test(column.rotulo) ? `${column.rotulo} (min)` : column.rotulo)
 
 /** Célula do SheetJS: vazia → `null` (sem célula, nunca zero). */
-export function xlsxCell({ valor, formato }: SheetCell): XLSX.CellObject | null {
+export function xlsxCell({ valor, formato, painel }: SheetCell): XLSX.CellObject | null {
     if (valor === null || valor === undefined || valor === "") return null
     if (formato === "data") {
         const day = isoDayBr(typeof valor === "number" ? new Date(valor) : valor)
@@ -53,7 +53,8 @@ export function xlsxCell({ valor, formato }: SheetCell): XLSX.CellObject | null 
     if (formato === "texto") return { t: "s", v: String(valor) }
     if (formato === "percentual") return { t: "n", v: valor / 100, z: XLSX_NUMBER_FORMATS.percentual }
     // Volumes podem ser fracionados (litros, metros): até 2 casas, como no painel; inteiros sem vírgula sobrando.
-    if (formato === "quantidade") return { t: "n", v: panelQuantity(valor), z: quantityFormat(valor) }
+    // Indicador do painel: valor arredondado como lá; tabela: valor original (a soma bate com a linha Total).
+    if (formato === "quantidade") return { t: "n", v: painel ? panelQuantity(valor) : valor, z: quantityFormat(valor) }
     const z = XLSX_NUMBER_FORMATS[formato]
     return z ? { t: "n", v: valor, z } : { t: "n", v: valor }
 }

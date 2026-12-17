@@ -208,6 +208,19 @@ describe('POST /api/{slug}/reports/spreadsheet', () => {
     expect((1.005).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).toBe('1,01')
   }, 30_000)
 
+  it('F12: personalizado com quantidades pequenas guarda os valores originais e a soma das células bate com o Total', async () => {
+    const linhas = Array.from({ length: 250 }, (_, i) => [`Item ${i}`, 0.004])
+    const res = await POST(post({ relatorio: 'personalizado', titulo: 'Volumes', secoes: [{ tipo: 'tabela', titulo: 'Volumes', colunas: [{ rotulo: 'Item', formato: 'texto' }, { rotulo: 'Litros', formato: 'quantidade', totalizar: true }], linhas }] }), params)
+    expect(res.status).toBe(200)
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(XLSX.read(uploaded().buffer, { type: 'buffer' }).Sheets.Volumes!, { header: 1, raw: true })
+    const cells = rows.slice(1, 251).map((row) => row[1] as number)
+    expect(cells.every((value) => value === 0.004)).toBe(true)
+    const total = rows[251]!
+    expect(total[0]).toBe('Total')
+    expect(total[1] as number).toBeCloseTo(cells.reduce((sum, value) => sum + value, 0), 10)
+    expect(total[1] as number).toBeCloseTo(1, 10)
+  }, 30_000)
+
   it('F10: filtro só com "Meta" não ganha a coluna "Tipo de valor"', async () => {
     await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', colunas: ['Meta'] }), params)
     expect(uploaded().buffer.toString('utf8').slice(1)).toBe('Meta\r\nFaturamento\r\nConversão\r\n')

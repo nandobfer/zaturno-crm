@@ -13,6 +13,11 @@ import { formatDateTimeBr, tableSection } from "../utils/format"
 export interface SheetCell {
     valor: ReportCell
     formato: ReportFormat
+    /**
+     * Indicador que reproduz um número do painel: a quantidade sai arredondada como lá (1,005 → 1,01). Nas tabelas
+     * fica o valor original, para a soma das células bater com o total calculado pelo servidor.
+     */
+    painel?: boolean
 }
 
 export interface SheetTable {
@@ -134,8 +139,8 @@ function indicatorsSheet(section: Extract<ReportSection, { tipo: "indicadores" }
         cabecalho: [{ rotulo: "Indicador", formato: "texto" }, { rotulo: "Valor", formato: "texto" }, ...(withPrevious ? [{ rotulo: "Período anterior", formato: "texto" as const }] : [])],
         linhas: section.itens.map((item) => [
             { valor: item.rotulo, formato: "texto" },
-            { valor: item.valor, formato: item.formato },
-            ...(withPrevious ? [{ valor: item.anterior ?? null, formato: item.formato }] : []),
+            { valor: item.valor, formato: item.formato, painel: true },
+            ...(withPrevious ? [{ valor: item.anterior ?? null, formato: item.formato, painel: true }] : []),
         ]),
         total: null,
     }

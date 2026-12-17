@@ -78,8 +78,10 @@ describe('XLSX', () => {
     // Mesmo arredondamento do painel: 1,005 aparece 1,01 lá, então a célula ganha 2 casas.
     expect(quantityFormat(1.005)).toBe('#,##0.00')
     expect(panelQuantity(1.005)).toBe(1.01)
-    const cell = xlsxCell({ valor: 1.005, formato: 'quantidade' })!
+    const cell = xlsxCell({ valor: 1.005, formato: 'quantidade', painel: true })!
     expect(XLSX.SSF.format(cell.z as string, cell.v as number)).toBe('1.01')
+    // Em tabela, o valor original fica (a soma das células bate com o total).
+    expect(xlsxCell({ valor: 1.005, formato: 'quantidade' })!.v).toBe(1.005)
   })
 
   it('formato por célula (metas mistas) vale na planilha', () => {

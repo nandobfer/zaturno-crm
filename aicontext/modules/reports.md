@@ -108,8 +108,9 @@ dúvidas D1–D5 do plano aprovado (v1, 17/12/2026) seguiram as recomendações 
   dados consultados na conversa." no `personalizado`, avisos e os textos das seções `texto`). Cabeçalho na linha 1 com
   filtro automático (a linha **Total**, calculada pelo servidor, fica fora do filtro) e largura pelo conteúdo (10 a 60).
   Células: `numero` número sem formato; `quantidade` com até 2 casas, pelo mesmo arredondamento do painel (`#,##0`,
-  `#,##0.0` ou `#,##0.00` conforme o valor: 1,25 L aparece 1,25; o valor gravado também sai arredondado como o
-  painel, então 1,005 L, que o painel mostra 1,01, é gravado e exibido 1,01); `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
+  `#,##0.0` ou `#,##0.00` conforme o valor: 1,25 L aparece 1,25; nos indicadores, que reproduzem o painel, o valor
+  gravado também sai arredondado como lá (1,005 L, que o painel mostra 1,01, é gravado e exibido 1,01); nas tabelas
+  fica o valor original, para a soma das células bater com a linha Total); `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
   com `0.0%`; `minutos` número com " (min)" no cabeçalho; `data` número de série do dia de Brasília com `dd/mm/yyyy`;
   `texto` texto (nunca fórmula). Sem dado → célula vazia, nunca zero. Abas sem `[]:*?/\`, até 31 caracteres e sem
   repetir (" (2)"). Sem estilos de marca (fora do escopo).
