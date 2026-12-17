@@ -114,7 +114,7 @@ export async function clientFieldMatches(campos: ClientFields, baseFilter: Recor
 }
 
 /** Identidade do critério de um campo (chave + opções pela regra da definição), para reaproveitar a correspondência. */
-export const clientFieldCriterionKey = (campo: { chave: string; valores: readonly string[] }) => [campo.chave, ...[...new Set(campo.valores.map(normalizeText))].sort()].join("\u0000")
+export const clientFieldCriterionKey = (campo: { chave: string; valores: readonly string[] }) => JSON.stringify([campo.chave, [...new Set(campo.valores.map(normalizeText))].sort()])
 
 /** Clientes cujo valor do campo equivale a alguma das opções (`normalizeText`; em lista múltipla, basta um item). */
 function matchValues(values: ReadonlyMap<string, unknown>, valores: readonly string[]): Set<string> {

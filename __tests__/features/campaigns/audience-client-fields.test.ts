@@ -175,6 +175,18 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     expect(filter.vendedorId!.$in.map(String)).toEqual([IDS.user])
   })
 
+  it('cartões com opções que só coincidem se juntadas (A ou B × uma opção com A e B separados por U+0000) não dividem a contagem', async () => {
+    const juntas = 'A\u0000B'
+    mocks.campos = { a: { categoria: 'A' }, b: { categoria: 'B' }, c: { categoria: juntas } }
+    const ctx = companyCtx(['admin'])
+    const presets = [[categoria('A', 'B')], [categoria(juntas)]]
+    const base = await withClientFieldMatches(ctx, await prepareAudience(ctx), presets.map((camposCliente) => ({ camposCliente })))
+    expect(base.clientFieldSets!.size).toBe(2)
+    const counts = []
+    for (const camposCliente of presets) counts.push((await evaluatePrepared(ctx, base, { filiais: 'todas', filtros: { camposCliente } })).clientes)
+    expect(counts).toEqual([2, 1])
+  })
+
   it('cliente salvo com a grafia atual durante a aprovação entra: a correspondência é decidida sobre a mesma leitura', async () => {
     mocks.campos = { a: { categoria: 'Indústria' }, b: { categoria: 'Varejo' } }
     mocks.definitions = [{ chave: 'categoria', rotulo: 'Categoria', tipo: 'lista', opcoes: ['Varejo', 'Industria'], permissao: null, usos: { filtro: true } }]
