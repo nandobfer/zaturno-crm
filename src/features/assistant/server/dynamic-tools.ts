@@ -195,14 +195,17 @@ export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_
     if (base >= limit) return textParts(schema, limit, maxParts)
     const requiredSet = new Set(required)
     const pageOf = (names: string[]) => ({ ...rest, properties: Object.fromEntries(names.map((name) => [name, properties[name]])), ...(names.some((name) => requiredSet.has(name)) ? { required: required.filter((name) => names.includes(name)) } : {}) })
+    // Tamanho de cada entrada `"nome":valor,` mais o nome no `required`, se for obrigatório — medido uma vez, para
+    // TODAS as propriedades antes de paginar: o formato definitivo (páginas ou trechos) não depende de `maxParts`.
+    const names = Object.keys(properties)
+    const entries = names.map((name) => JSON.stringify(name).length + JSON.stringify(properties[name] ?? null).length + 2 + (requiredSet.has(name) ? JSON.stringify(name).length + 1 : 0))
+    // Uma propriedade sozinha maior que a parte: o esquema inteiro vai em trechos do texto JSON, reconstituíveis.
+    if (entries.some((entry) => base + entry > limit)) return textParts(schema, limit, maxParts)
     const pages: string[][] = []
     let current: string[] = []
     let size = base
-    for (const name of Object.keys(properties)) {
-        // Tamanho da entrada `"nome":valor,` mais o nome no `required`, se for obrigatório.
-        const entry = JSON.stringify(name).length + JSON.stringify(properties[name] ?? null).length + 2 + (requiredSet.has(name) ? JSON.stringify(name).length + 1 : 0)
-        // Uma propriedade sozinha maior que a parte: o esquema inteiro vai em trechos do texto JSON, reconstituíveis.
-        if (base + entry > limit) return textParts(schema, limit, maxParts)
+    for (const [index, name] of names.entries()) {
+        const entry = entries[index]!
         if (current.length && size + entry > limit) {
             pages.push(current)
             if (pages.length > maxParts) return pages.map(pageOf)

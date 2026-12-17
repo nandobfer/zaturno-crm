@@ -427,6 +427,30 @@ describe('MCP externo sob demanda', () => {
     expect(schemaParts(schema, undefined, 1).length).toBe(2)
   })
 
+  it('F13: busca por termos e consulta por nome concordam quando a última propriedade passa do teto depois de 100 páginas provisórias', async () => {
+    const huge = server(['vendedor'])
+    const properties: Record<string, unknown> = Object.fromEntries(Array.from({ length: 110 }, (_, index) => [`c${index}`, { type: 'string', description: 'd'.repeat(1_000) }]))
+    properties.ultima = { type: 'string', description: 'u'.repeat(30_000) }
+    huge.tools = [{ name: 'tardio', title: 'Tardio', description: 'Grava cadastros tardios do ERP.', inputSchema: { type: 'object', description: 'c'.repeat(22_000), properties }, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-23')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const original = turnToolSchema(mcp.tools[0]!)
+    // Sem a medição de todas as propriedades, a busca parava nas 101 páginas provisórias.
+    expect(schemaParts(original, undefined, SCHEMA_MAX_PARTS).length).toBeLessThanOrEqual(SCHEMA_MAX_PARTS)
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const tool = turn.metaTools.find((item) => item.name === 'ferramentas_buscar')!
+    const listed = (JSON.parse((await tool.run({ consulta: 'cadastros tardios do ERP', dominio: 'mcp:erp' })).text) as Found).encontradas.find((hit) => hit.nome === 'mcp_erp_tardio')!
+    expect(listed).toMatchObject({ esquema: null, aviso: expect.stringContaining('por partes') })
+    const first = JSON.parse((await tool.run({ nome: 'mcp_erp_tardio' })).text) as Found
+    const total = first.encontradas[0]!.totalPartes as number
+    expect(total).toBeGreaterThan(1)
+    expect(total).toBeLessThanOrEqual(SCHEMA_MAX_PARTS)
+    let text = ''
+    for (let parte = 1; parte <= total; parte++) text += ((JSON.parse((await tool.run({ nome: 'mcp_erp_tardio', parte })).text) as Found).encontradas[0]!.esquema as { trecho: string }).trecho
+    expect(JSON.parse(text)).toEqual(original)
+  })
+
   it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {
     const esquema = { type: 'object', properties: { texto: { type: 'string', description: 'x'.repeat(25_000) } } }
     const result = budgetedSearchResult([{ nome: 'grande', titulo: 'T', resumo: 'R', risco: 'read', esquema }, { nome: 'outra', titulo: 'T', resumo: 'R', risco: 'read', esquema: { type: 'object' } }])
