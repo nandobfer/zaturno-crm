@@ -27,7 +27,7 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), findOneAndUpdate: vi.fn(() => ({ lean: async () => mocks.pending })), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn(async () => ({ modifiedCount: 1 })) } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), findOneAndUpdate: vi.fn((_filter: unknown, update: { $setOnInsert?: Record<string, unknown> }) => ({ lean: async () => (update.$setOnInsert ? { _id: new Types.ObjectId(), ...update.$setOnInsert } : mocks.pending) })), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn(async () => ({ modifiedCount: 1 })) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => mocks.stored }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))

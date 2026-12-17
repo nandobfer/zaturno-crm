@@ -29,7 +29,7 @@ vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
-vi.mock('@/lib/db/models/AgentSession', () => ({ AgentSession: { findOne: () => chain(() => null), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/AgentSession', () => ({ AgentSession: { findOne: () => chain(() => null), updateOne: vi.fn(), exists: vi.fn(async () => null) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { findById: () => chain(() => mocks.conversation) } }))
 vi.mock('@/lib/db/models/Message', () => ({
   Message: {

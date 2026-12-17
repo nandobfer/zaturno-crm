@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   releaseWriteFails: 0,
   /** Falha na gravação do resumo da conversa, entre gravar a mensagem e ligá-la à campanha. */
   summaryWriteFails: 0,
+  replySummaryFails: 0,
   ineligible: new Set<string>(),
 }))
 
@@ -103,11 +104,13 @@ import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent
 import { deliverInbound, type InboundTarget } from '@/features/whatsapp/inbound/inbound-service'
 import { runPendingInboundRouting } from '@/features/whatsapp/inbound/inbound-routing'
 import { applyOptOut } from '@/features/whatsapp/services/opt-out-service'
-import { consumeQuota } from '@/features/company-plan/services/plan-limits'
+import { consumeQuota, releaseQuota } from '@/features/company-plan/services/plan-limits'
+import { resumeInboundRouting } from '@/features/whatsapp/inbound/inbound-routing'
+import { sendOutbound } from '@/features/whatsapp/outbound'
 import { handoffToSeller } from '@/features/sales-agent/services/handoff-service'
 
 /** Coleção em memória SEM `structuredClone` (preserva os ObjectId que os serviços regravam em filtros). */
-function collection(initial: Doc[] = []) {
+function collection(initial: Doc[] = [], unique: string[] = []) {
   const docs: Doc[] = initial.map((doc) => ({ ...doc }))
   // Ordenação como o Mongo (`sort`), para o "mais recente" das consultas valer.
   let order: Record<string, 1 | -1> | null = null
@@ -123,10 +126,16 @@ function collection(initial: Doc[] = []) {
     findOne: (filter: Doc = {}) => query(() => (first(filter) ? { ...first(filter)! } : null)),
     findById: (id: unknown) => query(() => (first({ _id: id }) ? { ...first({ _id: id })! } : null)),
     exists: async (filter: Doc) => (first(filter) ? { _id: first(filter)!._id } : null),
-    findOneAndUpdate: (filter: Doc, update: Doc) =>
+    findOneAndUpdate: (filter: Doc, update: Doc, options: { upsert?: boolean } = {}) =>
       query(() => {
         const doc = first(filter)
-        if (!doc) return null
+        if (!doc) {
+          if (!options.upsert) return null
+          const created: Doc = { _id: new Types.ObjectId() }
+          applyUpdate(created, update, true)
+          docs.push(created)
+          return { ...created }
+        }
         applyUpdate(doc, update)
         return { ...doc }
       }),
@@ -141,6 +150,8 @@ function collection(initial: Doc[] = []) {
       return { modifiedCount: found.length }
     },
     create: async (input: Doc) => {
+      // Índice único (como o do Mongo): mesmo valor não nulo recusa com o código 11000.
+      for (const key of unique) if (input[key] != null && docs.some((doc) => String(doc[key]) === String(input[key]))) throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
       const doc = { _id: new Types.ObjectId(), ...input }
       docs.push(doc)
       return { ...doc, toObject: () => ({ ...doc }) }
@@ -162,21 +173,26 @@ const target: InboundTarget = { companyId: COMPANY, numberId: NUMBER, canal: 'me
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(mocks, { agentOn: true, eligible: true, aiFails: 0, releaseWriteFails: 0, summaryWriteFails: 0, ineligible: new Set<string>() })
+  Object.assign(mocks, { agentOn: true, eligible: true, aiFails: 0, releaseWriteFails: 0, summaryWriteFails: 0, replySummaryFails: 0, ineligible: new Set<string>() })
   const conversations = collection([{ _id: new Types.ObjectId(), companyId: COMPANY, contactId: CONTACT, clientId: CLIENT, filialId: null, whatsappNumberId: NUMBER, responsavelId: null, bolsaoDesde: new Date('2026-12-01T12:00:00Z'), bolsaoMotivo: 'sem_vendedor', agente: null, naoLidas: [] }])
   // Falha transitória da gravação que tira a espera do agente (`releaseReturnedConversation`).
   const findOneAndUpdate = conversations.findOneAndUpdate
-  conversations.findOneAndUpdate = (filter: Doc, update: Doc) => {
+  conversations.findOneAndUpdate = (filter: Doc, update: Doc, options?: { upsert?: boolean }) => {
     if (mocks.releaseWriteFails > 0 && (update.$set as Doc | undefined)?.agente === null && 'agente.sessionId' in filter) {
       mocks.releaseWriteFails -= 1
       return { select: () => ({}), sort: () => ({}), limit: () => ({}), lean: async () => { throw new Error('escrita recusada') } } as never
     }
-    return findOneAndUpdate(filter, update)
+    return findOneAndUpdate(filter, update, options)
   }
   const updateOne = conversations.updateOne
   conversations.updateOne = async (filter: Doc, update: Doc) => {
     if (mocks.summaryWriteFails > 0 && (update.$set as Doc | undefined)?.vez === 'nos') {
       mocks.summaryWriteFails -= 1
+      throw new Error('banco instável')
+    }
+    // Resumo da conversa depois da confirmação de descadastro (a Meta já aceitou o envio).
+    if (mocks.replySummaryFails > 0 && (update.$set as Doc | undefined)?.vez === 'cliente') {
+      mocks.replySummaryFails -= 1
       throw new Error('banco instável')
     }
     return updateOne(filter, update)
@@ -186,7 +202,7 @@ beforeEach(() => {
     messages: collection(),
     clients: collection([{ _id: CLIENT, companyId: COMPANY, filialId: null, vendedorId: SELLER, optOut: false }]),
     leads: collection(),
-    sessions: collection(),
+    sessions: collection([], ['aberturaMensagemId']),
     recipients: collection(),
     contacts: collection([{ _id: CONTACT, companyId: COMPANY, clientId: CLIENT, celular: '5541999999999' }]),
     quotes: collection(),
@@ -363,6 +379,58 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     expect(db().sessions.docs).toHaveLength(1)
     expect(consumeQuota).toHaveBeenCalledTimes(1)
     expect(inboundMessage()).toMatchObject({ encaminhamento: 'feito', encaminhamentoReserva: null })
+  })
+
+  it('F13 (rodada 5): executor suspenso depois de consumir a cota volta após outro concluir: um único atendimento, cota líquida 1', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.aiFails = 1
+    mocks.releaseWriteFails = 3
+    await reply('wamid.tpl')
+    vi.mocked(consumeQuota).mockClear()
+    let resume!: () => void
+    const gate = new Promise<void>((resolve) => (resume = resolve))
+    vi.mocked(consumeQuota).mockImplementationOnce(async (companyId: string) => {
+      await gate
+      return { companyId, items: [] } as never
+    })
+    // 1º executor: toma a reserva, consome a cota e fica preso antes de abrir o atendimento.
+    const first = resumeInboundRouting(inboundMessage() as never, new Date())
+    await vi.waitFor(() => expect(consumeQuota).toHaveBeenCalledTimes(1))
+    // A reserva dele vence; a rotina toma a mensagem e conclui o atendimento.
+    expect(await runPendingInboundRouting(later())).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(db().sessions.docs).toHaveLength(1)
+    // O 1º volta: não abre outro atendimento e devolve a cota.
+    resume()
+    expect(await first).toBe(false)
+    expect(db().sessions.docs).toHaveLength(1)
+    expect(consumeQuota).toHaveBeenCalledTimes(2)
+    expect(releaseQuota).toHaveBeenCalledTimes(1)
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'feito' })
+  })
+
+  it('F14: resposta da Meta (segundos inteiros) no mesmo segundo do envio sem citação fica com essa campanha', async () => {
+    const earlier = agentCampaign()
+    const same = agentCampaign()
+    const second = Math.floor(Date.now() / 1000) * 1000
+    await dispatch(earlier, 'wamid.old', null, new Date(second - 3_600_000))
+    await dispatch(same, 'wamid.same', null, new Date(second + 250))
+    await reply(null, 'wamid.r', 'Quero saber mais', new Date(second))
+    expect(String(inboundMessage().campanhaId)).toBe(String(same._id))
+    expect(String(db().sessions.docs[0]!.campanhaId)).toBe(String(same._id))
+  })
+
+  it('F15: a Meta aceita a confirmação de SAIR e o resumo da conversa falha; a retomada não reenvia nem duplica a saída', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.replySummaryFails = 1
+    await expect(reply('wamid.tpl', 'wamid.sair', 'SAIR')).rejects.toThrow('banco instável')
+    expect(sendOutbound).toHaveBeenCalledTimes(1)
+    expect(inboundMessage()).toMatchObject({ encaminhamento: 'descadastro' })
+    expect(await runPendingInboundRouting(later())).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(sendOutbound).toHaveBeenCalledTimes(1)
+    // Saídas de texto do sistema (o template da campanha é outra).
+    const outs = db().messages.docs.filter((item) => item.autor === 'sistema' && item.tipo === 'text')
+    expect(outs).toHaveLength(1)
+    expect(outs[0]).toMatchObject({ status: 'enviada', idempotencyKey: `optout-confirm:${String(inboundMessage()._id)}` })
   })
 
   it('F13: reserva vencida de um executor que caiu: a rotina retoma', async () => {

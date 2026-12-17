@@ -59,7 +59,7 @@ async function publishSession(conversation: Pick<IConversation, "_id" | "company
     if (fresh) await publishConversationUpdated(fresh)
 }
 
-export async function openSession(conversation: IConversation, input: { agentName: string; leadId: Types.ObjectId | null; controlPercent: number; campanhaId?: Types.ObjectId | null; now?: Date }): Promise<IAgentSession> {
+export async function openSession(conversation: IConversation, input: { agentName: string; leadId: Types.ObjectId | null; controlPercent: number; campanhaId?: Types.ObjectId | null; aberturaMensagemId?: Types.ObjectId | null; now?: Date }): Promise<IAgentSession> {
     const companyId = String(conversation.companyId)
     const segmento = await segmentFor(companyId, conversation.clientId)
     const grupo = drawGroup(input.controlPercent)
@@ -75,6 +75,7 @@ export async function openSession(conversation: IConversation, input: { agentNam
         leadId: input.leadId,
         filialId: conversation.filialId,
         campanhaId: input.campanhaId ?? null,
+        aberturaMensagemId: input.aberturaMensagemId ?? null,
         segmento,
         grupo,
         ...carryOverFrom(previous),

@@ -71,35 +71,38 @@ async function claimRouting(message: RoutingMessage, now: Date): Promise<{ messa
     return claimed ? { message: claimed, token: claim.token } : null
 }
 
-/** Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da conversa (o que recebeu). */
-export async function sendSystemReply(conversation: IConversation, celular: string, texto: string) {
-    const reply = (
-        await Message.create({
-            companyId: conversation.companyId,
-            conversationId: conversation._id,
-            direcao: "saida",
-            autor: "sistema",
-            tipo: "text",
-            conteudo: { texto },
-            status: "enviando",
-            enviadaEm: new Date(),
-        })
-    ).toObject() as IMessage
-    const result = await sendOutbound({ to: celular, payload: { type: "text", text: texto }, idempotencyKey: randomUUID(), messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
-    await Message.updateOne(
-        { _id: reply._id, status: "enviando" },
-        result.status === "sent"
-            ? { $set: { status: "enviada", canalMessageId: result.providerMessageId } }
-            : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
-    )
-    await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: texto.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
+/**
+ * Confirmação automática de descadastro/consentimento: gravada no histórico e enviada pelo número da conversa (o que
+ * recebeu). Ligada à mensagem de entrada por uma chave estável (ZC-90): a retomada reaproveita o mesmo registro de saída
+ * (e o texto dele) e a mesma chave de idempotência do `sendOutbound`, que devolve o resultado guardado em vez de enviar
+ * de novo — o cliente recebe uma confirmação só e o histórico tem uma saída só.
+ */
+export async function sendSystemReply(conversation: IConversation, celular: string, texto: string, inboundMessageId: Types.ObjectId) {
+    const idempotencyKey = `optout-confirm:${String(inboundMessageId)}`
+    const now = new Date()
+    const reply = (await Message.findOneAndUpdate(
+        { companyId: conversation.companyId, conversationId: conversation._id, idempotencyKey },
+        { $setOnInsert: { companyId: conversation.companyId, conversationId: conversation._id, idempotencyKey, direcao: "saida", autor: "sistema", tipo: "text", conteudo: { texto }, status: "enviando", enviadaEm: now } },
+        { upsert: true, returnDocument: "after" },
+    ).lean()) as IMessage
+    const text = reply.conteudo?.texto ?? texto
+    if (reply.status !== "enviada") {
+        const result = await sendOutbound({ to: celular, payload: { type: "text", text }, idempotencyKey, messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
+        await Message.updateOne(
+            { _id: reply._id, status: { $ne: "enviada" } },
+            result.status === "sent"
+                ? { $set: { status: "enviada", canalMessageId: result.providerMessageId, erro: null } }
+                : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
+        )
+    }
+    await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: text.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
 }
 
 /** Descadastro/consentimento da mensagem: grava o opt-out e envia a confirmação (a mesma regra da entrega). */
 export async function applyInboundOptOut(companyId: string, conversation: IConversation, contact: IContact, messageId: Types.ObjectId, kind: NonNullable<OptOutKind>, celular: string): Promise<void> {
     await applyOptOut({ companyId, contact, conversation, kind, messageId })
     const reply = kind === "consentimento" ? consentReply(await optOutOrigin(companyId, contact.clientId ?? null)) : OPT_OUT_CONFIRMATION
-    await sendSystemReply(conversation, celular, reply)
+    await sendSystemReply(conversation, celular, reply, messageId)
 }
 
 /**

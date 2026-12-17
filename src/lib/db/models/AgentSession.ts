@@ -103,6 +103,11 @@ export interface IAgentSession {
     iniciadoEm: Date
     ultimaMensagemEm: Date
     encerradoEm: Date | null
+    /**
+     * ZC-90: mensagem recebida que abriu o atendimento. Única por empresa: dois executores do encaminhamento da mesma
+     * mensagem (rotina e reentrega, ou um que perdeu a reserva) não abrem dois atendimentos — o segundo devolve a cota.
+     */
+    aberturaMensagemId?: Types.ObjectId | null
 }
 
 const qualifiedSchema = new Schema<AgentQualifiedInfo>(
@@ -156,6 +161,7 @@ const agentSessionSchema = new Schema<IAgentSession>(
         iniciadoEm: { type: Date, default: Date.now },
         ultimaMensagemEm: { type: Date, default: Date.now },
         encerradoEm: { type: Date, default: null },
+        aberturaMensagemId: { type: Schema.Types.ObjectId, ref: "Message", default: null },
     },
     { collection: "agent_sessions", minimize: false },
 )
@@ -165,5 +171,6 @@ agentSessionSchema.index({ companyId: 1, iniciadoEm: -1, filialId: 1 })
 agentSessionSchema.index({ companyId: 1, campanhaId: 1, iniciadoEm: -1 })
 agentSessionSchema.index({ companyId: 1, quoteId: 1 })
 agentSessionSchema.index({ companyId: 1, leadId: 1, iniciadoEm: -1 })
+agentSessionSchema.index({ companyId: 1, aberturaMensagemId: 1 }, { unique: true, partialFilterExpression: { aberturaMensagemId: { $type: "objectId" } } })
 
 export const AgentSession: Model<IAgentSession> = (mongoose.models.AgentSession as Model<IAgentSession>) || mongoose.model<IAgentSession>("AgentSession", agentSessionSchema)
