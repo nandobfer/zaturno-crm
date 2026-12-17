@@ -215,6 +215,18 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
     precisa existir na empresa — ativo **ou arquivado/desmarcado**, para o rascunho antigo continuar salvando —, ser
     de lista e não ter `permissao`; cada opção precisa existir no campo (sem acento/caixa vale e é gravada na grafia
     da definição). Fora disso → 422 `SEGMENT_FIELD_INVALID` com a mensagem em pt-BR.
+  - **Segmento recebido** (`withValidClientFields`): a prévia (`audience-preview`), a lista "Clientes do público"
+    (`audience-clients`), a demanda prevista (`stock-demand`), criar e editar passam o segmento do payload pela mesma
+    validação **antes** de consultar clientes (campo texto, com permissão própria ou inexistente → 422) e calculam
+    com a grafia gravada — a estimativa de criar/editar usa os mesmos valores que vão para o banco. Segmentos relidos
+    do banco (aprovação, públicos prontos gravados) não passam de novo: já foram validados ao gravar.
+  - **Tempo real**: cliente editado (`client-updated`, publicado quando muda um campo personalizado), importado ou
+    sincronizado pela fonte (`clients-synced`) recalcula só as consultas do público que filtram por campos do cliente
+    (prévia, lista, demanda e cartões de públicos prontos com o filtro — `audienceQueryUsesClientFields` em
+    `useCampaignsRealtime`); segmento sem o filtro não recalcula.
+  - **Limite na tela**: com 10 campos escolhidos, os escolhidos seguem editáveis e os demais mostram "Todas — limite de
+    10 campos atingido", com o aviso "Até 10 campos do cliente por público. Tire as opções de um campo para escolher
+    outro." (campanha e público pronto).
   - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, uma
     consulta por campo (`campos.{chave} $in` com o `companyId`, `fieldFilterQuery`) marca `AudienceClient.camposCliente`
     e `failingFilters` acusa `camposCliente:{chave}`. Filtro gravado de campo arquivado, desmarcado ou que ganhou
@@ -588,7 +600,9 @@ envio, Pausada) em que ainda está pendente — o destinatário vira `excluido` 
     campo de lista com "Filtro na lista", pelo `CustomFieldFilterInput` da lista de clientes, ocupando a linha; padrão
     "Qualquer categoria e dado do cliente"; some sem campo elegível, a não ser que o segmento já traga o filtro — campo
     que saiu da lista aparece como "Campo do cliente: … · campo fora da lista de filtros" com "Remover"; em leitura, só o
-    texto; `custom-fields-updated` refaz a lista) · **Agente Classificador** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
+    texto; `custom-fields-updated` refaz a lista — a assinatura fica no `SegmentFilters`, então o primeiro campo elegível
+    faz o grupo aparecer com a tela aberta; o resumo do grupo fechado usa os nomes dos campos já carregados, também no
+    público pronto) · **Agente Classificador** (só ligado); abaixo, "Os grupos se somam (E). Dentro de um filtro, as
     opções marcadas valem qualquer uma (OU)." e "Limpar filtros". Nenhum filtro mudou de comportamento por
     mudar de lugar. · **Clientes específicos** (lista importada, como antes).
   - Etapa Agenda (`ScheduleStep`), em seções `StepSection` (as mesmas da etapa Segmento):

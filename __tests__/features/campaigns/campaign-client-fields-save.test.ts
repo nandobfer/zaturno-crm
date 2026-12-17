@@ -11,14 +11,31 @@ const definitions = vi.hoisted(() => [
   { chave: 'antigo', rotulo: 'Antigo', tipo: 'lista_multipla', opcoes: ['X'], permissao: null, arquivadoEm: new Date() },
 ])
 const chain = (value: () => unknown) => {
-  const query = { select: () => query, lean: () => Promise.resolve(value()) }
+  const query = { select: () => query, sort: () => query, lean: () => Promise.resolve(value()) }
   return query
 }
+const mocks = vi.hoisted(() => ({ audience: vi.fn(), created: [] as Array<Record<string, unknown>> }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
-vi.mock('@/lib/db/models/Campaign', () => ({ Campaign: {} }))
+vi.mock('@/lib/db/models/Campaign', () => {
+  // Criar: guarda o documento montado e para antes de reler (o detalhe não importa aqui).
+  class Campaign {
+    constructor(data: Record<string, unknown>) {
+      mocks.created.push(data)
+    }
+    set() {}
+    async save() {
+      throw new Error('STOP')
+    }
+    static findOne() {
+      return chain(() => null)
+    }
+  }
+  return { Campaign }
+})
+vi.mock('@/features/campaigns/services/audience-service', () => ({ computeAudience: mocks.audience, audienceScope: vi.fn() }))
 vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: {} }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: {} }))
 vi.mock('@/lib/db/models/Product', () => ({ Product: {} }))
@@ -28,7 +45,8 @@ vi.mock('@/lib/db/models/CustomField', () => ({
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getActiveCustomFields: async () => [] }))
 vi.mock('@/features/goal-types/services/goal-type-service', () => ({ goalTypesByIds: vi.fn(async () => []) }))
 
-import { toDocument } from '@/features/campaigns/services/campaign-service'
+import { createCampaign, toDocument } from '@/features/campaigns/services/campaign-service'
+import { DEFAULT_CAMPAIGN } from '@/features/campaigns/schemas'
 import { segmentOf } from '@/features/campaigns/services/campaign-dto'
 import { companyCtx } from '../../helpers/auth'
 
@@ -49,6 +67,16 @@ describe('campos do cliente ao gravar a campanha', () => {
   it('opção fora da lista ou campo de outra empresa/inexistente → 422 SEGMENT_FIELD_INVALID', async () => {
     await expect(document([{ chave: 'categoria', valores: ['Governo'] }])).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
     await expect(document([{ chave: 'ramo', valores: ['A'] }])).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
+  })
+
+  it('criar: a estimativa usa a mesma grafia gravada (opção sem acento/caixa)', async () => {
+    mocks.created = []
+    mocks.audience.mockResolvedValue({ clientes: 3, contatos: 3, exclusoes: {} })
+    const input = { ...DEFAULT_CAMPAIGN, nome: 'Varejo', segmento: { filiais: 'todas', filtros: { camposCliente: [{ chave: 'categoria', valores: ['varejo'] }] } } }
+    await expect(createCampaign(companyCtx(['gerente']), input as never)).rejects.toThrow('STOP')
+    expect(mocks.audience.mock.calls[0]![1]).toMatchObject({ filtros: { camposCliente: [{ chave: 'categoria', valores: ['Varejo'] }] } })
+    expect(filtrosOf(mocks.created[0]!).camposCliente).toEqual([{ chave: 'categoria', valores: ['Varejo'] }])
+    expect(mocks.created[0]!.publicoEstimado).toMatchObject({ clientes: 3 })
   })
 
   it('segmentOf relê o filtro gravado (base do congelamento na aprovação); gravado inválido some', () => {

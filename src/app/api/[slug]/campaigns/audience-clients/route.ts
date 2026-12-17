@@ -2,6 +2,7 @@ import { ok } from "@/lib/api/responses"
 import { parseBody, withCompanyRoute } from "@/lib/auth/company-route"
 import { audiencePreviewSchema } from "@/features/campaigns/schemas"
 import { listAudienceClients } from "@/features/campaigns/services/audience-service"
+import { withValidClientFields } from "@/features/campaigns/services/segment-client-fields"
 
 /**
  * POST /api/{slug}/campaigns/audience-clients — lista "Clientes do público" (#197): o público do segmento
@@ -13,7 +14,7 @@ export const POST = withCompanyRoute(
         const body = await parseBody(req, audiencePreviewSchema)
         if (!body.ok) return body.response
         const { campanha, ...segment } = body.data
-        return ok(await listAudienceClients(ctx, segment, campanha))
+        return ok(await listAudienceClients(ctx, await withValidClientFields(ctx.companyId, segment), campanha))
     },
     { anyPermission: ["campaigns.edit", "campaigns.view"] },
 )

@@ -54,6 +54,17 @@ export async function normalizeSegmentClientFields(companyId: string, campos: Cl
     })
 }
 
+/**
+ * Segmento vindo do formulário, da API ou do MCP (prévia, lista do público, demanda prevista, criar e editar): os
+ * campos do cliente passam pela mesma validação de gravar antes de qualquer consulta, para o payload não filtrar
+ * por campo que não pode segmentar (texto, permissão própria) e o cálculo usar a grafia gravada. Segmentos
+ * relidos do banco (aprovação, públicos prontos gravados) não passam por aqui: já foram validados ao gravar.
+ */
+export async function withValidClientFields<T extends { filtros: SegmentInput["filtros"] }>(companyId: string, segment: T): Promise<T> {
+    if (!segment.filtros.camposCliente?.length) return segment
+    return { ...segment, filtros: { ...segment.filtros, camposCliente: await normalizeSegmentClientFields(companyId, segment.filtros.camposCliente) } }
+}
+
 /** Por chave do campo, os clientes da empresa com alguma das opções (uma consulta por campo filtrado). */
 export async function clientFieldMatches(companyId: string, campos: ClientFields): Promise<Map<string, Set<string>>> {
     const entries = await Promise.all(

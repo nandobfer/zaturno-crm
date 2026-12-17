@@ -22,3 +22,18 @@ export function setClientField(current: ClientFields | undefined, chave: string,
     const next = !valores.length ? list.filter((campo) => campo.chave !== chave) : exists ? list.map((campo) => (campo.chave === chave ? { chave, valores } : campo)) : [...list, { chave, valores }]
     return next.length ? next : undefined
 }
+
+/** Consultas do público que recebem o segmento serializado na chave (`["campaigns", slug, tipo, json]`). */
+const SEGMENT_QUERIES = ["audience", "audience-clients", "stock-demand"]
+
+/**
+ * A consulta do público depende dos campos do cliente (ZC-87)? Base do tempo real: cliente editado, importado ou
+ * sincronizado só recalcula o público que filtra por eles. Prévia, lista e demanda olham o segmento da chave; os
+ * cartões de públicos prontos olham os filtros devolvidos.
+ */
+export function audienceQueryUsesClientFields(queryKey: readonly unknown[], data: unknown, slug: string): boolean {
+    if (queryKey[0] !== "campaigns" || queryKey[1] !== slug) return false
+    if (SEGMENT_QUERIES.includes(String(queryKey[2]))) return typeof queryKey[3] === "string" && queryKey[3].includes('"camposCliente":[{')
+    if (queryKey[2] === "ready-audiences") return Array.isArray(data) && data.some((item: { filtros?: { camposCliente?: unknown[] } } | null) => Boolean(item?.filtros?.camposCliente?.length))
+    return false
+}

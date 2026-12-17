@@ -12,6 +12,7 @@ import { FilterGroup } from "./segment/FilterGroup"
 import { FunnelFilters } from "./segment/FunnelFilters"
 import { ClientFieldFilters } from "./segment/ClientFieldFilters"
 import { useSegmentClientFields } from "../../hooks/useSegmentClientFields"
+import { useCustomFieldsRealtime } from "@/features/custom-fields/hooks/useCustomFields"
 import { LocationFilters } from "./segment/LocationFilters"
 import { SellerFilter } from "./segment/SellerFilter"
 import { UnclosedQuoteFilter } from "./segment/UnclosedQuoteFilter"
@@ -47,11 +48,15 @@ interface SegmentFiltersProps {
 export function SegmentFilters({ value, onChange, previousCampaigns, preview, classificador = null, hasProducts = false, branches, preset = false, names, disabled }: SegmentFiltersProps) {
     const [open, setOpen] = useState<Record<Group, boolean>>({ compra: true, cotacao: false, carteira: false, localizacao: false, funil: false, cliente: false, classificador: false })
     const clientFields = useSegmentClientFields().data ?? []
+    // A assinatura fica aqui (não no conteúdo do grupo, que só monta aberto): o primeiro campo elegível faz o grupo aparecer.
+    useCustomFieldsRealtime()
     // Some sem campo de lista com "Filtro na lista", a não ser que o segmento já traga o filtro (para poder removê-lo).
     const showClientFields = clientFields.length > 0 || Boolean(value.camposCliente?.length)
+    // Nome dos campos no resumo do grupo: o que veio em `names` ou as definições já carregadas aqui (público pronto).
+    const clientFieldLabel = (chave: string) => names?.clientFieldLabel?.(chave) ?? clientFields.find((field) => field.chave === chave)?.rotulo
     const set = (patch: Partial<Filters>) => onChange({ ...value, ...patch })
     const groupProps = (group: Group) => {
-        const summary = groupSummary(value, group, { ...names, filiais: group === "localizacao" ? branches?.summary : undefined })
+        const summary = groupSummary(value, group, { ...names, clientFieldLabel, filiais: group === "localizacao" ? branches?.summary : undefined })
         return { icon: GROUP_ICON[group], title: FILTER_GROUP_LABEL[group], summary: summary.text, count: summary.count, open: open[group], onOpenChange: (next: boolean) => setOpen((current) => ({ ...current, [group]: next })) }
     }
     // Quem só enxerga a própria carteira não vê o grupo (#197): a carteira já restringe o público.

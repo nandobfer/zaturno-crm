@@ -45,10 +45,12 @@ vi.mock('@/features/classificador/services/audience-classificador', () => ({ loa
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ loadUnclosedQuotes: vi.fn() }))
 
 import { computeAudience } from '@/features/campaigns/services/audience-service'
-import { normalizeSegmentClientFields } from '@/features/campaigns/services/segment-client-fields'
+import { segmentOf } from '@/features/campaigns/services/campaign-dto'
+import { Campaign } from '@/lib/db/models/Campaign'
+import { normalizeSegmentClientFields, withValidClientFields } from '@/features/campaigns/services/segment-client-fields'
 import { evaluateAudience, type AudienceClient } from '@/features/campaigns/utils/audience'
 import { activeFilterKeys, filterGroupOf, filterText, groupSummary, removeFilter } from '@/features/campaigns/utils/segment-filters'
-import { setClientField } from '@/features/campaigns/utils/client-field-filter'
+import { audienceQueryUsesClientFields, setClientField } from '@/features/campaigns/utils/client-field-filter'
 import { segmentSummary } from '@/features/campaigns/utils/segment-summary'
 import { segmentSchema } from '@/features/campaigns/schemas'
 import { companyCtx, IDS } from '../../helpers/auth'
@@ -128,11 +130,30 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     expect(fieldQueries()[0]![0]).toEqual({ companyId: IDS.companyA, 'campos.categoria': { $in: ['Varejo', 'Atacado'] } })
   })
 
+  it('gravado pelo modelo da campanha e relido (base da aprovação): só a categoria escolhida entra', async () => {
+    const stored = new Campaign({ companyId: IDS.companyA, codigo: 'CMP-0001', nome: 'Atacado', segmento: { filiais: 'todas', filtros: { camposCliente: [categoria('Atacado')] } } }).toObject()
+    const result = await computeAudience(companyCtx(['admin']), segmentOf(stored as never))
+    // c é Atacado; a e b têm outra categoria; d não tem o campo.
+    expect(result.incluidos.map((item) => item.id)).toEqual(['c'])
+    expect(result.exclusoes.foraFiltros).toBe(3)
+  })
+
   it('combinado com a etapa do funil, só entra quem atende aos dois', async () => {
     const result = await computeAudience(companyCtx(['admin']), segment({ etapas: ['lead'], camposCliente: [categoria('Varejo')] }))
     expect(result.incluidos.map((item) => item.id)).toEqual(['a'])
     // b é Varejo mas está em negociação (só a etapa tira); c e d estão em lead sem Varejo (só o campo tira).
     expect(result.porFiltro).toEqual({ etapas: 1, 'camposCliente:categoria': 2 })
+  })
+})
+
+describe('validação do segmento recebido (prévia, lista, demanda, criar e editar)', () => {
+  it('campo que não pode segmentar é recusado antes de qualquer consulta; o válido vai na grafia do campo', async () => {
+    await expect(withValidClientFields(IDS.companyA, { filtros: { camposCliente: [{ chave: 'frota', valores: ['10'] }] } })).rejects.toMatchObject({ status: 422, code: 'SEGMENT_FIELD_INVALID' })
+    await expect(withValidClientFields(IDS.companyA, { filtros: { camposCliente: [{ chave: 'credito', valores: ['A'] }] } })).rejects.toMatchObject({ status: 422 })
+    expect(mocks.clientFind).not.toHaveBeenCalled()
+    expect(await withValidClientFields(IDS.companyA, { filiais: 'todas', filtros: { camposCliente: [categoria('varejo')] } })).toEqual({ filiais: 'todas', filtros: { camposCliente: [categoria('Varejo')] } })
+    const semCampos = { filiais: 'todas', filtros: { ufs: ['PR'] } }
+    expect(await withValidClientFields(IDS.companyA, semCampos)).toBe(semCampos)
   })
 })
 
@@ -180,6 +201,21 @@ describe('textos do filtro "Dados do cliente"', () => {
     expect(groupSummary(filtros, 'cliente', names)).toEqual({ text: 'Categoria: Varejo, Atacado · Porte: 4 opções', count: 2 })
     expect(groupSummary({}, 'cliente')).toEqual({ text: 'Qualquer categoria e dado do cliente', count: 0 })
     expect(segmentSummary({ filiais: 'todas', filtros }, names)).toContain('Categoria: Varejo, Atacado')
+  })
+
+  it('tempo real: cliente editado/importado/sincronizado só recalcula o público que filtra por campos do cliente', () => {
+    const key = (tipo: string, segmento: unknown) => ['campaigns', 'acme', tipo, JSON.stringify(segmento)]
+    const comCampo = { filiais: 'todas', filtros: { camposCliente: [categoria('Varejo')] } }
+    const semCampo = { filiais: 'todas', filtros: { ufs: ['PR'] } }
+    expect(audienceQueryUsesClientFields(key('audience', comCampo), undefined, 'acme')).toBe(true)
+    expect(audienceQueryUsesClientFields(key('audience-clients', comCampo), undefined, 'acme')).toBe(true)
+    expect(audienceQueryUsesClientFields(key('stock-demand', comCampo), undefined, 'acme')).toBe(true)
+    // Edição irrelevante para o público aberto: sem campo do cliente no segmento, nada recalcula.
+    expect(audienceQueryUsesClientFields(key('audience', semCampo), undefined, 'acme')).toBe(false)
+    expect(audienceQueryUsesClientFields(key('audience', comCampo), undefined, 'outra')).toBe(false)
+    expect(audienceQueryUsesClientFields(['campaigns', 'acme', 'list'], undefined, 'acme')).toBe(false)
+    expect(audienceQueryUsesClientFields(['campaigns', 'acme', 'ready-audiences', '{}'], [{ filtros: { camposCliente: [categoria('Varejo')] } }], 'acme')).toBe(true)
+    expect(audienceQueryUsesClientFields(['campaigns', 'acme', 'ready-audiences', '{}'], [{ filtros: { ufs: ['PR'] } }], 'acme')).toBe(false)
   })
 
   it('trocar as opções mantém a posição do campo; vazio tira o campo', () => {

@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { framerMotionMock } from '../../helpers/framer-motion'
 
-const mocks = vi.hoisted(() => ({ fields: [] as Array<{ chave: string; rotulo: string; tipo: 'lista' | 'lista_multipla'; opcoes: string[] }> }))
+const mocks = vi.hoisted(() => ({ fields: [] as Array<{ chave: string; rotulo: string; tipo: 'lista' | 'lista_multipla'; opcoes: string[] }>, realtime: vi.fn() }))
 
 vi.mock('framer-motion', () => framerMotionMock())
-vi.mock('@/features/custom-fields/hooks/useCustomFields', () => ({ useCustomFieldsRealtime: vi.fn() }))
+vi.mock('@/features/custom-fields/hooks/useCustomFields', () => ({ useCustomFieldsRealtime: mocks.realtime }))
 vi.mock('@/features/campaigns/hooks/useSegmentClientFields', () => ({ useSegmentClientFields: () => ({ data: mocks.fields }) }))
 // Os demais grupos do segmento não importam aqui.
 vi.mock('@/features/campaigns/components/wizard/PurchaseFilters', () => ({ PurchaseFilters: () => null }))
@@ -40,6 +40,41 @@ describe('grupo "Dados do cliente" do segmento (ZC-87)', () => {
     // Com o filtro gravado o grupo volta, para o filtro poder ser removido.
     rerender(<SegmentFilters value={{ camposCliente: [{ chave: 'categoria', valores: ['Varejo'] }] }} onChange={vi.fn()} previousCampaigns={[]} />)
     expect(screen.getByText('Dados do cliente')).toBeTruthy()
+  })
+
+  it('a assinatura do tempo real fica fora do grupo: com a tela aberta e sem campo, o primeiro campo elegível faz o grupo aparecer', () => {
+    mocks.fields = []
+    const { rerender } = render(<SegmentFilters value={{}} onChange={vi.fn()} previousCampaigns={[]} />)
+    expect(screen.queryByText('Dados do cliente')).toBeNull()
+    expect(mocks.realtime).toHaveBeenCalled()
+    // O evento `custom-fields-updated` refaz a lista (`useSegmentClientFields`): chega a Categoria.
+    mocks.fields = [CATEGORIA]
+    rerender(<SegmentFilters value={{}} onChange={vi.fn()} previousCampaigns={[]} />)
+    expect(screen.getByText('Dados do cliente')).toBeTruthy()
+  })
+
+  it('público pronto com o grupo fechado: o resumo usa os nomes dos campos já carregados', () => {
+    render(<SegmentFilters value={{ camposCliente: [{ chave: 'categoria', valores: ['Varejo'] }, { chave: 'porte', valores: ['Grande'] }] }} onChange={vi.fn()} previousCampaigns={[]} preset />)
+    expect(screen.getByText('Categoria: Varejo · Porte: Grande')).toBeTruthy()
+  })
+
+  it('limite de 10 campos: no 10º os escolhidos seguem editáveis, o 11º fica bloqueado com o motivo', () => {
+    const fields = Array.from({ length: 11 }, (_, index) => ({ chave: `campo_${index + 1}`, rotulo: `Campo ${index + 1}`, tipo: 'lista' as const, opcoes: ['A', 'B'] }))
+    const nine = fields.slice(0, 9).map((field) => ({ chave: field.chave, valores: ['A'] }))
+    const onChange = vi.fn()
+    const { rerender } = render(<ClientFieldFilters value={{ camposCliente: nine }} onChange={onChange} fields={fields} />)
+    // 9 escolhidos: o 10º ainda pode ser escolhido.
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(screen.getByRole('group', { name: 'Campo 10' }).querySelector('button')!)
+    fireEvent.click(screen.getByText('B'))
+    expect(onChange.mock.calls[0]![0].camposCliente).toHaveLength(10)
+    const ten = [...nine, { chave: 'campo_10', valores: ['B'] }]
+    rerender(<ClientFieldFilters value={{ camposCliente: ten }} onChange={onChange} fields={fields} />)
+    expect(screen.getByRole('status').textContent).toContain('Até 10 campos do cliente por público')
+    expect(screen.getByRole('group', { name: 'Campo 11' }).querySelector('button')).toBeNull()
+    expect(screen.getByRole('group', { name: 'Campo 11' }).textContent).toContain('limite de 10 campos atingido')
+    expect(screen.getByRole('group', { name: 'Campo 1' }).querySelector('button')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Campo 10' }).querySelector('button')).toBeTruthy()
   })
 
   it('um seletor por campo; marcar uma opção grava camposCliente sem mexer nos demais campos', () => {

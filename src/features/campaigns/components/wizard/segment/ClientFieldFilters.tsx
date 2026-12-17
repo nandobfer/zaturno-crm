@@ -2,8 +2,7 @@
 
 import { X } from "lucide-react"
 import { CustomFieldFilterInput } from "@/features/custom-fields/components/filters/CustomFieldFilterInput"
-import { useCustomFieldsRealtime } from "@/features/custom-fields/hooks/useCustomFields"
-import type { SegmentInput } from "../../../schemas"
+import { SEGMENT_FIELDS_MAX, type SegmentInput } from "../../../schemas"
 import type { SegmentClientFieldDto } from "../../../types"
 import { CLIENT_FIELD_FALLBACK_LABEL, clientFieldValuesText, setClientField } from "../../../utils/client-field-filter"
 
@@ -23,14 +22,20 @@ interface ClientFieldFiltersProps {
  * mais (arquivado ou desmarcado) continua valendo e aparece abaixo para poder ser removido.
  */
 export function ClientFieldFilters({ value, onChange, fields, disabled }: ClientFieldFiltersProps) {
-    useCustomFieldsRealtime()
     const selected = value.camposCliente ?? []
+    // Mesmo teto do schema: no limite, os campos escolhidos seguem editáveis e os demais esperam um sair.
+    const atLimit = selected.length >= SEGMENT_FIELDS_MAX
     const known = new Set(fields.map((field) => field.chave))
     const orphans = selected.filter((campo) => !known.has(campo.chave))
     const change = (chave: string, valores: string[]) => onChange({ camposCliente: setClientField(value.camposCliente, chave, valores) })
 
     return (
         <>
+            {atLimit && !disabled && (
+                <p role="status" className="text-xs text-muted-foreground">
+                    {`Até ${SEGMENT_FIELDS_MAX} campos do cliente por público. Tire as opções de um campo para escolher outro.`}
+                </p>
+            )}
             {fields.map((field) => {
                 const current = selected.find((campo) => campo.chave === field.chave)
                 const labelId = `segment-client-field-${field.chave}`
@@ -42,6 +47,8 @@ export function ClientFieldFilters({ value, onChange, fields, disabled }: Client
                         <div role="group" aria-labelledby={labelId} className="w-full">
                             {disabled ? (
                                 <p className="text-sm text-muted-foreground">{current ? clientFieldValuesText(current.valores) : "Todas"}</p>
+                            ) : atLimit && !current ? (
+                                <p className="text-sm text-muted-foreground">{`Todas — limite de ${SEGMENT_FIELDS_MAX} campos atingido`}</p>
                             ) : (
                                 <CustomFieldFilterInput
                                     def={field}
