@@ -72,24 +72,34 @@ export async function setClientSeller(
 /**
  * Responsável do lead em andamento (Prospecção, Lead, Venda quente) do cliente — ou, sem
  * cliente, do lead do contato. `onlyFrom`: só os leads que hoje são dessa pessoa (cobertura temporária,
- * issue #88). Devolve quantos leads mudaram.
+ * issue #88). `onlyUnassignedIds`: só estes leads e só enquanto continuarem sem responsável e em andamento — a guarda vale
+ * também na gravação, e a troca só é registrada e publicada quando a gravação aconteceu (ZC-90: lead da campanha "Agente
+ * Atendente"). Devolve quantos leads mudaram.
  */
 export async function reassignOpenLeads(
     companyId: string,
     owner: { clientId: Types.ObjectId | string | null; contactId: Types.ObjectId | string | null },
     responsavelId: string | null,
     actor: Actor,
-    options: { onlyFrom?: string } = {},
+    options: { onlyFrom?: string; onlyUnassignedIds?: ReadonlyArray<Types.ObjectId | string> } = {},
 ): Promise<number> {
     const match = owner.clientId ? { clientId: owner.clientId } : owner.contactId ? { clientId: null, contactId: owner.contactId } : null
     if (!match) return 0
-    const from = options.onlyFrom ? { responsavelId: new Types.ObjectId(options.onlyFrom) } : {}
+    const unassigned = options.onlyUnassignedIds ? { responsavelId: null, ...OPEN_LEAD_FILTER } : null
+    if (options.onlyUnassignedIds && !options.onlyUnassignedIds.length) return 0
+    const from = options.onlyFrom
+        ? { responsavelId: new Types.ObjectId(options.onlyFrom) }
+        : options.onlyUnassignedIds
+          ? { _id: { $in: options.onlyUnassignedIds.map((id) => new Types.ObjectId(String(id))) }, responsavelId: null }
+          : {}
     const leads = (await Lead.find({ companyId, ...match, ...from, ...OPEN_LEAD_FILTER }).lean()) as ILead[]
     let changed = 0
     for (const lead of leads) {
         const before = lead.responsavelId ? String(lead.responsavelId) : null
         if (before === responsavelId) continue
-        await Lead.updateOne({ _id: lead._id, companyId }, { $set: { responsavelId: toId(responsavelId), ultimaAtribuicaoEm: new Date() }, _auditContext: createAuditContext(actor.authId ?? actor.userId) })
+        const written = await Lead.updateOne({ _id: lead._id, companyId, ...unassigned }, { $set: { responsavelId: toId(responsavelId), ultimaAtribuicaoEm: new Date() }, _auditContext: createAuditContext(actor.authId ?? actor.userId) })
+        // Alguém definiu o responsável (ou o lead saiu do andamento) entre a leitura e a gravação: nada muda nem é registrado.
+        if (unassigned && !written.modifiedCount) continue
         await recordLeadEvent({ companyId, leadId: lead._id, tipo: "responsavel", de: before, para: responsavelId, caminho: "atendimento", userId: actor.userId === SYSTEM_USER ? null : actor.userId })
         await recordAudit({ companyId, userId: actor.userId, authId: actor.authId, entidade: "Lead", entidadeId: String(lead._id), acao: "ATRIBUIR", antes: { responsavelId: before }, depois: { responsavelId, caminho: "atendimento" } })
         await publishLeadAssigned(lead, responsavelId)

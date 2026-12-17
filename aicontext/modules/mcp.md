@@ -417,6 +417,7 @@ Espelha `/api/{slug}/settings/garimpeiro/**` (a aba global `/ai/garimpeiro/**` f
 | `campanhas_clientes_publico` | leitura | `campaigns.edit`, `campaigns.view` | `POST /api/{slug}/campaigns/audience-clients` |
 | `campanhas_previa_agenda` | leitura | `campaigns.view` | `POST /api/{slug}/campaigns/{id}/schedule-preview` |
 | `campanhas_limite_canal` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/channel-limit` (`numero` opcional) |
+| `campanhas_alocacao_opcoes` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/allocation-options` (ZC-90: `agente.disponivel` e `motivo`) |
 | `campanhas_custo_real` | leitura | `dashboard.campaigns.costs` | `GET /api/{slug}/campaigns/{id}/cost` (ZC-37) |
 | `campanhas_templates_whatsapp` | leitura | `campaigns.view` | `GET /api/{slug}/campaigns/whatsapp-templates` |
 | `campanhas_categorias_produto` | leitura | `campaigns.edit`, `campaigns.view`, `settings.audiences.edit` | `GET /api/{slug}/campaigns/product-categories` |

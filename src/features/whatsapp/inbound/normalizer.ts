@@ -17,6 +17,8 @@ export interface NormalizedInbound {
     /** Texto avaliado pelo detector de descadastro/consentimento. */
     optOutText: string | null
     reaction: { emoji: string; targetMessageId: string } | null
+    /** Chegada no CRM (ZC-90, entrada do webhook; gravada em `Message.recebidaEm`). Ausente = a entrada no `deliverInbound`. */
+    arrivedAt?: Date
 }
 
 const nonEmpty = (value: string | undefined | null) => (value ? value : undefined)

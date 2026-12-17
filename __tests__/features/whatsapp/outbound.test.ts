@@ -45,13 +45,13 @@ describe('ZC-47: envio por instância de WhatsApp Web', () => {
 
   it('R2: sem guarda de gasto e sem registro de custo; grava a chave com o id da Evolution', async () => {
     mocks.webInstance = WEB
-    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1', origem: 'campanha' as const })).toEqual({ status: 'sent', providerMessageId: 'WEB1' })
+    expect(await sendOutbound({ ...input, whatsappNumberId: 'i1', origem: 'campanha' as const })).toEqual({ status: 'sent', providerMessageId: 'WEB1', chamadaEm: expect.any(Date), aceitoEm: expect.any(Date) })
     expect(mocks.sendViaEvolution).toHaveBeenCalledWith(WEB, '5541999990000', input.payload)
     expect(mocks.guard).not.toHaveBeenCalled()
     expect(mocks.recordSent).not.toHaveBeenCalled()
     expect(mocks.sendViaMeta).not.toHaveBeenCalled()
     expect(mocks.loadNumber).not.toHaveBeenCalled()
-    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'WEB1' })
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'WEB1', chamadaEm: expect.any(Date), aceitoEm: expect.any(Date) })
   })
 
   it('desconectada → WHATSAPP_WEB_DISCONNECTED; desativada → inativo; removida → não configurado, sem chamar a Evolution', async () => {
@@ -107,18 +107,39 @@ describe('sendOutbound pela Meta (canal da empresa)', () => {
   })
 
   it('envia com o número da empresa (destino só com dígitos) e grava o resultado da chave', async () => {
-    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1' })
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1', chamadaEm: null, aceitoEm: expect.any(Date) })
     // O número é o informado, filtrado pela empresa, e entra na chave de idempotência.
     expect(mocks.loadNumber).toHaveBeenCalledWith('c1', 'n1')
     expect(mocks.beginAttempt).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1', idempotencyKey: 'k1', to: '5541999990000', phoneNumberId: 'p1', wabaId: 'w1', numberId: 'n1' }))
     expect(mocks.sendViaMeta).toHaveBeenCalledWith(NUMBER, '5541999990000', input.payload)
-    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'wamid.1' })
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'wamid.1', chamadaEm: null, aceitoEm: expect.any(Date) })
   })
 
   it('mesma chave já concluída: devolve o resultado guardado e não envia de novo', async () => {
     mocks.beginAttempt.mockResolvedValue({ kind: 'done', result: { status: 'sent', providerMessageId: 'wamid.old' } })
-    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.old' })
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.old', chamadaEm: null, aceitoEm: null })
     expect(mocks.sendViaMeta).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90: os horários do canal (saída do POST e logo depois do aceite) vão com o resultado da chave e voltam na retomada', async () => {
+    const order: string[] = []
+    const chamadaEm = new Date(Date.now() - 50)
+    mocks.sendViaMeta.mockImplementationOnce(async () => (order.push('meta'), { status: 'sent', providerMessageId: 'wamid.t', dispatchedAt: chamadaEm }))
+    mocks.recordSent.mockImplementationOnce(async () => void order.push('custo'))
+    const sent = await sendOutbound(input)
+    expect(sent).toMatchObject({ status: 'sent', providerMessageId: 'wamid.t', chamadaEm })
+    const { aceitoEm } = sent as { aceitoEm: Date }
+    expect(aceitoEm.getTime()).toBeGreaterThanOrEqual(chamadaEm.getTime())
+    expect(order).toEqual(['meta', 'custo'])
+    expect(mocks.finishAttempt).toHaveBeenCalledWith('att1', { status: 'sent', providerMessageId: 'wamid.t', chamadaEm, aceitoEm })
+    // A mesma chave depois: os horários ORIGINAIS, não os da retomada.
+    mocks.beginAttempt.mockResolvedValue({ kind: 'done', result: { status: 'sent', providerMessageId: 'wamid.t', chamadaEm, aceitoEm } })
+    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.t', chamadaEm, aceitoEm })
+  })
+
+  it('ZC-90 F23: sem o horário de saída do adaptador, não usa o relógio de antes da chamada (vale só o aceite)', async () => {
+    mocks.sendViaMeta.mockResolvedValueOnce({ status: 'sent', providerMessageId: 'wamid.s' })
+    expect(await sendOutbound(input)).toMatchObject({ status: 'sent', chamadaEm: null, aceitoEm: expect.any(Date) })
   })
 
   it('chave em andamento é repetível; chave com outro conteúdo é conflito definitivo', async () => {
@@ -138,7 +159,7 @@ describe('sendOutbound pela Meta (canal da empresa)', () => {
 
   it('Meta aceitou mas a gravação do resultado falhou: continua "enviado" (não abre reenvio duplicado)', async () => {
     mocks.finishAttempt.mockRejectedValueOnce(new Error('Mongo fora'))
-    expect(await sendOutbound(input)).toEqual({ status: 'sent', providerMessageId: 'wamid.1' })
+    expect(await sendOutbound(input)).toMatchObject({ status: 'sent', providerMessageId: 'wamid.1' })
   })
 
   it('resultado incerto (tempo limite) fica definitivo para a chave: falha não repetível', async () => {

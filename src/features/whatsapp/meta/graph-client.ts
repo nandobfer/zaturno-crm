@@ -50,6 +50,8 @@ export interface GraphRequestOptions {
     timeoutMs?: number
     /** Rótulo do debug (ex.: "Enviar mensagem"). */
     label?: string
+    /** Chamado imediatamente antes do `fetch` (URL resolvida e corpo pronto): o instante em que a requisição sai. */
+    onDispatch?: (at: Date) => void
 }
 
 const dbg = integrationDebug("meta")
@@ -131,6 +133,7 @@ export async function graphRequest<T = unknown>(path: string, options: GraphRequ
     dbg.request(`${label}: ${method} ${loggablePath(url)}`)
     let response: Response
     try {
+        options.onDispatch?.(new Date())
         response = await fetch(url, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS) })
     } catch (error) {
         const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")

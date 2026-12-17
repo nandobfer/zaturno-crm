@@ -60,6 +60,8 @@ describe('rotinas internas nos Crons salvos', () => {
     expect(byId.get('visitas')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 5 } })
     // Reserva da conversa da campanha (issue #245): a cada 5 min manda ao Bolsão as reservas vencidas, ligada.
     expect(byId.get('conversa-reserva-vencida')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 5 } })
+    // Encaminhamento pendente das mensagens recebidas (ZC-90): a cada minuto, ligada.
+    expect(byId.get('atendimento-encaminhamento-pendente')).toMatchObject({ kind: 'internal', enabled: true, schedule: { type: 'interval', minutes: 1 } })
     // Central de alertas (#166): a cada 15 min; nasce desligada (liga quem configurou os alertas das empresas).
     expect(byId.get('central-de-alertas')).toMatchObject({ kind: 'internal', enabled: false, schedule: { type: 'interval', minutes: 15 } })
     // Base de conhecimento do Agente Vendedor (issue #285): leitura a cada minuto e limpeza diária às 04:00, ligadas.

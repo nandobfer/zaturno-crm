@@ -254,6 +254,11 @@ export interface ChannelLimitDto {
     fonte: MessagingLimitSource
 }
 
+/** Formas de alocação disponíveis (ZC-90): "Agente Atendente" só com o agente ligado e a IA disponível. */
+export interface AllocationOptionsDto {
+    agente: { disponivel: boolean; motivo: string | null }
+}
+
 /** Templates aprovados do número de envio da empresa para a etapa WhatsApp. */
 export interface CampaignTemplateListDto extends WhatsAppTemplateListDto {
     /** Nome do número de envio. */

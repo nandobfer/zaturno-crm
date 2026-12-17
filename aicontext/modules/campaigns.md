@@ -421,9 +421,27 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
 
 ## Alocação e custo
 
-- Alocação: **por filial** (padrão; resposta vai ao vendedor do cliente) ou **manual** (rodízio
-  entre os vendedores escolhidos — ao menos um). O responsável congelado no destinatário vira o dono
-  do lead criado pelo envio e recebe a conversa, em qualquer situação de compra.
+- Alocação: **por filial** (padrão; resposta vai ao vendedor do cliente), **manual** (rodízio
+  entre os vendedores escolhidos — ao menos um) ou **Agente Atendente** (ZC-90). O responsável congelado no
+  destinatário vira o dono do lead criado pelo envio e recebe a conversa, em qualquer situação de compra.
+- **Agente Atendente** (`alocacao.modo = "agente"`, ZC-90): as respostas são atendidas primeiro pelo agente, que passa
+  ao vendedor pela regra da carteira (vendedor elegível ou Bolsão; não há vendedor escolhido na campanha). Os
+  destinatários congelam **sem responsável** (`freezeRecipients`; a alteração aprovada também zera os pendentes), o
+  lead nasce sem responsável e a conversa fica com o agente esperando o cliente (`conversations.md`, "Bolsão";
+  `sales-agent.md`, "Quando o agente atende"). Sem reserva: "Tempo de reserva da conversa" fica oculto, não é validado
+  nem aparece no resumo (o schema aceita qualquer valor nesse modo — ausente, nulo ou fracionário — e o servidor mantém o
+  tempo guardado). Na passagem do agente (ou quando a resposta cai na regra da carteira), o lead da campanha vai a quem
+  recebeu a conversa. **Disponibilidade**: só com o agente ligado e a IA
+  disponível (`salesAgentAvailableFor`). Escolher o modo (criar, editar, enviar ou aprovar a alteração que passa a
+  ele), submeter e aprovar recusam sem o agente: 422 `SALES_AGENT_UNAVAILABLE` ("O Agente Atendente não está
+  disponível nesta empresa: ligue o agente (com o serviço de IA disponível) ou escolha outra forma de alocação.").
+  Campanha já nesse modo continua editando outros campos; em disparo, o agente indisponível cai na regra da
+  carteira. A tela lê `GET /api/{slug}/campaigns/allocation-options` (`campaigns.view`,
+  `{ agente: { disponivel, motivo } }`; ferramenta `campanhas_alocacao_opcoes`), refeita quando a configuração do
+  agente muda (`sales-agent-settings-updated`): sem o agente a opção não aparece; na campanha já gravada nesse modo
+  ela fica desabilitada com o aviso do motivo. Enquanto carrega, um skeleton ocupa o lugar do seletor. No "O que
+  mudou", a linha mostra "Agente Atendente" e a reserva "Não se aplica (Agente Atendente)"; campanhas antigas sem o
+  modo seguem "Por filial".
 - **Tempo de reserva da conversa** (`alocacao.reservaHoras`): inteiro de 1 a 72, padrão 24 ("Informe
   entre 1 e 72 horas."); campanhas gravadas antes do campo usam 24 (`campaignReservationHours`). É o tempo que a
   vendedora tem, a partir da primeira resposta do cliente, para responder antes de a conversa ir ao Bolsão
@@ -490,8 +508,9 @@ no Mongo (`disparo.lease`, 2 min; solto só pelo dono):
    o Mongo recusa `$set` em `envio.*` dentro de `null`). Cada destinatário é **reservado** por 5 min (`envio.reservadoAte`) e enviado por `sendOutbound` com a
    chave `campaign:{campanha}:{destinatário}:{envio.seq}` — queda no meio reusa a chave e a
    idempotência impede envio duplo. Enviado → `enviado` com `providerMessageId`, mensagem de template
-   na conversa do contato (regra da carteira e reserva da campanha) e lead em Prospecção
-   (`dispatch/recipient-sent.ts`).
+   na conversa do contato (regra da carteira e reserva da campanha; no modo "Agente Atendente", a conversa fica com o
+   agente esperando o cliente, sem responsável nem reserva — agente indisponível no envio cai na regra da carteira sem
+   candidato) e lead em Prospecção (sem responsável no modo "Agente Atendente") (`dispatch/recipient-sent.ts`).
 8. **Recusa** (`dispatch/failure-policy.ts`): conta restrita, pagamento, credencial (190) ou template
    pausado/desativado/inexistente (132015/132016/132001) → **pausa automática** com o motivo e o texto
    da Meta, sem gastar tentativa (`envio.seq` avança); vazão do número (130429, 80007, 131048…) ou Meta

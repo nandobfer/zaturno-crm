@@ -49,7 +49,7 @@ export const campanhasTools: McpToolDef[] = [
     routeTool({
         name: "campanhas_criar",
         title: "Criar campanha",
-        description: "Cria uma campanha em rascunho (nome, objetivo, segmento do público, oferta, template do WhatsApp, período, metas e regras; o segmento filtra também por campos de lista do cliente, como Categoria — ver campanhas_campos_cliente). Não envia nada: o envio depende de submeter, aprovar e iniciar.",
+        description: "Cria uma campanha em rascunho (nome, objetivo, segmento do público, oferta, template do WhatsApp, período, metas, regras e responsáveis pelas respostas: alocacao.modo filial, manual com vendedores ou agente — Agente Atendente, conferir em campanhas_alocacao_opcoes; o segmento filtra também por campos de lista do cliente, como Categoria — ver campanhas_campos_cliente). Não envia nada: o envio depende de submeter, aprovar e iniciar.",
         dominio: "campanhas",
         risco: "write",
         permissoes: ["campaigns.edit"],
@@ -194,6 +194,18 @@ export const campanhasTools: McpToolDef[] = [
         method: "GET",
         path: "/[slug]/campaigns/channel-limit",
         load: () => import("@/app/api/[slug]/campaigns/channel-limit/route"),
+    }),
+    routeTool({
+        name: "campanhas_alocacao_opcoes",
+        title: "Formas de alocação da campanha",
+        description: "Formas de alocação das respostas da campanha (alocacao.modo): filial e manual sempre; agente (Agente Atendente responde primeiro e passa ao vendedor) só quando agente.disponivel for true, com o motivo quando não.",
+        dominio: "campanhas",
+        risco: "read",
+        permissoes: ["campaigns.view"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/campaigns/allocation-options",
+        load: () => import("@/app/api/[slug]/campaigns/allocation-options/route"),
     }),
     routeTool({
         name: "campanhas_templates_whatsapp",

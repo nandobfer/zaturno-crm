@@ -123,6 +123,17 @@ describe('motor de disparo de campanhas', () => {
     expect(recipientsByStatus('lida')).toEqual([expect.objectContaining({ _id: id, providerMessageId: 'wamid.aceito', enviadoEm: acceptedAt, entregueEm: deliveredAt, lidaEm: NOW, cobranca: { categoria: 'MARKETING', cobravel: true, tipo: 'regular' } })])
     expect(stored().status).toBe('concluida')
   })
+  it('ZC-90 F20: retomada com o número ativo reusa a chave e grava os horários ORIGINAIS do aceite, não os da retomada', async () => {
+    const chamadaEm = new Date(NOW.getTime() - 300_000)
+    const aceitoEm = new Date(NOW.getTime() - 299_900)
+    mocks.campaigns = collection([campaign({ status: 'em_disparo' })])
+    mocks.recipients = collection([recipient(1, { envio: { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 0 } })])
+    // O `sendOutbound` devolve o resultado guardado da chave (com os horários do aceite original).
+    mocks.sendOutbound.mockResolvedValueOnce({ status: 'sent', providerMessageId: 'wamid.antigo', chamadaEm, aceitoEm })
+    await tick('instancia')
+    expect(recipientsByStatus('enviado')).toEqual([expect.objectContaining({ providerMessageId: 'wamid.antigo', envioIniciadoEm: chamadaEm, envioAceitoEm: aceitoEm })])
+  })
+
   it('retoma após interrupção entre o aceite persistido e a gravação do destinatário, sem reenviar', async () => {
     const acceptedAt = new Date(NOW.getTime() - 600_000)
     const expired = { reservadoAte: new Date(NOW.getTime() - 1), seq: 2, tentativas: 1 }

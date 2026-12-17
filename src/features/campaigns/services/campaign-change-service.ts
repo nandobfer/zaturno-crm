@@ -14,6 +14,7 @@ import { campaignSituation } from "../utils/campaign-situation"
 import { checkChangeAction, type ChangeAction } from "../utils/lifecycle"
 import { campaignChangeLines, storedChange } from "./campaign-change-dto"
 import { inputOf } from "./campaign-dto"
+import { assertSalesAgentAvailable } from "@/features/sales-agent/services/availability"
 import { assertOfferAvailable, editModeInput, findCampaign, getCampaign, goalsDocument, publish, toDocument } from "./campaign-service"
 
 /**
@@ -53,6 +54,8 @@ async function validateChange(ctx: CompanyContext, campaign: ICampaign, change: 
     }
     if (keys.includes("metas")) await goalsDocument(ctx, change.metas ?? [], campaign.metas)
     if (keys.includes("oferta")) await assertOfferAvailable(ctx, withOffer(campaign, change))
+    // Passar a "Agente Atendente" (ZC-90) exige o agente disponível, ao enviar e ao aprovar.
+    if (keys.includes("alocacao.modo") && change.alocacao.modo === "agente") await assertSalesAgentAvailable(ctx.companyId)
     return keys
 }
 
@@ -109,6 +112,11 @@ export async function closeChange(ctx: CompanyContext, id: string, action: "retu
 async function reassignPendingRecipients(ctx: CompanyContext, campaign: ICampaign): Promise<number> {
     const pending = (await CampaignRecipient.find({ companyId: ctx.companyId, campaignId: campaign._id, status: "pendente" }).select("_id clientId").sort({ _id: 1 }).lean()) as Array<{ _id: Types.ObjectId; clientId: Types.ObjectId }>
     if (!pending.length) return 0
+    // Agente Atendente (ZC-90): os pendentes ficam sem responsável (o vendedor vem da passagem do agente).
+    if (campaign.alocacao?.modo === "agente") {
+        await CampaignRecipient.updateMany({ companyId: ctx.companyId, campaignId: campaign._id, status: "pendente" }, { $set: { responsavelId: null } })
+        return pending.length
+    }
     const manual = campaign.alocacao?.modo === "manual" ? (campaign.alocacao.vendedores ?? []).map(String) : []
     const clientOrder = [...new Set(pending.map((recipient) => String(recipient.clientId)))]
     const sellers = manual.length

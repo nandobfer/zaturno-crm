@@ -911,6 +911,10 @@ tabela", "Custo efetivo" e "Custos por agente"). As duas integrações são dado
 - `conversa-reserva-vencida` (interna, a cada 5 min, ligada): manda ao Bolsão as conversas de
   campanha cuja reserva da vendedora venceu sem resposta dela (`runCampaignReservations`). Não dispara nem
   agenda campanha (o id e o caminho das rotinas não usam "campa", regra testada).
+- `atendimento-encaminhamento-pendente` (interna, a cada 1 min, ligada, ZC-90): retoma as mensagens recebidas há mais de
+  1 min com o encaminhamento por terminar (`Message.encaminhamento` = `atribuir_campanha` ou `encaminhar`), da etapa
+  gravada: liga a resposta à campanha e encaminha ao Agente Atendente ou à regra da carteira (`runPendingInboundRouting`,
+  com orçamento de tempo). Sem pendência, não faz nada. Ver `modules/sales-agent.md`.
 - `central-de-alertas` (interna, a cada 15 min, nasce desligada: liga quem configurou os alertas das empresas): abre, reatribui, fecha sozinho e reabre
   os alertas das empresas ativas (`runAlertRoutine`, as avaliadas há mais tempo primeiro, com orçamento de
   tempo). Só avisa no CRM. Ver `modules/alerts.md`.

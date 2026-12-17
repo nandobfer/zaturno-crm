@@ -134,13 +134,28 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
         session = null
     }
     if (!session) {
+        // Esta mensagem já abriu um atendimento (outro executor do encaminhamento dela, ZC-90): nada a fazer nem a consumir.
+        if (await AgentSession.exists({ companyId: conversation.companyId, aberturaMensagemId: message._id })) return "agente"
         const reservation = await reserveAgentConversation(companyId, conversation)
         if (!reservation) return "fora"
         try {
-            session = await openSession(conversation, { agentName: settings.config.geral.nome, leadId: lead?._id ?? null, controlPercent: settings.config.oportunidades.grupoControle, campanhaId: await campaignOfMessage(companyId, message) })
+            session = await openSession(conversation, { agentName: settings.config.geral.nome, leadId: lead?._id ?? null, controlPercent: settings.config.oportunidades.grupoControle, campanhaId: await campaignOfMessage(companyId, message), aberturaMensagemId: message._id })
         } catch (error) {
             await releaseQuota(reservation)
+            // Índice único por mensagem: outro executor abriu o atendimento dela no meio do caminho — a cota volta e fica o dele.
+            if ((error as { code?: number }).code === 11000) {
+                loggerFor({ companyId }).info({ conversationId: String(conversation._id), messageId: String(message._id) }, "[sales-agent] Atendimento desta mensagem já aberto por outro executor")
+                return "agente"
+            }
             throw error
+        }
+    } else if (!session.campanhaId) {
+        // Resposta a uma campanha num atendimento já aberto sem campanha (ZC-90): o atendimento passa a contar para ela.
+        // Atendimento que já tinha outra campanha fica com a dele.
+        const campanhaId = await campaignOfMessage(companyId, message)
+        if (campanhaId) {
+            await AgentSession.updateOne({ _id: session._id, campanhaId: null }, { $set: { campanhaId } })
+            session = { ...session, campanhaId }
         }
     }
     const token = randomUUID()

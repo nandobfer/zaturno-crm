@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   evaluate: vi.fn(),
   findScoped: vi.fn(),
   lead: { _id: 'lead1', etapa: 'lead' } as Record<string, unknown> | null,
+  findOne: vi.fn((): unknown => null),
 }))
 
 const chain = (value: () => unknown) => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/db/models/Conversation', () => ({
   Conversation: {
     findOneAndUpdate: (...args: unknown[]) => chain(() => mocks.findOneAndUpdate(...args)),
     findById: () => chain(() => mocks.conversation),
+    findOne: (filter: Record<string, unknown>) => chain(() => mocks.findOne(filter)),
     updateOne: mocks.updateOne,
     find: () => chain(() => mocks.returnedList),
   },
@@ -53,11 +55,12 @@ vi.mock('@/features/sales-agent/services/settings-service', () => ({
   salesAgentAiAvailability: vi.fn(async () => ({ available: true })),
 }))
 
-import { closeAllSessionsOnDisable, onConversationTaken, releaseReturnedConversation, returnToAgent } from '@/features/sales-agent/services/session-service'
+import { closeAllSessionsOnDisable, handToAgentForCampaign, onConversationTaken, releaseCampaignHandover, releaseReturnedConversation, returnToAgent } from '@/features/sales-agent/services/session-service'
 import { DomainError } from '@/lib/auth/company-route'
 import { companyCtx, IDS } from '../../helpers/auth'
 
 const CONV = 'c0000000000000000000000c'
+const CAMPAIGN = 'cacacacacacacacacacacaca'
 const owned = () => ({ _id: CONV, companyId: IDS.companyA, contactId: 'ct1', clientId: 'cl1', responsavelId: IDS.user, agente: null })
 
 beforeEach(() => {
@@ -109,6 +112,40 @@ describe('"Devolver ao agente" (regressão DEF-01)', () => {
     vi.clearAllMocks()
     expect(await releaseReturnedConversation(IDS.companyA, CONV, 'etapa')).toBe(false)
     expect(mocks.recordConversationEvent).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90: envio de campanha "Agente Atendente" marca a conversa sem responsável como a devolvida, fora do Bolsão', async () => {
+    const now = new Date('2026-12-17T12:00:00Z')
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, CAMPAIGN, now)).toBe(true)
+    const [filter, update] = mocks.findOneAndUpdate.mock.calls[0]!
+    // Só sem responsável e sem atendimento aberto (sem marca, passada ou já devolvida).
+    expect(filter).toMatchObject({ _id: CONV, companyId: IDS.companyA, responsavelId: null })
+    // A devolução manual (espera sem campanha) não é regravada: só a espera de outra campanha é trocada.
+    expect(filter.$or).toEqual([{ agente: null }, { 'agente.status': 'passada' }, { 'agente.status': 'atendendo', 'agente.sessionId': null, 'agente.campanhaId': { $ne: null } }])
+    expect(update.$set).toMatchObject({ agente: { status: 'atendendo', sessionId: null, motivo: null, desde: now }, bolsaoDesde: null, bolsaoMotivo: null })
+    expect(String(update.$set.agente.campanhaId)).toBe(CAMPAIGN)
+    expect(mocks.publishToConversation).toHaveBeenCalled()
+    mocks.findOneAndUpdate.mockReturnValue(null)
+    vi.clearAllMocks()
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, CAMPAIGN, now)).toBe(false)
+    expect(mocks.publishToConversation).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90 F7: devolução manual esperando o cliente fica como está (sem campanha na marca) e segue com o agente', async () => {
+    mocks.findOneAndUpdate.mockReturnValue(null)
+    mocks.findOne.mockReturnValue({ _id: CONV })
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, CAMPAIGN)).toBe(true)
+    expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({ responsavelId: null, 'agente.status': 'atendendo', 'agente.sessionId': null, 'agente.campanhaId': null }))
+    expect(mocks.publishToConversation).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90 F3: só a espera criada por campanha sai no envio de outra campanha (a devolução manual fica)', async () => {
+    expect(await releaseCampaignHandover(IDS.companyA, CONV)).toBe(true)
+    const [filter, update] = mocks.findOneAndUpdate.mock.calls[0]!
+    expect(filter).toMatchObject({ _id: CONV, companyId: IDS.companyA, 'agente.status': 'atendendo', 'agente.sessionId': null, 'agente.campanhaId': { $ne: null } })
+    expect(update).toEqual({ $set: { agente: null } })
+    mocks.findOneAndUpdate.mockReturnValue(null)
+    expect(await releaseCampaignHandover(IDS.companyA, CONV)).toBe(false)
   })
 
   it('desligar o agente libera as devolvidas e aplica a regra da carteira', async () => {

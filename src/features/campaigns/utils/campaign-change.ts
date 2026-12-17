@@ -2,7 +2,7 @@ import { formatGoalValue, type GoalValueType } from "@/features/goal-types/const
 import { brasiliaDay } from "@/features/offers/constants"
 import type { DeepPartial } from "react-hook-form"
 import type { CampaignStatus } from "../constants"
-import { CAMPAIGN_OFFER_MODE_LABEL, RESERVATION_HOURS_DEFAULT } from "../constants"
+import { ALLOCATION_MODE_LABEL, CAMPAIGN_OFFER_MODE_LABEL, RESERVATION_HOURS_DEFAULT, RESERVATION_NOT_APPLICABLE } from "../constants"
 import type { CampaignChangeInput, CampaignInput } from "../schemas"
 import type { CampaignEditMode } from "./lifecycle"
 import { formatDay } from "./period-format"
@@ -126,7 +126,8 @@ function comparable(change: CampaignChangeInput, key: ChangeKey): unknown {
         case "alocacao.modo":
             return [change.alocacao.modo, change.alocacao.modo === "manual" ? [...(change.alocacao.vendedores ?? [])].sort() : []]
         case "alocacao.reservaHoras":
-            return Number(change.alocacao.reservaHoras ?? RESERVATION_HOURS_DEFAULT)
+            // Agente Atendente (ZC-90): a reserva não se aplica, o tempo guardado não conta.
+            return change.alocacao.modo === "agente" ? null : Number(change.alocacao.reservaHoras ?? RESERVATION_HOURS_DEFAULT)
     }
 }
 
@@ -188,8 +189,10 @@ function display(change: CampaignChangeInput, key: ChangeKey, names: ChangeNames
         case "agenda.porMinuto":
             return `${Number(change.agenda.porMinuto)} mensagens por minuto`
         case "alocacao.modo":
-            return change.alocacao.modo === "manual" ? `Manual: ${list((change.alocacao.vendedores ?? []).map((id) => names.users.get(id) ?? "Usuário"))}` : "Por filial (vendedor do cliente)"
+            if (change.alocacao.modo === "manual") return `${ALLOCATION_MODE_LABEL.manual}: ${list((change.alocacao.vendedores ?? []).map((id) => names.users.get(id) ?? "Usuário"))}`
+            return ALLOCATION_MODE_LABEL[change.alocacao.modo]
         case "alocacao.reservaHoras":
+            if (change.alocacao.modo === "agente") return RESERVATION_NOT_APPLICABLE
             return `${Number(change.alocacao.reservaHoras ?? RESERVATION_HOURS_DEFAULT)} h`
     }
 }

@@ -236,7 +236,7 @@ async function processCampaign(leased: ICampaign, owner: string, deadline: numbe
             const sentAt = clock()
             const updated = (await CampaignRecipient.findOneAndUpdate(
                 { _id: recipient._id, companyId: campaign.companyId, $or: [{ status: "pendente" }, { status: "falha", "falha.code": { $in: [WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NOT_CONFIGURED] } }] },
-                { $set: { status: "enviado", falha: null, providerMessageId: sent.providerMessageId, enviadoEm: sentAt, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
+                { $set: { status: "enviado", falha: null, providerMessageId: sent.providerMessageId, enviadoEm: sentAt, envioIniciadoEm: sent.chamadaEm ?? null, envioAceitoEm: sent.aceitoEm ?? null, "envio.reservadoAte": null, "envio.tentativas": tentativas + 1, "envio.chave": key } },
                 { returnDocument: "after" },
             ).lean()) as ICampaignRecipient | null
             // O webhook pode ter avançado o destinatário antes desta gravação. Não rebaixe o status.

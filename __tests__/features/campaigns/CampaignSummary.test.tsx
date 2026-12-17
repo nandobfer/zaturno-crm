@@ -36,6 +36,7 @@ function route(url: string) {
   if (url.endsWith('/members')) return ok(members)
   if (url.endsWith('/branches')) return ok(branches)
   if (url.endsWith('/campaigns/channel-limit')) return ok({ registrationId: 'r', numero: 'Acme', tier: 'TIER_1K', limite: 1000 })
+  if (url.endsWith('/campaigns/allocation-options')) return ok({ agente: { disponivel: false, motivo: 'O Agente Atendente está desligado nesta empresa.' } })
   if (url.endsWith('/campaigns/whatsapp-templates')) return ok({ registrationId: 'r', isGlobalWaba: false, numero: 'Acme', templates: [], lastSyncedAt: null, syncError: null })
   return ok([])
 }
@@ -96,7 +97,7 @@ describe('responsáveis: modo manual', () => {
         </Form>
       </QueryClientProvider>,
     )
-    fireEvent.click(screen.getByRole('radio', { name: /Por filial/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Por filial/ }))
     expect(screen.getByTestId('vendedores').textContent).toBe('')
     expect(screen.queryByRole('combobox')).toBeNull()
   })
@@ -116,7 +117,7 @@ describe('tempo de reserva da conversa (issue #245)', () => {
     const input = screen.getByLabelText('Tempo de reserva da conversa (horas)') as HTMLInputElement
     expect(input.value).toBe('36')
     expect(screen.getByText('Tempo que a vendedora tem para responder o cliente antes de a conversa ir para o Bolsão.')).toBeTruthy()
-    fireEvent.click(screen.getByRole('radio', { name: /Por filial/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Por filial/ }))
     expect(screen.getByTestId('reserva-horas').textContent).toBe('36')
   })
 
@@ -167,6 +168,19 @@ describe('resumo da campanha (etapa Confirmar)', () => {
     // Tempo de reserva junto dos responsáveis (issue #245); sem o campo, o padrão de 24 horas.
     expect(screen.getByText('Tempo de reserva da conversa')).toBeTruthy()
     expect(screen.getByText('24 horas')).toBeTruthy()
+  })
+
+  it('ZC-90: modo "Agente Atendente" no resumo, sem vendedores nem tempo de reserva', async () => {
+    render(
+      <QueryClientProvider client={client()}>
+        <Form values={{ ...values, alocacao: { modo: 'agente', vendedores: [], reservaHoras: 24 } }}>
+          <ConfirmStep audience={{ clientes: 8, contatos: 10 }} blockers={[]} />
+        </Form>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('Agente Atendente (responde primeiro e passa ao vendedor)')).toBeTruthy()
+    expect(screen.queryByText('Tempo de reserva da conversa')).toBeNull()
+    expect(screen.queryByText('Vendedores')).toBeNull()
   })
 
   it('"Editar" e as pendências levam à etapa; sem navegação (somente leitura) não aparecem', async () => {

@@ -161,6 +161,55 @@ e do funil:
 - 24 h sem mensagem encerram o atendimento (inatividade); a próxima mensagem abre outro. A conversa
   devolvida ao agente não tem atendimento aberto até o cliente escrever, então fica com o agente
   sem prazo (ver "Assumir, atribuir e devolver").
+- **Respostas de campanha com alocação "Agente Atendente" (ZC-90, `modules/campaigns.md`)**: no envio, a conversa
+  sem responsável recebe a mesma marca da devolvida que espera o cliente (`handToAgentForCampaign`, em
+  `session-service`), sem responsável, sem reserva e fora do Bolsão; o lead nasce sem responsável. Quando o cliente
+  responde, o agente atende pelo fluxo normal, com `campanhaId` no atendimento, e a passagem segue a regra da carteira
+  (vendedor elegível ou Bolsão). A marca guarda a campanha (`Conversation.agente.campanhaId`), o que a distingue da
+  devolução manual: o envio seguinte de uma campanha "Por filial" ou "Manual" tira essa espera
+  (`releaseCampaignHandover`) antes da regra da carteira, para a reserva da nova campanha valer. A devolução manual
+  que espera o cliente não é regravada por um envio "Agente Atendente" (fica sem campanha na marca) e nenhum envio
+  seguinte a tira. Na passagem, o lead vinculado ao destinatário da campanha (`CampaignRecipient.leadId`, inclusive o
+  reaproveitado de outra campanha) vai ao vendedor que recebeu a conversa (`assignCampaignLeadsToConversationOwner`), só
+  se continuar sem responsável e em andamento — a guarda vale na gravação, e a troca só é registrada quando gravou; no
+  Bolsão, quem assumir leva o lead. Resposta
+  à campanha num atendimento já aberto sem campanha grava a campanha nele (atendimento com outra campanha fica com a
+  dela). Se ele não puder atender, os caminhos da devolvida valem: agente desligado (`closeAllSessionsOnDisable`),
+  inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda; no descadastro (`opt_out`) e na
+  falha ao abrir o atendimento (`falha`), o inbound solta a marca antes da regra (até 3 tentativas). O encaminhamento
+  da mensagem recebida é gravado em etapas (`Message.encaminhamento`, `whatsapp/inbound/inbound-routing.ts`):
+  `descadastro` → `atribuir_campanha` → `encaminhar` → `feito`. O descadastro/consentimento é aplicado (com a confirmação
+  ao cliente) antes de avançar; a resposta é ligada à campanha ANTES de ir ao agente (o atendimento abre com a campanha
+  dela; sem citação, só conta envio até o fim do segundo da resposta — a Meta informa o horário em segundos inteiros, e
+  envio no mesmo segundo conta como anterior —, nunca depois de o CRM recebê-la: `Message.recebidaEm` é a chegada no
+  webhook, capturada na rota e preservada na retomada; do envio valem os horários do canal guardados com o resultado
+  idempotente do `sendOutbound` — `chamadaEm` (saída do `POST /messages`, depois da preparação da mídia e da URL) e
+  `aceitoEm` (logo depois do aceite), devolvidos com os valores originais quando a mesma chave é reusada e gravados em
+  `CampaignRecipient.envioIniciadoEm`/`envioAceitoEm`; o envio "já podia ser respondido" pela primeira evidência do
+  canal — o aceite ou a entrega/leitura confirmada pela Meta (`entregueEm`/`lidaEm`), que pode vir antes do retorno
+  HTTP —; a saída gravada vale sem redução (envio que saiu depois da chegada da resposta nunca conta, mesmo com a
+  entrega truncada ao segundo); vence o mais recente com evidência até o limite (empate desfeito pelos horários precisos
+  de aceite e saída e, por fim, pelo id) e, só sem nenhum, o que saiu antes e foi aceito depois;
+  envio legado usa `enviadoEm`, no mesmo critério de filtro e ordem — `pickRepliedSend`);
+  se uma etapa falha, as seguintes não rodam. A confirmação de descadastro é ligada à mensagem de entrada (chave
+  `optout-confirm:<id>` no registro de saída e no `sendOutbound`): a retomada reaproveita a saída e não reenvia a já
+  aceita (enviada, entregue ou lida — o status do webhook nunca é rebaixado); o resumo da conversa só muda se a
+  confirmação ainda for a última mensagem — nada posterior no resumo e nenhuma entrada do cliente que chegou ao CRM
+  depois dela (`Conversation.ultimaEntradaEm`, em milissegundos) —, e `ultimoOutboundEm` nunca volta no tempo. O que parou no
+  meio é retomado da etapa gravada pela rotina `atendimento-encaminhamento-pendente` (a cada minuto, só mensagens com
+  mais de 1 min, um lote de cada empresa por vez, começando depois da última empresa atendida no ciclo anterior) ou pela reentrega do evento, sem depender do provedor reenviar e sem gravar outra mensagem. Um executor
+  por vez: a reserva `Message.encaminhamentoReserva` (2 min) é tomada de forma atômica antes de qualquer efeito, cada
+  avanço de etapa exige a reserva vigente e a falha solta a reserva. A abertura do atendimento é idempotente pela
+  mensagem de entrada (`AgentSession.aberturaMensagemId`, índice único por empresa, criado e conferido no banco pela
+  migração de boot `agent-session-opening-index`, que aceita um índice equivalente já existente com outro nome — sem
+  ele o `dbConnect()` falha e nada é encaminhado): mensagem que já abriu atendimento
+  não consome a cota, e o executor que perdeu a reserva no meio (cota já consumida) esbarra no índice e devolve a cota —
+  um único atendimento e cota líquida 1; quando a resposta cai na carteira, o
+  lead da campanha vai a quem recebeu a conversa (`assignCampaignLeadsOfReply`). A atribuição do lead vale só para
+  campanha "Agente Atendente": nas outras o lead já tem o responsável da regra delas (ou o reaproveitado fica como está). Essas conversas entram na contagem de conversas
+  com o agente e na lista "Agente atendendo" como as devolvidas; uma campanha grande deixa muitas delas, e desligar o
+  agente reavalia uma a uma. A disponibilidade (ligado e IA disponível) é a de `services/availability.ts`
+  (`salesAgentAvailableFor`).
 - **Sessão do contato persistente**: o atendimento novo herda do anterior do mesmo contato
   (`carryOverFrom`) a apresentação já feita, a qualificação, os produtos apresentados e as
   ferramentas usadas (`agent_sessions.ferramentas`, últimas 30). Escolhidos, jogadas, contadores e

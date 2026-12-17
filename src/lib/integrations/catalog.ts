@@ -174,6 +174,8 @@ export const PORTFOLIO_COVERAGE_JOB_ID = "carteira-coberturas"
 export const PORTFOLIO_RETURN_JOB_ID = "carteira-devolucao-bolsao"
 export const PORTFOLIO_IMPORTANCE_JOB_ID = "carteira-importancia"
 export const CONVERSATION_RESERVATION_JOB_ID = "conversa-reserva-vencida"
+/** Retoma o encaminhamento das mensagens recebidas que parou no meio (ZC-90). */
+export const INBOUND_ROUTING_JOB_ID = "atendimento-encaminhamento-pendente"
 export const MORNING_SUMMARY_JOB_ID = "resumo-matinal"
 export const VISITS_JOB_ID = "visitas"
 export const ALERTS_JOB_ID = "central-de-alertas"
@@ -309,6 +311,16 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         label: "Limpar trechos, sugestões e arquivos órfãos da base de conhecimento do Agente Atendente",
         kind: "internal",
         schedule: { type: "daily", time: "04:00" },
+        enabled: true,
+    },
+    {
+        // Mensagens recebidas com o encaminhamento por terminar (ZC-90): falha transitória do banco, da IA ou da
+        // atribuição à campanha. Retoma da etapa gravada (atribuir à campanha, Agente Atendente ou regra da carteira) para a
+        // conversa não ficar sem destino. Não dispara nem agenda campanha. Sem pendência, não faz nada.
+        id: INBOUND_ROUTING_JOB_ID,
+        label: "Retomar o encaminhamento das mensagens recebidas (Agente Atendente ou carteira)",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
         enabled: true,
     },
     {

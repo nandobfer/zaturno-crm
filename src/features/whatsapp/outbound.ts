@@ -27,6 +27,7 @@ import { WHATSAPP_WEB_DISCONNECTED, WHATSAPP_WEB_DISCONNECTED_MESSAGE } from "./
  */
 
 export { WHATSAPP_NOT_CONFIGURED } from "./constants"
+import type { ISendAttemptResult } from "@/lib/db/models/WhatsAppSendAttempt"
 
 type ReplyTo = { replyToMessageId?: string }
 
@@ -106,8 +107,22 @@ export interface OutboundSendInput {
 }
 
 export type OutboundSendResult =
-    | { status: "sent"; providerMessageId: string | null; outboundMessageId?: string | null }
+    | {
+          status: "sent"
+          providerMessageId: string | null
+          outboundMessageId?: string | null
+          /** ZC-90: imediatamente antes da chamada ao canal e logo depois do aceite (os originais, na mesma chave). */
+          chamadaEm?: Date | null
+          aceitoEm?: Date | null
+      }
     | { status: "failed"; errorCode: string; errorMessage: string; retryable: boolean }
+
+/** Resultado guardado da chave (a mesma chave devolve o resultado e os horários originais do aceite). */
+function storedResult(result: ISendAttemptResult): OutboundSendResult {
+    return result.status === "sent"
+        ? { status: "sent", providerMessageId: result.providerMessageId ?? null, chamadaEm: result.chamadaEm ?? null, aceitoEm: result.aceitoEm ?? null }
+        : { status: "failed", errorCode: result.errorCode ?? "UNKNOWN", errorMessage: result.errorMessage ?? "Falha no envio", retryable: result.retryable ?? false }
+}
 
 const notConfigured = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NOT_CONFIGURED, errorMessage: WHATSAPP_NOT_CONFIGURED_MESSAGE, retryable: false })
 const inactive = (): OutboundSendResult => ({ status: "failed", errorCode: WHATSAPP_NUMBER_INACTIVE, errorMessage: WHATSAPP_NUMBER_INACTIVE_MESSAGE, retryable: false })
@@ -132,19 +147,17 @@ async function sendOutboundWeb(input: OutboundSendInput & { companyId: string; w
         wabaId: null,
         numberId: String(instance._id),
     })
-    if (begin.kind === "done") {
-        return begin.result.status === "sent"
-            ? { status: "sent", providerMessageId: begin.result.providerMessageId ?? null }
-            : { status: "failed", errorCode: begin.result.errorCode ?? "UNKNOWN", errorMessage: begin.result.errorMessage ?? "Falha no envio", retryable: begin.result.retryable ?? false }
-    }
+    if (begin.kind === "done") return storedResult(begin.result)
     if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
     if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
+    const chamadaEm = new Date()
     const result = await sendViaEvolution(instance, to, input.payload)
+    const aceitoEm = new Date()
     if (result.status === "sent") {
-        await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId }).catch((error: unknown) =>
+        await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId, chamadaEm, aceitoEm }).catch((error: unknown) =>
             loggerFor({ companyId: input.companyId }).error({ err: error, messageId: input.messageId }, "[whatsapp-web] Enviado, mas o resultado da chave não foi gravado"),
         )
-        return { status: "sent", providerMessageId: result.providerMessageId }
+        return { status: "sent", providerMessageId: result.providerMessageId, chamadaEm, aceitoEm }
     }
     await finishAttempt(begin.attemptId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable })
     loggerFor({ companyId: input.companyId }).warn({ messageId: input.messageId, code: result.errorCode, retryable: result.retryable }, "[whatsapp-web] Envio recusado")
@@ -179,11 +192,7 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
             wabaId: credentials.wabaId,
             numberId: credentials.id,
         })
-        if (begin.kind === "done") {
-            return begin.result.status === "sent"
-                ? { status: "sent", providerMessageId: begin.result.providerMessageId ?? null }
-                : { status: "failed", errorCode: begin.result.errorCode ?? "UNKNOWN", errorMessage: begin.result.errorMessage ?? "Falha no envio", retryable: begin.result.retryable ?? false }
-        }
+        if (begin.kind === "done") return storedResult(begin.result)
         if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
         if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
 
@@ -196,7 +205,10 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
         }
 
         const result = await sendViaMeta(credentials, to, input.payload)
+        const aceitoEm = new Date()
         if (result.status === "sent") {
+            // Saída do POST /messages (depois da mídia e da URL); sem ela, o envio vale só pelo aceite.
+            const chamadaEm = result.dispatchedAt ?? null
             if (result.providerMessageId) {
                 const payload = input.payload
                 await recordSentMessage({
@@ -212,10 +224,10 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
             }
             // A Meta aceitou: o resultado é "enviado" mesmo se a gravação da chave falhar (devolver
             // falha repetível aqui faria o chamador reenviar e duplicar a mensagem).
-            await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId }).catch((error: unknown) =>
+            await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId, chamadaEm, aceitoEm }).catch((error: unknown) =>
                 loggerFor({ companyId: input.companyId }).error({ err: error, messageId: input.messageId }, "[whatsapp] Enviado, mas o resultado da chave não foi gravado"),
             )
-            return { status: "sent", providerMessageId: result.providerMessageId }
+            return { status: "sent", providerMessageId: result.providerMessageId, chamadaEm, aceitoEm }
         }
         await finishAttempt(begin.attemptId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage, retryable: result.retryable, metaCode: result.failure.metaCode ?? null })
         if (result.failure.code === "CREDENTIALS_INVALID") await setNumberStatus(credentials.id, credentials.companyId, "credenciais_invalidas", result.errorMessage)

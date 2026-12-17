@@ -80,6 +80,7 @@ import { whatsappSentMessagesBackfillMigration } from "./whatsapp-sent-messages-
 import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
 import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulation-log-indexes"
+import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -169,4 +170,6 @@ registerMigrations(
     aiConsumptionBackfillMigration,
     // ZC-82: chaves de explorar das integrações sem API (lib v0.21.0) saem dos perfis gravados.
     removeIntegrationExplorePermissionsMigration,
+    // ZC-90: índice único da mensagem que abriu o atendimento, conferido no banco antes de qualquer encaminhamento.
+    agentSessionOpeningIndexMigration,
 )
