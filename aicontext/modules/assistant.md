@@ -164,8 +164,8 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
   `ferramentasPorEtapa`, `tokensEntradaPorEtapa`, `carregadasNoInicio`, `carregadasNoTurno`, `buscas`, `cargas`,
   `descartadasNaRevalidacao`, `chamadasMcpExterno`), fora do DTO. Relatório:
   `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só pelo canal e não
-  mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros `--empresa`,
-  `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
+  mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros `--empresa <slug>` ou
+  `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
 
 ## MCPs externos
 

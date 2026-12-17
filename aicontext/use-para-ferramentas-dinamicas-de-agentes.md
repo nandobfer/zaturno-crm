@@ -333,8 +333,9 @@ Para que uma mutação do primeiro modo não valide o segundo:
   2. Anote o horário (com fuso) em que enviou cada pedido de escrita.
   3. `npx tsx scripts/assistant-audit-by-session.ts --sessao <id da conversa> --empresa <slug> --entidade <Entidade>
      --desde <horário do envio>` lista os eventos daquela conversa, empresa e entidade a partir do envio, com data,
-     ação, id do registro, ferramenta e os valores **antes** e **depois**. Sem `--entidade`, lista todos os eventos da
-     conversa. Fora do Docker, acrescente `--mongohost 127.0.0.1`.
+     ação, id do registro, ferramenta e os valores **antes** e **depois**. `--empresa` é sempre o slug (mesmo que
+     pareça um id); para filtrar pelo id da empresa, use `--empresa-id <id>` no lugar. Sem `--entidade`, lista todos os
+     eventos da conversa. Fora do Docker, acrescente `--mongohost 127.0.0.1`.
   4. O pedido conta como atendido se o evento aparece e os valores conferem (por exemplo, no resumo matinal: antes = o
      horário anotado, depois = 7h30). Evento da conversa do outro modo, de antes do envio ou de outra empresa não vale.
 

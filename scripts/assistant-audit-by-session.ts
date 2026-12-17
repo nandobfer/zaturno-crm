@@ -5,21 +5,23 @@
  * jeito de provar que uma mutação veio da execução medida. Só lê o banco.
  *
  *   npx tsx scripts/assistant-audit-by-session.ts --conversas 10 [--email admin@empresa.com]
- *   npx tsx scripts/assistant-audit-by-session.ts --sessao <id da conversa> [--empresa <slug ou id>] \
+ *   npx tsx scripts/assistant-audit-by-session.ts --sessao <id da conversa> [--empresa <slug> | --empresa-id <id>] \
  *     [--entidade <Entidade>] [--desde 2026-12-18T10:00:00-03:00] [--mongohost 127.0.0.1]
  *
  * `--conversas N` lista as N conversas mais recentes (de quem tem o e-mail, se informado) com id, título e horários:
  * é de onde sai o id da conversa de cada modo (a tela não mostra). Requer MONGODB_URI (lido do .env). --mongohost
- * troca só o host (rodar fora do Docker).
+ * troca só o host (rodar fora do Docker). `--empresa` é sempre o slug (mesmo que pareça um id) e `--empresa-id` é
+ * sempre o id.
  */
 import "dotenv/config"
 import mongoose from "mongoose"
 import { replaceMongoHost } from "../src/features/users/services/bootstrap-admin"
+import { auditCompanyId } from "./lib/audit-company-filter"
 
 function parseArgs(argv: string[]): Record<string, string> {
     const args: Record<string, string> = {}
     for (let i = 0; i < argv.length; i++) {
-        const match = argv[i]?.match(/^--(\w+)$/)
+        const match = argv[i]?.match(/^--([\w-]+)$/)
         const value = argv[i + 1]
         if (match && value !== undefined && !value.startsWith("--")) {
             args[match[1]!.toLowerCase()] = value
@@ -31,10 +33,9 @@ function parseArgs(argv: string[]): Record<string, string> {
 
 const isObjectId = (value: string) => /^[a-f0-9]{24}$/i.test(value)
 
-async function companyIdOf(value: string): Promise<mongoose.Types.ObjectId | null> {
-    if (isObjectId(value)) return new mongoose.Types.ObjectId(value)
-    const company = await mongoose.connection.collection("companies").findOne({ slug: value }, { projection: { _id: 1 } })
-    return (company?._id as mongoose.Types.ObjectId | undefined) ?? null
+async function companyIdBySlug(slug: string): Promise<string | null> {
+    const company = await mongoose.connection.collection("companies").findOne({ slug }, { projection: { _id: 1 } })
+    return company ? String(company._id) : null
 }
 
 async function listSessions(limit: number, email?: string) {
@@ -69,11 +70,8 @@ async function main() {
         "origem.canal": "assistente",
         "origem.sessaoId": { $in: [sessao, ...(isObjectId(sessao) ? [new mongoose.Types.ObjectId(sessao)] : [])] },
     }
-    if (args.empresa) {
-        const companyId = await companyIdOf(args.empresa.trim())
-        if (!companyId) throw new Error(`Empresa não encontrada: ${args.empresa}`)
-        filter.companyId = companyId
-    }
+    const companyId = await auditCompanyId(args, companyIdBySlug)
+    if (companyId) filter.companyId = new mongoose.Types.ObjectId(companyId)
     if (args.entidade) filter.entidade = args.entidade.trim()
     if (args.desde) {
         const since = new Date(args.desde)
