@@ -51,7 +51,7 @@ export interface ToolRunResult {
     /** Texto para o modelo (resultado ou `CÓDIGO: mensagem`). */
     text: string
     code: string | null
-    /** Arquivo entregue pela ferramenta (relatório em PDF): vira cartão no chat, sem URL no texto do modelo. */
+    /** Arquivo entregue pela ferramenta (relatório em PDF ou planilha): vira cartão no chat, sem URL no texto do modelo. */
     arquivo?: AssistantFileRef | null
 }
 

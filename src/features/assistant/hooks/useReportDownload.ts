@@ -6,8 +6,9 @@ import { api } from "@/lib/api"
 import type { AssistantFileRef } from "../types"
 
 /**
- * Download do arquivo entregue na conversa (relatório em PDF, ZC-30). O cartão NÃO guarda link: ao clicar, pede a URL
- * assinada à rota autenticada da empresa (`GET /{slug}/reports/{id}/pdf?download=1`), que confere dono, empresa e a
+ * Download do arquivo entregue na conversa (relatório em PDF, ZC-30; planilha XLSX ou CSV, ZC-89). O cartão NÃO guarda
+ * link: ao clicar, pede a URL assinada à rota autenticada da empresa (`GET /{slug}/reports/{id}/download?download=1`),
+ * comum aos formatos, que confere dono, empresa e a
  * permissão da área do relatório. Assim o cartão continua funcionando ao reabrir a conversa e o storage nunca fica
  * exposto de forma permanente.
  *
@@ -28,7 +29,7 @@ export function useReportDownload(file: AssistantFileRef) {
         queryKey: ["assistant-report-url", file.id, slug],
         queryFn: async () => {
             if (!slug) throw new Error("Sem empresa")
-            const { data } = await api.get<{ data: { url: string } }>(`/${slug}/reports/${file.id}/pdf`, { params: { download: 1 } })
+            const { data } = await api.get<{ data: { url: string } }>(`/${slug}/reports/${file.id}/download`, { params: { download: 1 } })
             return data.data.url
         },
         enabled: false,

@@ -52,7 +52,7 @@ vi.mock('@/features/reports/services/report-branding', () => ({
 }))
 
 import { POST } from '@/app/api/[slug]/reports/pdf/route'
-import { GET as downloadRoute } from '@/app/api/[slug]/reports/[id]/pdf/route'
+import { GET as downloadRoute } from '@/app/api/[slug]/reports/[id]/download/route'
 import { GET as teamRoute } from '@/app/api/[slug]/dashboard/team/route'
 import { AuthorizationError } from '@/lib/auth/errors'
 import { REPORT_AUDIT_ENTITY } from '@/features/reports/constants'
@@ -62,7 +62,7 @@ import { companyCtx, IDS } from '../../helpers/auth'
 const params = { params: Promise.resolve({ slug: 'acme' }) }
 const post = (body: unknown) => new NextRequest('http://x/api/acme/reports/pdf', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
 const REPORT_ID = 'cccccccccccccccccccccccc'
-const download = (id = REPORT_ID) => downloadRoute(new NextRequest(`http://x/api/acme/reports/${id}/pdf?download=1`), { params: Promise.resolve({ slug: 'acme', id }) })
+const download = (id = REPORT_ID) => downloadRoute(new NextRequest(`http://x/api/acme/reports/${id}/download?download=1`), { params: Promise.resolve({ slug: 'acme', id }) })
 
 const teamDto = {
   cards: { aguardando: { total: 5, itens: [] }, sla_estourado: { total: 2, itens: [] }, sem_responsavel: { total: 0, itens: [] }, abandonadas: { total: 0, itens: [] }, paradas: { total: 1, itens: [] } },
@@ -185,13 +185,20 @@ describe('relatório de oportunidades do Classificador', () => {
   })
 })
 
-describe('GET /api/{slug}/reports/{id}/pdf', () => {
-  it('quem gerou recebe a URL assinada; a busca filtra empresa e dono', async () => {
+describe('GET /api/{slug}/reports/{id}/download (comum aos formatos, ZC-89)', () => {
+  it('quem gerou recebe a URL assinada; a busca filtra empresa e dono (registro antigo sem formato = PDF)', async () => {
     mocks.stored = { tipo: 'time', arquivo: { key: 'companies/a/reports/c/time.pdf', nome: 'time.pdf' } }
     const res = await download()
     expect(res.status).toBe(200)
     expect((await res.json()).data.url).toContain('companies/a/reports/c/time.pdf')
     expect(mocks.findOne).toHaveBeenCalledWith({ _id: REPORT_ID, companyId: IDS.companyA, userId: IDS.user })
+    expect(mocks.getFileUrl).toHaveBeenCalledWith('companies/a/reports/c/time.pdf', { downloadName: 'time.pdf', expiresIn: 600 })
+  })
+
+  it('planilha XLSX baixa com o nome do arquivo', async () => {
+    mocks.stored = { tipo: 'time', formato: 'xlsx', arquivo: { key: 'companies/a/reports/c/time-2026-11.xlsx', nome: 'time-2026-11.xlsx' } }
+    expect((await download()).status).toBe(200)
+    expect(mocks.getFileUrl).toHaveBeenCalledWith('companies/a/reports/c/time-2026-11.xlsx', { downloadName: 'time-2026-11.xlsx', expiresIn: 600 })
   })
 
   it('relatório de outra pessoa ou de outra empresa (não encontrado no filtro) → 404', async () => {

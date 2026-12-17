@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { buildCampaignReport, buildMyDay, buildResults, buildTeam } from '@/features/reports/builders/dashboard'
 import { buildOpportunities } from '@/features/reports/builders/classificador'
 import { buildCustom } from '@/features/reports/builders/custom'
-import { reportPdfRequestSchema } from '@/features/reports/schemas'
-import { REPORT_LIMITS } from '@/features/reports/constants'
+import { reportPdfRequestSchema, reportSpreadsheetRequestSchema } from '@/features/reports/schemas'
+import { PLANILHA_LIMITS, REPORT_LIMITS } from '@/features/reports/constants'
+import { dashboardInterval } from '@/features/reports/services/report-data'
 import type { CampaignReportDto, MyDayDto, ResultsDto, TeamDto } from '@/features/dashboard/types'
 import type { ReportSection } from '@/features/reports/types'
 import type { OpportunityDto } from '@/features/classificador/types'
@@ -133,5 +134,50 @@ describe('Personalizado', () => {
     const totalText = reportPdfRequestSchema.safeParse({ ...base, secoes: [{ tipo: 'tabela', titulo: 'T', colunas: [{ rotulo: 'A', formato: 'texto', totalizar: true }], linhas: [] }] })
     expect(totalText.success).toBe(false)
     expect(reportPdfRequestSchema.safeParse({ ...base, secoes: [{ tipo: 'texto', texto: 'ok' }] }).success).toBe(true)
+  })
+})
+
+describe('ZC-89: pedido de planilha', () => {
+  const row = (n: number) => Array.from({ length: n }, (_, i) => [`Cliente ${i}`, i])
+  const table = (linhas: unknown[][], colunas = [{ rotulo: 'Cliente', formato: 'texto' }, { rotulo: 'Valor', formato: 'moeda' }]) => ({ tipo: 'tabela', titulo: 'Clientes', colunas, linhas })
+
+  it('formato padrão xlsx, com os mesmos tipos e filtros do PDF', () => {
+    const parsed = reportSpreadsheetRequestSchema.parse({ relatorio: 'time', periodo: '7d' })
+    expect(parsed).toMatchObject({ relatorio: 'time', formato: 'xlsx', periodo: '7d' })
+    expect(reportSpreadsheetRequestSchema.parse({ relatorio: 'time', formato: 'csv', secao: 2, colunas: ['Vendedor'] })).toMatchObject({ formato: 'csv', secao: 2, colunas: ['Vendedor'] })
+    expect(reportSpreadsheetRequestSchema.safeParse({ relatorio: 'time', formato: 'ods' }).success).toBe(false)
+    expect(reportSpreadsheetRequestSchema.safeParse({ relatorio: 'time', secao: 0 }).success).toBe(false)
+  })
+
+  it('personalizado aceita até 5.000 linhas (o PDF segue com 500) e recusa acima com mensagem clara', () => {
+    const ok = reportSpreadsheetRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Clientes', secoes: [table(row(PLANILHA_LIMITS.linhasPorTabela))] })
+    expect(ok.success).toBe(true)
+    const over = reportSpreadsheetRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Clientes', secoes: [table(row(PLANILHA_LIMITS.linhasPorTabela + 1))] })
+    expect(over.success).toBe(false)
+    expect(JSON.stringify(over.error!.issues)).toContain('Até 5.000 linhas por tabela')
+    expect(reportPdfRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Clientes', secoes: [table(row(REPORT_LIMITS.linhasPorTabela + 1))] }).success).toBe(false)
+  })
+
+  it('teto de 100 mil células no arquivo', () => {
+    const colunas = Array.from({ length: 40 }, (_, i) => ({ rotulo: `C${i}`, formato: 'numero' }))
+    const big = Array.from({ length: 2600 }, () => Array.from({ length: 40 }, () => 1))
+    const res = reportSpreadsheetRequestSchema.safeParse({ relatorio: 'personalizado', titulo: 'Grande', secoes: [table(big, colunas)] })
+    expect(res.success).toBe(false)
+    expect(JSON.stringify(res.error!.issues)).toContain('100.000 células')
+  })
+
+  it('intervalo do dashboard em dias de Brasília (sem recorte no "todo")', () => {
+    const now = new Date('2026-11-23T15:00:00Z')
+    expect(dashboardInterval({ periodo: 'mes' }, now)).toEqual({ de: '2026-11-01', ate: '2026-11-23' })
+    expect(dashboardInterval({ periodo: '7d' }, now)).toEqual({ de: '2026-11-17', ate: '2026-11-23' })
+    expect(dashboardInterval({ periodo: 'todo' }, now)).toBeNull()
+  })
+
+  it('dia AAAA-MM-DD do período personalizado vale como o dia de Brasília, como a tela envia (PDF e planilha)', () => {
+    const now = new Date('2026-11-23T15:00:00Z')
+    for (const schema of [reportPdfRequestSchema, reportSpreadsheetRequestSchema]) {
+      const parsed = schema.parse({ relatorio: 'time', periodo: 'personalizado', de: '2026-10-01', ate: '2026-10-31' }) as { periodo: 'personalizado'; de?: Date; ate?: Date }
+      expect(dashboardInterval(parsed, now)).toEqual({ de: '2026-10-01', ate: '2026-10-31' })
+    }
   })
 })

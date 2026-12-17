@@ -21,13 +21,17 @@ import { INDICATION_LABELS, REPURCHASE_LABELS, type IndicationReason, type Repur
 import type { OpportunitiesResponse, OpportunityDto } from "@/features/classificador/types"
 import { HANDOFF_REASON_LABELS, SEGMENT_LABELS } from "@/features/sales-agent/constants"
 import { REPORT_LIMITS, REPORT_TITLE } from "../constants"
-import type { ReportPdfRequest } from "../schemas"
+import type { ReportPdfRequest, ReportSpreadsheetRequest } from "../schemas"
 import type { ReportFilterLine, ReportModel } from "../types"
 import { buildBase, buildCampaignReport, buildCampaigns, buildMyDay, buildMyResults, buildResults, buildSalesAgent, buildTeam, type BuiltReport, type StageLabelMap } from "../builders/dashboard"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { buildIndicationResults, buildOpportunities } from "../builders/classificador"
 import { buildCustom } from "../builders/custom"
-import { formatDayBr } from "../utils/format"
+import { formatDayBr, isoDayBr } from "../utils/format"
+
+/** Pedido de qualquer formato (PDF ou planilha): os mesmos tipos e filtros. */
+export type ReportRequest = ReportPdfRequest | ReportSpreadsheetRequest
+type Interval = ReportModel["intervalo"]
 
 /**
  * Dados do relatório (ZC-30): cada tipo pronto chama o MESMO serviço da rota do dashboard (ou do Classificador), com a
@@ -58,9 +62,23 @@ export function dashboardPeriodText(query: Pick<DashboardQuery, "periodo" | "de"
     return query.periodo === "personalizado" ? range : `${PERIOD_LABEL[query.periodo]} · ${range}`
 }
 
-const dayRange = (period: { de: string; ate: string } | null | undefined) => (period ? `${formatDayBr(period.de)} a ${formatDayBr(period.ate)}` : null)
+/** Intervalo do dashboard em dias de Brasília (`todo` e personalizado sem início: sem recorte). */
+export function dashboardInterval(query: Pick<DashboardQuery, "periodo" | "de" | "ate">, now = new Date()): Interval {
+    const resolved = resolvePeriod({ periodo: query.periodo, de: query.de ?? null, ate: query.ate ?? null }, now)
+    if (!resolved.inicio) return null
+    const de = isoDayBr(resolved.inicio)
+    const ate = isoDayBr(resolved.fim)
+    return de && ate ? { de, ate } : null
+}
 
-async function filterLines(ctx: CompanyContext, request: ReportPdfRequest): Promise<ReportFilterLine[]> {
+const dayRange = (period: { de: string; ate: string } | null | undefined) => (period ? `${formatDayBr(period.de)} a ${formatDayBr(period.ate)}` : null)
+const dayInterval = (period: { de: string; ate: string } | null | undefined): Interval => {
+    const de = period ? isoDayBr(period.de) : null
+    const ate = period ? isoDayBr(period.ate) : null
+    return de && ate ? { de, ate } : null
+}
+
+async function filterLines(ctx: CompanyContext, request: ReportRequest): Promise<ReportFilterLine[]> {
     const companyId = ctx.companyId
     const lines: Array<[string, string | null]> = []
     const r = request as Record<string, unknown>
@@ -85,19 +103,19 @@ async function filterLines(ctx: CompanyContext, request: ReportPdfRequest): Prom
 }
 
 /** Lê as oportunidades em páginas até o limite do relatório. */
-async function allOpportunities(ctx: CompanyContext, request: Extract<ReportPdfRequest, { relatorio: "classificador_oportunidades" }>): Promise<{ items: OpportunityDto[]; total: number; totais: OpportunitiesResponse["totais"] }> {
+async function allOpportunities(ctx: CompanyContext, request: Extract<ReportRequest, { relatorio: "classificador_oportunidades" }>, limit: number): Promise<{ items: OpportunityDto[]; total: number; totais: OpportunitiesResponse["totais"] }> {
     const items: OpportunityDto[] = []
     let offset: number | null = 0
     let total = 0
     let totais: OpportunitiesResponse["totais"] = []
-    while (offset !== null && items.length < REPORT_LIMITS.linhasPaginadas) {
+    while (offset !== null && items.length < limit) {
         const page = await listOpportunities(ctx, { classe: request.classe, recompra: request.recompra, filial: request.filial, vendedor: request.vendedor, offset, limit: 200 })
         total = page.total
         totais = page.totais
         items.push(...page.items)
         offset = page.nextOffset
     }
-    return { items: items.slice(0, REPORT_LIMITS.linhasPaginadas), total, totais }
+    return { items: items.slice(0, limit), total, totais }
 }
 
 const dashboardQuery = (request: DashboardQuery): DashboardQuery => ({ periodo: request.periodo, de: request.de, ate: request.ate, campanha: request.campanha, filial: request.filial })
@@ -105,11 +123,17 @@ const dashboardQuery = (request: DashboardQuery): DashboardQuery => ({ periodo: 
 /** Nome de cada coluna do quadro da empresa (chave → nome), para os relatórios que citam a etapa. */
 const stageLabels = async (companyId: string): Promise<StageLabelMap> => Object.fromEntries((await getFunnelBoard(companyId)).colunas.map((column) => [column.key, column.nome]))
 
+interface BuildOptions {
+    /** Linhas lidas no máximo nos tipos paginados (PDF: 2.000; planilha: 5.000). */
+    linhasPaginadas?: number
+}
+
 /** Monta o modelo do relatório pedido (a permissão do tipo já foi conferida pelo serviço). */
-export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRequest, now = new Date()): Promise<ReportModel> {
+export async function buildReportModel(ctx: CompanyContext, request: ReportRequest, now = new Date(), options: BuildOptions = {}): Promise<ReportModel> {
     await dbConnect()
     let built: BuiltReport
     let periodo: string | null = null
+    let intervalo: Interval = null
     switch (request.relatorio) {
         case "meu_dia":
             built = buildMyDay(await myDay(ctx, dashboardQuery(request)))
@@ -139,19 +163,17 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             const dto = await campaignReport(ctx, { campanhaId: request.campanhaId, de: request.de, ate: request.ate, regional: request.regional, filial: request.filial, vendedor: request.vendedor })
             built = buildCampaignReport(dto, await stageLabels(ctx.companyId))
             periodo = dayRange(dto.periodo ?? dto.vigencia)
+            intervalo = dayInterval(dto.periodo ?? dto.vigencia)
             break
         }
         case "agente_vendedor": {
-            const { relatorio: _r, titulo: _t, pedido: _p, ...query } = request
-            void _r
-            void _t
-            void _p
-            built = buildSalesAgent(await salesAgentDashboard(ctx, query))
+            const { periodo: p, de, ate, campanha, filial, motivo, destino, cotacao, segmento, grupo } = request
+            built = buildSalesAgent(await salesAgentDashboard(ctx, { periodo: p, de, ate, campanha, filial, motivo, destino, cotacao, segmento, grupo }))
             periodo = dashboardPeriodText(request, now)
             break
         }
         case "classificador_oportunidades": {
-            const { items, total, totais } = await allOpportunities(ctx, request)
+            const { items, total, totais } = await allOpportunities(ctx, request, options.linhasPaginadas ?? REPORT_LIMITS.linhasPaginadas)
             built = buildOpportunities(items, total, totais)
             break
         }
@@ -159,13 +181,19 @@ export async function buildReportModel(ctx: CompanyContext, request: ReportPdfRe
             const dto = await getIndicationResults(ctx, { de: request.de, ate: request.ate, campanha: request.campanha, motivo: request.motivo, classe: request.classe }, now)
             built = buildIndicationResults(dto)
             periodo = dayRange(dto.periodo)
+            intervalo = dayInterval(dto.periodo)
             break
         }
         case "personalizado":
             built = buildCustom(request.secoes)
             periodo = request.periodoDescricao || null
+            if ("de" in request && request.de) intervalo = { de: request.de, ate: request.ate ?? request.de }
             break
     }
+    if (DASHBOARD_PERIOD_TYPES.has(request.relatorio)) intervalo = dashboardInterval(request as DashboardQuery, now)
     const titulo = request.titulo?.trim() || built.titulo || REPORT_TITLE[request.relatorio]
-    return { tipo: request.relatorio, titulo, periodo, filtros: await filterLines(ctx, request), secoes: built.secoes, resumo: built.resumo }
+    return { tipo: request.relatorio, titulo, periodo, intervalo, filtros: await filterLines(ctx, request), secoes: built.secoes, resumo: built.resumo }
 }
+
+/** Tipos cujo período é o do dashboard (`periodo`/`de`/`ate`). */
+const DASHBOARD_PERIOD_TYPES: ReadonlySet<ReportRequest["relatorio"]> = new Set(["meu_dia", "meus_resultados", "time", "resultados", "base", "campanhas", "agente_vendedor"])

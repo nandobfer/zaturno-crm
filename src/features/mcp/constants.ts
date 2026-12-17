@@ -94,7 +94,7 @@ export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
     auditoria: "Auditoria",
     guias: "Guias de primeiros passos",
     landing: "Página de apresentação",
-    relatorios: "Relatórios em PDF",
+    relatorios: "Relatórios e planilhas",
 }
 
 /** Caminho do endpoint MCP (relativo à origem do app). */

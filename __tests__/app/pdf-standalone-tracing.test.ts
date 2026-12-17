@@ -20,7 +20,6 @@ describe('pdfkit no standalone', () => {
   it('toda rota que gera PDF rastreia os arquivos do pdfkit', () => {
     for (const route of [
       '/api/[slug]/reports/pdf',
-      '/api/[slug]/reports/[id]/pdf',
       '/api/[slug]/leads/[id]/proposals',
       '/api/[slug]/leads/[id]/quotes/[quoteId]/send',
       '/api/mcp',
@@ -34,6 +33,13 @@ describe('pdfkit no standalone', () => {
   it('as rotas de PDF continuam com o que já rastreavam (documentação e marca)', () => {
     expect(includes['/api/mcp']).toEqual(expect.arrayContaining(['./aicontext/**/*.md', './public/brand/*']))
     expect(includes['/api/[slug]/reports/pdf']).toEqual(expect.arrayContaining(['./public/brand/*']))
+  })
+
+  it('ZC-89: o download comum dos relatórios só assina a URL e não é rota de PDF; a rota antiga saiu', () => {
+    expect(PDF_ROUTES).not.toContain('/api/[slug]/reports/[id]/pdf')
+    expect(Object.keys(includes)).not.toContain('/api/[slug]/reports/[id]/pdf')
+    expect(existsSync(path.join(root, 'src/app/api/[slug]/reports/[id]/pdf/route.ts'))).toBe(false)
+    expect(existsSync(path.join(root, 'src/app/api/[slug]/reports/[id]/download/route.ts'))).toBe(true)
   })
 
   it('cada rota de PDF existe no app', () => {
