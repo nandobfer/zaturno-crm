@@ -34,6 +34,14 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 - Guia por aba no catálogo, com o guia da tela como reserva (`guideRouteChain`)
 - Endereços antigos (`?aba=`, `?secao=`) redirecionam; lista de telas convertidas e o que fica fora
 
+### Agentes de IA
+
+**[use-para-ferramentas-dinamicas-de-agentes.md](./use-para-ferramentas-dinamicas-de-agentes.md)**
+- Ferramentas sob demanda (ZC-88): núcleo pequeno + catálogo de domínios no prompt + `ferramentas_buscar`/`ferramentas_carregar`
+- `prepareStep` com `activeTools`/`toolOrder`, conjunto persistido por conversa (teto com LRU) e revalidado a cada turno
+- Segurança (filtrar antes de buscar, erro único), cache de prompt, MCP externo com conexão sob demanda, métricas
+- Guia autossuficiente com checklist de adoção em outro agente ou projeto (núcleo genérico em `src/lib/ai/dynamic-tools`)
+
 ### Diretrizes e Decisões Arquiteturais
 
 **[use-diretrizes-do-projeto.md](./use-diretrizes-do-projeto.md)**

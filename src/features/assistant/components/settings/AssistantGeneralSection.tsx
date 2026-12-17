@@ -11,10 +11,15 @@ import type { AiProviderStatusDto } from "@/lib/ai/providers"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { ProviderModelCard, type ModelErrors, type ModelValue } from "@/features/ai/components/ProviderModelCard"
 import { ProviderModelFields, type ProviderModelChoiceValue } from "@/features/ai/components/ProviderModelFields"
-import { ASSISTANT_FAB_COLOR_LABELS, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, type AssistantFabColor } from "../../constants"
+import { ASSISTANT_FAB_COLOR_LABELS, ASSISTANT_FAB_COLORS, ASSISTANT_NAME_MAX, ASSISTANT_TOOL_LOADING_LABELS, ASSISTANT_TOOL_LOADING_MODES, type AssistantFabColor, type AssistantToolLoadingMode } from "../../constants"
 import { AssistantAvatarSection } from "./AssistantAvatarSection"
 
 const FAB_COLOR_OPTIONS = ASSISTANT_FAB_COLORS.map((color) => ({ value: color, label: ASSISTANT_FAB_COLOR_LABELS[color] }))
+const TOOL_LOADING_OPTIONS = ASSISTANT_TOOL_LOADING_MODES.map((mode) => ({ value: mode, label: ASSISTANT_TOOL_LOADING_LABELS[mode] }))
+const TOOL_LOADING_HINTS: Record<AssistantToolLoadingMode, string> = {
+    dynamic: "O assistente começa com as ferramentas gerais e procura as demais conforme o pedido: respostas mais rápidas e baratas.",
+    full: "Todas as ferramentas que a pessoa pode usar vão ao modelo em toda etapa, como antes. Use para comparar ou se algo não for encontrado.",
+}
 
 interface AssistantGeneralSectionProps {
     form: UseFormReturn<AssistantFeatureSettings>
@@ -29,6 +34,7 @@ interface AssistantGeneralSectionProps {
 /** Geral: nome de exibição (padrão "Agente Titania"), cor do botão, provedor/modelo/reserva, modelo do título e instruções. */
 export function AssistantGeneralSection({ form, providers, modelValue, setModel, modelErrors, errorOf, readOnly }: AssistantGeneralSectionProps) {
     const title = useWatch({ control: form.control, name: "title" })
+    const toolLoading = useWatch({ control: form.control, name: "toolLoading" })
     const titleErrors = (form.formState.errors.title ?? {}) as { provider?: { message?: string }; model?: { message?: string } }
     const setTitle = (patch: Partial<ProviderModelChoiceValue>) => form.setValue("title", { ...title, ...patch } as AssistantFeatureSettings["title"], { shouldDirty: true, shouldValidate: true })
 
@@ -50,6 +56,18 @@ export function AssistantGeneralSection({ form, providers, modelValue, setModel,
             <AssistantAvatarSection form={form} readOnly={readOnly} />
 
             <ProviderModelCard value={modelValue} onChange={setModel} providers={providers} errors={modelErrors} requireTools readOnly={readOnly} />
+
+            <Card title="Entrega das ferramentas" description="Como as ferramentas do CRM chegam ao modelo em cada resposta. As permissões, as ferramentas desligadas e as confirmações valem igual nos dois modos.">
+                <Field id="assistant-tool-loading" label="Modo" error={errorOf("toolLoading")} hint={TOOL_LOADING_HINTS[toolLoading ?? "dynamic"]}>
+                    <Controller
+                        control={form.control}
+                        name="toolLoading"
+                        render={({ field }) => (
+                            <OptionTabs<AssistantToolLoadingMode> id="assistant-tool-loading" aria-label="Entrega das ferramentas" options={TOOL_LOADING_OPTIONS} value={field.value} onChange={field.onChange} disabled={readOnly} className="w-full" />
+                        )}
+                    />
+                </Field>
+            </Card>
 
             <Card title="Título e resumo das conversas" description="Modelo que dá título e resumo a cada conversa. Sem provedor, usa o principal.">
                 <div className="space-y-4">

@@ -15,7 +15,7 @@ import { urlFilterCodecs, useUrlFilters } from "@/features/cadastros/hooks/useUr
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { useAssistantToolCatalog } from "../../hooks/useAssistantSettings"
-import { buildAssistantToolTree, confirmationLocked, filterAssistantToolTree, nextConfirmationOverrides, toolConfirms, type AssistantToolGroupNode } from "../../tool-tree"
+import { buildAssistantToolTree, confirmationLocked, enableLocked, filterAssistantToolTree, nextConfirmationOverrides, toolConfirms, type AssistantToolGroupNode } from "../../tool-tree"
 
 const RISK_LABELS = { read: "Leitura", write: "Altera dados", destructive: "Irreversível" } as const
 
@@ -50,6 +50,7 @@ export function AssistantToolsSection({ form, readOnly }: { form: UseFormReturn<
     const setDisabled = (names: string[], off: boolean) => {
         const next = new Set(disabled)
         for (const name of names) {
+            if (enableLocked({ name })) continue
             if (off) next.add(name)
             else next.delete(name)
         }
@@ -149,11 +150,18 @@ function ToolGroup({ node, groupTools, disabled, overrides, readOnly, searching,
                                     label={`Pede confirmação: ${tool.title}`}
                                     isLabelHidden
                                     checked={toolConfirms(tool, overrides)}
-                                    disabled={readOnly || disabled.has(tool.name) || confirmationLocked(tool)}
-                                    title={confirmationLocked(tool) ? "Ações irreversíveis sempre pedem confirmação" : undefined}
+                                    disabled={readOnly || disabled.has(tool.name) || confirmationLocked(tool) || enableLocked(tool)}
+                                    title={confirmationLocked(tool) ? "Ações irreversíveis sempre pedem confirmação" : enableLocked(tool) ? "Só procura e prepara recursos: nunca pede confirmação" : undefined}
                                     onCheckedChange={(value) => onConfirmChange(tool, value)}
                                 />
-                                <Switch label={`Ligar ${tool.title}`} isLabelHidden checked={!disabled.has(tool.name)} disabled={readOnly} onCheckedChange={(value) => onToggle([tool.name], !value)} />
+                                <Switch
+                                    label={`Ligar ${tool.title}`}
+                                    isLabelHidden
+                                    checked={enableLocked(tool) || !disabled.has(tool.name)}
+                                    disabled={readOnly || enableLocked(tool)}
+                                    title={enableLocked(tool) ? "Sempre ligada: é por ela que o assistente encontra as demais ferramentas" : undefined}
+                                    onCheckedChange={(value) => onToggle([tool.name], !value)}
+                                />
                             </li>
                         ))}
                     </motion.ul>

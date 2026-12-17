@@ -97,5 +97,39 @@ export const MCP_DOMAIN_LABELS: Record<McpDomain, string> = {
     relatorios: "Relatórios e planilhas",
 }
 
+/**
+ * Uma linha sobre cada domínio, para catálogos compactos (o catálogo de domínios do Agente Assistente no modo sob
+ * demanda, ZC-88). Não lista ferramentas: diz que tipo de pedido o domínio atende.
+ */
+export const MCP_DOMAIN_SUMMARIES: Record<McpToolDomain, string> = {
+    geral: "a própria conta, as empresas que a pessoa acessa e a documentação do CRM",
+    equipe: "membros e filiais da empresa aberta",
+    dashboard: "painéis e indicadores de vendas",
+    meu_dia: "o resumo do dia da pessoa",
+    alertas: "alertas abertos e sua resolução",
+    funil: "oportunidades no funil, etapas, movimentações e responsáveis",
+    clientes: "cadastro, busca, ficha, contatos e histórico dos clientes",
+    carteiras: "carteiras de clientes e seus responsáveis",
+    agenda: "tarefas e compromissos da agenda",
+    visitas: "visitas a clientes",
+    cotacoes: "cotações de preço",
+    propostas: "propostas comerciais",
+    atendimento: "conversas do WhatsApp, mensagens e responsáveis pelo atendimento",
+    classificador: "Agente Classificador: oportunidades e indicações",
+    garimpeiro: "Agente Garimpeiro: busca de novos clientes",
+    campanhas: "campanhas de WhatsApp: público, mensagens, agenda, disparo e resultados",
+    produtos: "catálogo de produtos e preços",
+    estoque: "estoque dos produtos",
+    ofertas: "ofertas de produtos",
+    configuracoes: "configurações da empresa: WhatsApp, funil, campos, agentes, notificações e demais ajustes",
+    empresas: "cadastro das empresas e filiais",
+    usuarios: "usuários da plataforma",
+    perfis: "perfis de acesso e permissões",
+    auditoria: "registro de quem fez o quê e quando",
+    guias: "guias de primeiros passos das telas",
+    landing: "textos da página de apresentação",
+    relatorios: "relatórios em PDF",
+}
+
 /** Caminho do endpoint MCP (relativo à origem do app). */
 export const MCP_ENDPOINT_PATH = "/api/mcp"

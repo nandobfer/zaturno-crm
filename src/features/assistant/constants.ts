@@ -63,6 +63,26 @@ export const ASSISTANT_MEMORY_WRITES_PER_TURN = 5
 /** Corte da saída de ferramenta enviada ao modelo. */
 export const ASSISTANT_TOOL_OUTPUT_MAX = 30_000
 
+/**
+ * Entrega das ferramentas ao modelo (ZC-88): `dynamic` (padrão) começa com o núcleo e as meta-ferramentas de busca e
+ * carga; `full` envia o catálogo inteiro em toda etapa, como antes.
+ */
+export const ASSISTANT_TOOL_LOADING_MODES = ["dynamic", "full"] as const
+export type AssistantToolLoadingMode = (typeof ASSISTANT_TOOL_LOADING_MODES)[number]
+export const ASSISTANT_DEFAULT_TOOL_LOADING: AssistantToolLoadingMode = "dynamic"
+export const ASSISTANT_TOOL_LOADING_LABELS: Record<AssistantToolLoadingMode, string> = { dynamic: "Sob demanda", full: "Catálogo completo" }
+/** Meta-ferramentas do modo sob demanda: sempre ligadas (o interruptor fica travado e desligar é recusado). */
+export const ASSISTANT_TOOL_SEARCH = "ferramentas_buscar"
+export const ASSISTANT_TOOL_LOAD = "ferramentas_carregar"
+export const ASSISTANT_DISCOVERY_TOOLS: readonly string[] = [ASSISTANT_TOOL_SEARCH, ASSISTANT_TOOL_LOAD]
+/** Teto do conjunto carregado por conversa (o excesso sai pelo LRU ao fim do turno). */
+export const ASSISTANT_DYNAMIC_TOOLS_CAP = 40
+/** Ferramentas novas carregadas por turno (busca + carga). */
+export const ASSISTANT_DYNAMIC_MAX_LOADS_PER_TURN = 24
+/** Resultados por busca e quantos deles a busca já deixa ativos. */
+export const ASSISTANT_DYNAMIC_SEARCH_LIMIT = 10
+export const ASSISTANT_DYNAMIC_SEARCH_AUTOLOAD = 8
+
 /** Eventos no canal privado da pessoa (`private-user-{userId}`): `{ id }`, sem conteúdo. */
 export const ASSISTANT_SESSION_UPDATED_EVENT = "assistant-session-updated"
 export const ASSISTANT_SESSION_DELETED_EVENT = "assistant-session-deleted"
@@ -148,6 +168,7 @@ export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: stri
     memorias: { read: "Lembrando o que já sei", write: "Guardando para lembrar depois" },
     skills: { read: "Consultando um guia", write: "Consultando um guia" },
     mcp: { read: "Consultando um serviço conectado", write: "Usando um serviço conectado" },
+    ferramentas: { read: "Procurando o recurso certo", write: "Procurando o recurso certo" },
 }
 
 export const ASSISTANT_STEP_FALLBACK_LABEL = "Trabalhando no seu pedido"

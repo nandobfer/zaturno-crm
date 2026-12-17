@@ -396,7 +396,7 @@ describe('ZC-28: Agente Assistente (só nome e cor)', () => {
   })
 
   it('política, provedor e instruções não entram pela ferramenta (entrada estrita)', async () => {
-    for (const extra of [{ disabledTools: [] }, { confirmationOverrides: {} }, { provider: 'openai' }]) {
+    for (const extra of [{ disabledTools: [] }, { confirmationOverrides: {} }, { provider: 'openai' }, { toolLoading: 'full' }]) {
       const outcome = await call('agente_assistente_config_salvar', { displayName: 'X', ...extra })
       expect(outcome).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
     }
@@ -406,7 +406,9 @@ describe('ZC-28: Agente Assistente (só nome e cor)', () => {
   it('a leitura não devolve provedor, modelo nem instruções', async () => {
     const outcome = await call('agente_assistente_config_ler', {})
     expect(outcome.ok).toBe(true)
-    expect(Object.keys(outcome.data).sort()).toEqual(['confirmationOverrides', 'disabledTools', 'displayName', 'fabColor', 'ligado'])
+    expect(Object.keys(outcome.data).sort()).toEqual(['confirmationOverrides', 'disabledTools', 'displayName', 'entregaFerramentas', 'fabColor', 'ligado'])
+    // ZC-88: a entrega das ferramentas é só consulta pela conversa.
+    expect(outcome.data.entregaFerramentas).toBe('dynamic')
     expect(outcome.text).not.toContain('gpt-x')
     expect(outcome.text).not.toContain('segredo da casa')
   })

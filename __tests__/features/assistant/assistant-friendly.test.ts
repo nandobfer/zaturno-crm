@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fallbackSessionTitle, friendlyError, stepLabelOf } from '@/features/assistant/friendly'
-import { toMessageDto } from '@/features/assistant/server/sessions'
+import { toMessageDto, toSessionDto } from '@/features/assistant/server/sessions'
 import { applyLiveLine } from '@/features/assistant/live-message'
 import { instructionsFor } from '@/features/assistant/server/runner'
 import { DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
@@ -11,6 +11,16 @@ describe('linguagem amigável do assistente (sem termos técnicos)', () => {
     expect(stepLabelOf({ name: 'tarefas_criar', group: 'agenda', risk: 'write' })).toBe('Atualizando a agenda')
     expect(stepLabelOf({ name: 'read_app_doc', group: 'geral', risk: 'read' })).toBe('Consultando a documentação do CRM')
     expect(stepLabelOf({ name: 'x', group: 'desconhecido', risk: 'read' })).toBe('Trabalhando no seu pedido')
+  })
+
+  it('ZC-88: buscar e carregar ferramentas aparecem só com rótulo humano', () => {
+    for (const name of ['ferramentas_buscar', 'ferramentas_carregar']) expect(stepLabelOf({ name, group: 'ferramentas', risk: 'read' })).toBe('Procurando o recurso certo')
+  })
+
+  it('ZC-88: o conjunto carregado e as contagens do turno não saem nos DTOs', () => {
+    const session = toSessionDto({ _id: 's1', title: 't', summary: '', titleSource: 'auto', status: 'idle', archived: false, messageCount: 2, lastMessageAt: new Date(), createdAt: new Date(), loadedTools: [{ name: 'clientes_listar', lastUsedAt: new Date() }] } as never)
+    const message = toMessageDto({ _id: 'm1', role: 'assistant', kind: 'message', text: 'Ok', status: 'complete', errorCode: null, createdAt: new Date(), parts: [], toolStats: { modo: 'dynamic', buscas: 1 } } as never)
+    for (const forbidden of ['clientes_listar', 'loadedTools', 'toolStats', 'buscas']) expect(JSON.stringify([session, message])).not.toContain(forbidden)
   })
 
   it('erros viram frases humanas por código', () => {
