@@ -263,11 +263,11 @@ export async function skillToolsFor(settings: Pick<AssistantFeatureSettings, "di
 }
 
 /** Chama uma ferramenta de MCP externo (conexão aberta no turno ou uma nova, na execução confirmada). */
-export async function callMcpTool(server: IAssistantMcpServer, original: string, input: Record<string, unknown>, client?: MCPClient | null): Promise<ToolRunResult> {
+export async function callMcpTool(server: IAssistantMcpServer, original: string, input: Record<string, unknown>, client?: MCPClient | null, signal?: AbortSignal): Promise<ToolRunResult> {
     let own: MCPClient | null = null
     try {
         const api = client ?? (own = await connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) }))
-        const result = await api.callTool({ name: original, arguments: input, options: { timeout: 120_000 } })
+        const result = await api.callTool({ name: original, arguments: input, options: { timeout: 120_000, ...(signal ? { signal } : {}) } })
         const text = clip(textOf(result as { content?: unknown[] }))
         return (result as { isError?: boolean }).isError ? { ok: false, code: "MCP_ERROR", text: `MCP_ERROR: ${text}` } : { ok: true, code: null, text }
     } catch (error) {
@@ -296,7 +296,11 @@ export interface McpTurnOptions {
      * só abre na primeira chamada a uma ferramenta daquele servidor (uma por servidor no turno).
      */
     eager: boolean
+    /** Cancelamento do turno ("Parar" ou teto): repassado à conexão e à chamada sob demanda. */
+    signal?: AbortSignal
 }
+
+const INTERRUPTED = () => fail("INTERRUPTED", "a resposta foi interrompida antes de usar o serviço.")
 
 const mcpDomainOf = (server: Pick<IAssistantMcpServer, "slug">) => `mcp:${server.slug}`
 
@@ -355,12 +359,20 @@ export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIden
         return { tools, origins, servers: used, connections: () => clients.length, close }
     }
     // Sob demanda: uma promessa de conexão por servidor, criada na primeira chamada (a falha vale para o turno todo).
+    // Depois do `close()` (ou do cancelamento) nada executa: conexão que abre tarde é fechada na hora e não recebe chamada.
+    const signal = options.signal
+    let closed = false
+    const stopped = () => closed || Boolean(signal?.aborted)
     const pending = new Map<string, Promise<MCPClient>>()
     const clientOf = (server: IAssistantMcpServer) => {
         const key = String(server._id)
         let connecting = pending.get(key)
         if (!connecting) {
-            connecting = connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) }).then((client) => {
+            connecting = connectMcp({ transport: server.transport, url: server.url, headers: headersOf(server) }, signal).then(async (client) => {
+                if (stopped()) {
+                    await client.close().catch(() => undefined)
+                    throw new Error("turno encerrado")
+                }
                 clients.push(client)
                 return client
             })
@@ -370,15 +382,22 @@ export async function mcpToolsFor(roleIds: readonly string[], identity: TurnIden
     }
     for (const server of servers) {
         add(server, async (original, input) => {
+            if (stopped()) return INTERRUPTED()
             let client: MCPClient
             try {
                 client = await clientOf(server)
             } catch (error) {
+                if (stopped()) return INTERRUPTED()
                 log.warn({ server: server.slug, sessionId: identity.sessionId, err: error instanceof Error ? error.message : error }, "[assistant] MCP externo indisponível neste turno")
                 return fail("MCP_UNAVAILABLE", `o serviço ${server.name} está indisponível no momento.`)
             }
-            return callMcpTool(server, original, input, client)
+            if (stopped()) return INTERRUPTED()
+            return callMcpTool(server, original, input, client, signal)
         })
     }
-    return { tools, origins, servers: used, connections: () => pending.size, close }
+    const closeLazy = async () => {
+        closed = true
+        await close()
+    }
+    return { tools, origins, servers: used, connections: () => pending.size, close: closeLazy }
 }

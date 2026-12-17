@@ -90,6 +90,18 @@ describe('ferramentas sob demanda com o catálogo real', () => {
     expect(turn.controller.prepareStep().activeTools).toEqual(expect.arrayContaining(found.carregadas))
   })
 
+  it('a busca indexa a descrição completa: termo depois da primeira frase acha a ferramenta', async () => {
+    const turn = turnFor(['admin'])
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'classificador_oportunidades', dominio: 'relatorios' })) as { encontradas: Array<{ nome: string; resumo: string }> }
+    expect(found.encontradas.map((hit) => hit.nome)).toContain('relatorio_pdf_gerar')
+    expect(found.encontradas.find((hit) => hit.nome === 'relatorio_pdf_gerar')!.resumo).not.toContain('classificador_oportunidades')
+  })
+
+  it('as meta-ferramentas nunca pedem confirmação, mesmo com o ajuste ligado', () => {
+    const turn = turnFor(['admin'], { ...policy, confirmationOverrides: { ferramentas_buscar: true, ferramentas_carregar: true } })
+    for (const tool of turn.metaTools) expect(tool.confirms).toBe(false)
+  })
+
   it('as meta-ferramentas têm schema convertível pela regra única', () => {
     const turn = turnFor(['admin'])
     for (const tool of turn.metaTools) expect(toolJsonSchema(tool.modelInput as Parameters<typeof toolJsonSchema>[0])).toMatchObject({ type: 'object' })
@@ -144,6 +156,33 @@ describe('MCP externo sob demanda', () => {
     await mcp.close()
     expect(mocks.connect).not.toHaveBeenCalled()
     expect(mocks.close).not.toHaveBeenCalled()
+  })
+
+  it('conexão pendente que só abre depois do fechamento do turno: é fechada e a chamada não é enviada', async () => {
+    mocks.servers = [server(['vendedor'])]
+    let resolve: (client: unknown) => void = () => undefined
+    mocks.connect.mockImplementation(() => new Promise((done) => (resolve = done)))
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const call = mcp.tools[0]!.run({})
+    await mcp.close()
+    resolve({ callTool: mocks.callTool, close: mocks.close })
+    expect(await call).toMatchObject({ ok: false, code: 'INTERRUPTED' })
+    expect(mocks.callTool).not.toHaveBeenCalled()
+    expect(mocks.close).toHaveBeenCalledTimes(1)
+    expect(await mcp.tools[1]!.run({})).toMatchObject({ ok: false, code: 'INTERRUPTED' })
+    expect(mocks.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelamento do turno: a conexão recebe o sinal e nada é chamado depois de Parar', async () => {
+    mocks.servers = [server(['vendedor'])]
+    const stop = new AbortController()
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false, signal: stop.signal })
+    await mcp.tools[0]!.run({})
+    expect(mocks.connect).toHaveBeenCalledWith(expect.anything(), stop.signal)
+    expect(mocks.callTool).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ signal: stop.signal }) }))
+    stop.abort()
+    expect(await mcp.tools[1]!.run({})).toMatchObject({ ok: false, code: 'INTERRUPTED' })
+    expect(mocks.callTool).toHaveBeenCalledTimes(1)
   })
 
   it('servidor fora do ar: a chamada volta indisponível, sem derrubar o turno', async () => {

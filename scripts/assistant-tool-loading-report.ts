@@ -5,7 +5,8 @@
  *   npx tsx scripts/assistant-tool-loading-report.ts [--desde 2026-12-01] [--ate 2026-12-31] [--sessoes id1,id2] \
  *     [--mongohost 127.0.0.1]
  *
- * Métricas por modo: turnos, taxa de conclusão, etapas, tokens de entrada por etapa e por turno, duração (p50/p90) e
+ * Métricas por modo: turnos, turnos encerrados sem erro nem interrupção (NÃO é taxa de pedidos atendidos: um turno que
+ * termina dizendo "não consegui" também conta; o resultado de cada pedido é conferido à parte, ver o guia), etapas, tokens de entrada por etapa e por turno, duração (p50/p90) e
  * ferramentas enviadas na primeira etapa. Turnos antigos não têm contagem por etapa: o "por etapa" deles é estimado
  * pelo total do turno dividido pelas etapas com ferramenta + 1 (o mesmo critério dos números de produção da issue).
  *
@@ -78,7 +79,7 @@ async function main() {
         groups.set(key, [...(groups.get(key) ?? []), row])
     }
     const lines = [
-        "| Modo | Turnos | Conclusão | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 | Ferramentas na 1ª etapa p50/p90 |",
+        "| Modo | Turnos | Turnos encerrados | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 | Ferramentas na 1ª etapa p50/p90 |",
         "|---|---|---|---|---|---|---|---|",
         ...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([label, items]) => summarize(label, items)),
     ]

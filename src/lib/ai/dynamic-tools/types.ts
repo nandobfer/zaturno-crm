@@ -19,8 +19,10 @@ export interface DynamicToolEntry {
     name: string
     /** Título humano curto. */
     title: string
-    /** Uma linha sobre o que a ferramenta faz (sem schema, sem exemplo de entrada). */
+    /** Uma linha sobre o que a ferramenta faz (sem schema, sem exemplo de entrada). É o que a busca devolve. */
     summary: string
+    /** Descrição completa: só indexada pela busca (termos depois da primeira frase), nunca devolvida ao modelo. */
+    description?: string
     /** Domínio (agrupamento) da ferramenta: `clientes`, `campanhas`, `mcp:<slug>`… */
     domain: string
     /** Rótulo humano do domínio (entra na busca). */

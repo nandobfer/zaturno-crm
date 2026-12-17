@@ -150,8 +150,8 @@ function ToolGroup({ node, groupTools, disabled, overrides, readOnly, searching,
                                     label={`Pede confirmação: ${tool.title}`}
                                     isLabelHidden
                                     checked={toolConfirms(tool, overrides)}
-                                    disabled={readOnly || disabled.has(tool.name) || confirmationLocked(tool)}
-                                    title={confirmationLocked(tool) ? "Ações irreversíveis sempre pedem confirmação" : undefined}
+                                    disabled={readOnly || disabled.has(tool.name) || confirmationLocked(tool) || enableLocked(tool)}
+                                    title={confirmationLocked(tool) ? "Ações irreversíveis sempre pedem confirmação" : enableLocked(tool) ? "Só procura e prepara recursos: nunca pede confirmação" : undefined}
                                     onCheckedChange={(value) => onConfirmChange(tool, value)}
                                 />
                                 <Switch

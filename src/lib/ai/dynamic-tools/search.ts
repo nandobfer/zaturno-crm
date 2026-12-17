@@ -2,7 +2,8 @@ import Fuse from "fuse.js"
 import type { DynamicSearchHit, DynamicToolEntry } from "./types"
 
 /**
- * Busca tolerante a erro de digitação e a acentos (fuse.js) no título, no resumo, no nome e no rótulo do domínio.
+ * Busca tolerante a erro de digitação e a acentos (fuse.js) no título, no resumo, no nome, na descrição completa e no
+ * rótulo do domínio (a descrição só é indexada; o resultado leva o resumo de uma linha).
  * Recebe SÓ as entradas permitidas no turno: filtrar antes de buscar é a regra de segurança do núcleo.
  * Pedido com várias palavras ("criar tarefa para amanhã"): cada termo conta, e a frase inteira vale um bônus.
  */
@@ -26,6 +27,7 @@ export function searchTools(entries: readonly DynamicToolEntry[], query: SearchT
             { name: "title", weight: 3 },
             { name: "summary", weight: 2 },
             { name: "name", weight: 2 },
+            { name: "description", weight: 1 },
             { name: "domainLabel", weight: 1 },
         ],
         threshold: 0.38,

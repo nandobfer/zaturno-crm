@@ -252,7 +252,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         mcp = await mcpToolsFor(
             scoped.roles.map((role) => role.id),
             identity,
-            { eager: mode === "full" },
+            { eager: mode === "full", signal },
         )
         const screen = screenToolsFor(settings, identity, request.tela ?? null, (action) => emit({ type: "client-action", action }))
         const tools: TurnTool[] = [...appToolsFor(scoped, settings, identity), ...memoryToolsFor(settings, identity), ...skills.tools, ...screen]

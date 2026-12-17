@@ -36,7 +36,7 @@ tela e na API.
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
 | `toolLoading` | **Entrega das ferramentas** (ZC-88), em Geral › Entrega das ferramentas (`OptionTabs`): `dynamic` (**Sob demanda**, padrão) começa com o núcleo e as meta-ferramentas de busca e carga; `full` (**Catálogo completo**) envia todas as ferramentas permitidas em toda etapa, como antes. Configuração salva antes do campo lê o padrão. Serve para medir antes/depois e voltar atrás sem deploy; só pela tela (`agente_assistente_config_ler` mostra, `agente_assistente_config_salvar` não aceita). Ver "Ferramentas sob demanda" |
-| `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada. As meta-ferramentas `ferramentas_buscar` e `ferramentas_carregar` ficam **sempre ligadas** (interruptor travado; desligar → 400 `ASSISTANT_TOOL_LOCKED`) |
+| `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada. As meta-ferramentas `ferramentas_buscar` e `ferramentas_carregar` ficam **sempre ligadas** e **nunca pedem confirmação** (interruptores travados; desligar ou pedir confirmação → 400 `ASSISTANT_TOOL_LOCKED`) |
 | `confirmationOverrides` | Ajuste de "pede confirmação" por ferramenta que não é irreversível (padrão: não pede). As irreversíveis (`destructive`: excluir, enviar ao cliente, disparar/abortar campanha) **sempre pedem**: o ajuste é ignorado (`toolConfirms`) e gravar `false` nelas → 400 `ASSISTANT_CONFIRMATION_LOCKED`; na tela o interruptor fica travado |
 
 Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`.
@@ -186,7 +186,9 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
 - Conexão: 10 s. Cliente `@ai-sdk/mcp`.
   - Modo sob demanda (ZC-88): as ferramentas entram na busca pela lista sincronizada no banco (`server.tools`) e a
     conexão **só abre na primeira chamada** a uma ferramenta daquele servidor (uma por servidor no turno; fecha no fim).
-    Servidor fora do ar: a chamada volta `MCP_UNAVAILABLE` (mensagem humana) e o turno segue.
+    Servidor fora do ar: a chamada volta `MCP_UNAVAILABLE` (mensagem humana) e o turno segue. O cancelamento do turno
+    ("Parar" ou teto) chega à conexão e à chamada; depois do fim do turno nada executa e a conexão que abrir tarde é
+    fechada na hora.
   - Modo `full`: conecta em todos no início do turno; servidor com falha fica de fora do turno, só com log.
 - APIs:
   - `GET/POST /api/ai/assistant/mcp-servers`;

@@ -97,7 +97,11 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(buildAssistantToolTree(metas)[0]!.label).toBe('Descoberta de ferramentas')
     expect(enableLocked({ name: 'clientes_listar' })).toBe(false)
     expect(() => assertKnownAssistantTools({ disabledTools: ['ferramentas_buscar'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
-    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_carregar: true } })).not.toThrow()
+    // Pedir confirmação nelas é recusado (não há execução confirmada para buscar ou carregar) e ignorado no turno.
+    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_carregar: true } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
+    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_buscar: false } })).not.toThrow()
+    expect(toolConfirms({ name: 'ferramentas_buscar', risk: 'read' }, { ferramentas_buscar: true })).toBe(false)
+    expect(nextConfirmationOverrides({ name: 'ferramentas_buscar', risk: 'read' }, {}, true)).toEqual({})
   })
 
   it('as demais seguem o ajuste: padrão sem confirmação; o ajuste igual ao padrão sai da lista', () => {

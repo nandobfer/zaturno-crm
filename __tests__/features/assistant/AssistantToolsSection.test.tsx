@@ -97,6 +97,10 @@ describe('busca da lista de ferramentas (ZC-28)', () => {
     const own = screen.getByRole('switch', { name: 'Ligar Procurar ferramentas' })
     expect(own.getAttribute('aria-checked')).toBe('true')
     expect(own.hasAttribute('disabled') || own.getAttribute('aria-disabled') === 'true' || own.getAttribute('data-disabled') !== null).toBe(true)
+    // Pedir confirmação também fica travado (desligado).
+    const confirm = screen.getByRole('switch', { name: 'Pede confirmação: Procurar ferramentas' })
+    expect(confirm.getAttribute('aria-checked')).toBe('false')
+    expect(confirm.hasAttribute('disabled') || confirm.getAttribute('aria-disabled') === 'true' || confirm.getAttribute('data-disabled') !== null).toBe(true)
     fireEvent.click(screen.getByRole('switch', { name: 'Ligar todas de Descoberta de ferramentas' }))
     expect(screen.getByTestId('disabled-tools').textContent).toBe('')
   })

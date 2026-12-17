@@ -61,7 +61,8 @@ export function assertKnownAssistantTools(settings: Pick<AssistantFeatureSetting
     const unknown = [...settings.disabledTools, ...Object.keys(settings.confirmationOverrides)].filter((name) => !ASSISTANT_TOOL_NAMES.has(name))
     if (unknown.length) throw new DomainError(400, `Ferramenta desconhecida: ${[...new Set(unknown)].join(", ")}`, "ASSISTANT_TOOL_NOT_FOUND")
     // Sem as meta-ferramentas o modo sob demanda não alcança nada além do núcleo (ZC-88).
-    const locked = settings.disabledTools.filter((name) => ASSISTANT_DISCOVERY_TOOLS.includes(name))
+    // Elas também nunca pedem confirmação: não existe execução confirmada para buscar ou carregar.
+    const locked = [...settings.disabledTools, ...Object.entries(settings.confirmationOverrides).filter(([, confirms]) => confirms).map(([name]) => name)].filter((name) => ASSISTANT_DISCOVERY_TOOLS.includes(name))
     if (locked.length) throw new DomainError(400, `Estas ferramentas ficam sempre ligadas: ${[...new Set(locked)].join(", ")}`, "ASSISTANT_TOOL_LOCKED")
     // A confirmação das irreversíveis não é desligável (AGENTS.md: confirmação explícita em ações críticas).
     const destructive = new Set(MCP_TOOLS.filter((tool) => tool.risco === "destructive").map((tool) => tool.name))

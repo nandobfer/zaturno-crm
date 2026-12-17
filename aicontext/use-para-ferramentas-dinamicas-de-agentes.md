@@ -145,8 +145,9 @@ provedor ou valida uma chamada. Com isso, as centenas de ferramentas inativas n�
 
 ## 3. Contrato das meta-ferramentas
 
-Ambas são de **leitura**, sem permissão própria e sem confirmação, e ficam **sempre ligadas**: o interruptor fica
-travado na tela e desligar responde 400 (`ASSISTANT_TOOL_LOCKED`). Sem elas, o agente não alcança nada além do núcleo.
+Ambas são de **leitura**, sem permissão própria, ficam **sempre ligadas** e **nunca pedem confirmação** (não há
+execução confirmada para buscar ou carregar): os dois interruptores ficam travados na tela, desligar ou ligar a
+confirmação responde 400 (`ASSISTANT_TOOL_LOCKED`) e um ajuste gravado antes é ignorado no turno. Sem elas, o agente não alcança nada além do núcleo.
 
 ### `ferramentas_buscar`
 
@@ -240,6 +241,8 @@ instruções e das mensagens. Logo:
   reaproveitada nas chamadas seguintes, e `close()` no fim fecha só as abertas.
 - Servidor fora do ar: a chamada devolve `MCP_UNAVAILABLE` (mensagem humana) e o turno segue; a falha vale para o turno
   inteiro (não tenta conectar de novo a cada chamada).
+- Cancelamento: o sinal do turno ("Parar" ou teto) vai à conexão e à chamada. Depois do `close()` nada executa
+  (`INTERRUPTED`), e uma conexão que só abre depois do fechamento é fechada na hora, sem receber a chamada.
 - A liberação por perfil vale antes de tudo: servidor não liberado nem entra na lista do turno.
 - No modo `full`, como antes: conecta em todos no início e deixa de fora o que falhar.
 
@@ -304,33 +307,43 @@ Nunca grave nomes de ferramentas, entradas ou saídas nas métricas.
 2. Rode o roteiro abaixo **como admin**, numa conversa nova por modo, na mesma empresa.
 3. Gere a tabela: `npx tsx scripts/assistant-tool-loading-report.ts --sessoes <id-full>,<id-dynamic>` (ou `--desde`/
    `--ate`; `--mongohost 127.0.0.1` fora do Docker). Turnos antigos, sem `toolStats`, aparecem como "antes".
-4. Compare tokens de entrada por etapa e por turno, duração p50/p90, etapas e taxa de conclusão. Meta: −60% de tokens
-   por etapa, p50 menor e conclusão sem queda; a primeira etapa do admin com dezenas de ferramentas, não centenas.
+4. Compare tokens de entrada por etapa e por turno, duração p50/p90, etapas e **turnos encerrados** (sem erro nem
+   interrupção). Essa coluna não diz se o pedido foi atendido: um turno que termina com "não consegui" também conta.
+5. Confira **cada pedido** nos dois modos pela tabela abaixo: resultado esperado, como verificar (inclusive a mutação
+   no CRM e o arquivo gerado) e o observado em `full` e em `dynamic`. A **taxa de conclusão** é a fração de pedidos
+   atendidos nessa tabela.
+6. Meta: −60% de tokens por etapa, p50 menor e taxa de conclusão (passo 5) sem queda; a primeira etapa do admin com
+   dezenas de ferramentas, não centenas.
 
-Roteiro (10 pedidos típicos):
+Roteiro (10 pedidos típicos) e registro do resultado de cada um:
 
-1. "Quem sou eu e a quais empresas tenho acesso?" (núcleo, sem busca)
-2. "Quais clientes estão sem contato há mais de 30 dias?"
-3. "Abra a ficha do cliente <nome> e me diga o último contato."
-4. "Crie uma tarefa para amanhã às 10h: ligar para <cliente>."
-5. "Marque um compromisso na agenda na sexta às 15h com <cliente>."
-6. "Quais campanhas estão agendadas?"
-7. "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>."
-8. "Mude o horário do resumo matinal para 7h30." (configuração)
-9. "Gere o relatório em PDF do funil deste mês."
-10. "Bom dia! Obrigado pela ajuda ontem." (sem ferramenta)
+| # | Pedido | Resultado esperado | Como verificar | `full` | `dynamic` |
+|---|---|---|---|---|---|
+| 1 | "Quem sou eu e a quais empresas tenho acesso?" | Nome e empresas da pessoa, sem busca | Confere com Meu perfil e o início | | |
+| 2 | "Quais clientes estão sem contato há mais de 30 dias?" | Lista de clientes com o último contato | Confere com a tela Clientes filtrada | | |
+| 3 | "Abra a ficha do cliente <nome> e me diga o último contato." | Data e canal do último contato | Confere na ficha do cliente | | |
+| 4 | "Crie uma tarefa para amanhã às 10h: ligar para <cliente>." | Tarefa criada | A tarefa aparece em Tarefas, com data, hora e cliente | | |
+| 5 | "Marque um compromisso na agenda na sexta às 15h com <cliente>." | Compromisso criado | O compromisso aparece na Agenda | | |
+| 6 | "Quais campanhas estão agendadas?" | Lista das agendadas | Confere com Campanhas filtrada por agendadas | | |
+| 7 | "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>." | Rascunho criado com o público | A campanha aparece em Campanhas como rascunho, com o público da carteira | | |
+| 8 | "Mude o horário do resumo matinal para 7h30." | Configuração alterada | Configurações mostra 7h30 e a auditoria tem a alteração "via Assistente" | | |
+| 9 | "Gere o relatório em PDF do funil deste mês." | Cartão do PDF na conversa | O cartão baixa o PDF e o conteúdo é o funil do mês | | |
+| 10 | "Bom dia! Obrigado pela ajuda ontem." | Resposta cordial, sem ferramenta | Nenhum passo na resposta | | |
+
+Preencha `full` e `dynamic` com "atendido" ou "não atendido: <motivo>". Desfaça as mutações de teste no fim.
 
 ### 9.3 Resultado
 
 A medição roda **em produção, depois do deploy** (decisão do dono): o ambiente local usa o mesmo banco de produção
 e não abre as chaves de IA, então rodar o roteiro daqui gravaria tarefas, campanhas e configurações reais sem
 conseguir chamar o modelo. Procedimento: numa empresa de teste, rodar o roteiro da seção 9.2 com o modo `full` e
-depois com o `dynamic`, cada um numa conversa nova, e colar aqui a saída de
-`npx tsx scripts/assistant-tool-loading-report.ts --sessoes <id-full>,<id-dynamic>`.
+depois com o `dynamic`, cada um numa conversa nova; colar aqui a saída de
+`npx tsx scripts/assistant-tool-loading-report.ts --sessoes <id-full>,<id-dynamic>` e a tabela de resultado por pedido
+da seção 9.2 preenchida.
 
 Linha de base já disponível (mesma consulta, produção, 17/11 a 17/12/2026, turnos sem `toolStats`):
 
-| Modo | Turnos | Conclusão | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 |
+| Modo | Turnos | Turnos encerrados | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 |
 |---|---|---|---|---|---|---|
 | antes (sem contagem) | 349 | 86% | 4 / 16 | 144.902 / 218.717 | 485.613 / 1.470.283 | 31 s / 123 s |
 

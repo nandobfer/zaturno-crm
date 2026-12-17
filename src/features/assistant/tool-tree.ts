@@ -39,6 +39,8 @@ export const groupLabelOf = (group: string) => ASSISTANT_OWN_GROUP_LABELS[group]
  */
 export function toolConfirms(tool: Pick<AssistantToolMetaDto, "name" | "risk">, overrides: Readonly<Record<string, boolean>>): boolean {
     if (tool.risk === "destructive") return true
+    // As meta-ferramentas do modo sob demanda nunca pedem: não há execução confirmada para elas (ZC-88).
+    if (enableLocked(tool)) return false
     return overrides[tool.name] ?? false
 }
 
@@ -48,7 +50,7 @@ export const confirmationLocked = (tool: Pick<AssistantToolMetaDto, "risk">) => 
 /** Grava só o que difere do padrão (o ajuste igual ao padrão sai da lista). */
 export function nextConfirmationOverrides(tool: Pick<AssistantToolMetaDto, "name" | "risk">, overrides: Readonly<Record<string, boolean>>, confirms: boolean): Record<string, boolean> {
     const next = { ...overrides }
-    if (confirmationLocked(tool) || confirms === false) delete next[tool.name]
+    if (confirmationLocked(tool) || enableLocked(tool) || confirms === false) delete next[tool.name]
     else next[tool.name] = confirms
     return next
 }

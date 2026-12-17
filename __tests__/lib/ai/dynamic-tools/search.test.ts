@@ -29,6 +29,12 @@ describe('busca de ferramentas', () => {
     for (const hit of searchTools(entries, { consulta: 'cliente', limite: 5 })) expect(Object.keys(hit).sort()).toEqual(['name', 'risk', 'summary', 'title'])
   })
 
+  it('acha por termo que só aparece depois da primeira frase da descrição, e devolve o resumo, não a descrição', () => {
+    const pdf: DynamicToolEntry = { name: 'relatorio_pdf_gerar', title: 'Gerar relatório em PDF', summary: 'Gera um relatório em PDF.', description: 'Gera um relatório em PDF. Tipos: funil_mensal, classificador_oportunidades.', domain: 'relatorios', domainLabel: 'Relatórios', risk: 'read' }
+    const hits = searchTools([...entries, pdf], { consulta: 'classificador_oportunidades', dominio: 'relatorios', limite: 5 })
+    expect(hits).toEqual([{ name: 'relatorio_pdf_gerar', title: 'Gerar relatório em PDF', summary: 'Gera um relatório em PDF.', risk: 'read' }])
+  })
+
   it('respeita o limite', () => {
     expect(searchTools(entries, { consulta: 'listar', limite: 1 })).toHaveLength(1)
   })
