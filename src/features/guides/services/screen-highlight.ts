@@ -35,6 +35,26 @@ export function screenTargets(tela: ScreenContext | null, canAny: CanAny): Scree
     }
 }
 
+export interface ScreenSnapshotView {
+    tela: string | null
+    rota: string | null
+    /** Só os destacáveis visíveis agora que o perfil da pessoa pode ver. */
+    elementos: { id: string; caminho: string }[]
+    guia: { titulo: string; passo: number; totalPassos: number; tituloPasso: string; textoPasso: string } | null
+}
+
+/** Consulta da tela aberta (ZC-91, `tela_consultar`): título, elementos visíveis permitidos e o passo do guia, se houver. */
+export function screenSnapshot(tela: ScreenContext | null, canAny: CanAny): ScreenSnapshotView {
+    const view = screenTargets(tela, canAny)
+    const guide = tela?.guia
+    return {
+        tela: view.tela ?? (tela ? tela.caminho : null),
+        rota: view.rota,
+        elementos: view.elementos.filter((item) => item.visivel).map(({ id, caminho }) => ({ id, caminho })),
+        guia: guide ? { titulo: guide.titulo, passo: guide.passo, totalPassos: guide.totalPassos, tituloPasso: guide.tituloPasso, textoPasso: guide.textoPasso } : null,
+    }
+}
+
 export type HighlightCheck = { ok: true; action: HighlightAction; rota: string } | { ok: false; code: string; motivo: string }
 
 export function checkHighlight(tela: ScreenContext | null, alvos: readonly string[], legenda: string, canAny: CanAny): HighlightCheck {
@@ -53,7 +73,10 @@ export function checkHighlight(tela: ScreenContext | null, alvos: readonly strin
     return { ok: true, rota: match.padrao, action: { kind: "highlight", alvos: ids, legenda: caption } }
 }
 
-/** Bloco de contexto do turno (fim da mensagem da pessoa): tela, elementos visíveis e o guia/passo à vista. */
+/**
+ * Bloco de contexto do turno nas SESSÕES DE GUIA (fim da mensagem da pessoa, gravado com ela): tela, elementos visíveis
+ * e o guia/passo à vista. Nas conversas a tela é consultada sob demanda (`tela_consultar`, ZC-91).
+ */
 export function screenContextBlock(tela: ScreenContext | null | undefined): string {
     if (!tela) return ""
     const match = matchGuideRoute(tela.caminho)

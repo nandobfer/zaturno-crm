@@ -10,8 +10,7 @@ const USER = '999999999999999999999999'
 const SESSION = 'dddddddddddddddddddddddd'
 
 type Part = Record<string, unknown>
-type StepTools = { activeTools: string[]; toolOrder: string[] }
-type Script = (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }>; abortSignal: AbortSignal; model: string; prepareStep: (() => StepTools) | undefined }) => AsyncGenerator<Part>
+type Script = (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }>; abortSignal: AbortSignal; model: string }) => AsyncGenerator<Part>
 
 const mocks = vi.hoisted(() => ({
   script: null as unknown as Script,
@@ -26,9 +25,13 @@ const mocks = vi.hoisted(() => ({
   takeStepCost: null as null | ((providerMetadata: unknown) => { costUsd: number | null; billing: null } | null),
   extraTools: [] as Array<{ name: string; modelInput: unknown; group?: string }>,
   toolLoading: 'full' as 'full' | 'dynamic',
-  loadedTools: [] as Array<{ name: string; lastUsedAt: Date }>,
-  prepareStep: undefined as (() => StepTools) | undefined,
+  session: {} as Record<string, unknown>,
+  prepareStep: undefined as unknown,
   instructions: '',
+  toolNames: [] as string[],
+  memoryCalls: 0,
+  memoryBlock: '',
+  segredos: undefined as string[] | undefined,
   logInfo: vi.fn(),
   brokenSchema: null as unknown,
   logError: vi.fn(),
@@ -38,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   timeoutMs: 240_000,
   graceMs: 3_000,
   prepareCalls: [] as unknown[][],
+  budget: 400_000,
 }))
 
 vi.mock('@/features/assistant/constants', async (importOriginal) => {
@@ -50,6 +54,9 @@ vi.mock('@/features/assistant/constants', async (importOriginal) => {
     get ASSISTANT_ABORT_GRACE_MS() {
       return mocks.graceMs
     },
+    get ASSISTANT_HISTORY_CHAR_BUDGET() {
+      return mocks.budget
+    },
   }
 })
 
@@ -57,11 +64,12 @@ vi.mock('ai', async (importOriginal) => {
   const original = await importOriginal<typeof import('ai')>()
   return {
     ...original,
-    streamText: (options: { tools: never; abortSignal: AbortSignal; model: string; messages: unknown[]; prepareStep?: () => StepTools; instructions: string }) => {
+    streamText: (options: { tools: Record<string, unknown>; abortSignal: AbortSignal; model: string; messages: unknown[]; prepareStep?: unknown; instructions: string }) => {
       mocks.messages = options.messages
       mocks.prepareStep = options.prepareStep
       mocks.instructions = options.instructions
-      const stream = mocks.script({ tools: options.tools, abortSignal: options.abortSignal, model: options.model, prepareStep: options.prepareStep })
+      mocks.toolNames = Object.keys(options.tools)
+      const stream = mocks.script({ tools: options.tools as never, abortSignal: options.abortSignal, model: options.model })
       return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]), steps: Promise.resolve([{ providerMetadata: { gateway: { cost: '0.0123' } } }]) }
     },
   }
@@ -80,7 +88,7 @@ vi.mock('@/features/mcp/tool-json-schema', async (importOriginal) => {
 vi.mock('@/lib/auth/server', async () => {
   const { buildAuthContext } = await import('@/lib/auth/context')
   const { makeUser } = await import('../../helpers/auth')
-  return { getAuthContext: async () => buildAuthContext(makeUser(['admin'])), findActiveCompanyBySlug: async () => null }
+  return { getAuthContext: async () => buildAuthContext(makeUser(['admin'])), findActiveCompanyBySlug: async (slug: string | null) => (slug ? { nome: `Empresa ${slug}`, slug } : null) }
 })
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: mocks.costFields }))
@@ -96,7 +104,12 @@ vi.mock('@/features/ai/server/settings', () => ({
   availabilityOf: async () => ({ available: true, reason: null }),
 }))
 vi.mock('@/features/assistant/server/confirmations', () => ({ requestConfirmation: mocks.requestConfirmation }))
-vi.mock('@/features/assistant/server/memory', () => ({ assistantMemoryContext: async () => ({ block: '', source: 'none', cachedAt: null, reason: null }) }))
+vi.mock('@/features/assistant/server/memory', () => ({
+  assistantMemoryContext: async () => {
+    mocks.memoryCalls++
+    return { block: mocks.memoryBlock, source: 'none', cachedAt: null, reason: null }
+  },
+}))
 vi.mock('@/features/assistant/server/titler', () => ({ refreshSessionTitle: vi.fn(async () => undefined) }))
 vi.mock('@/features/assistant/server/sessions', () => ({
   publishSessionUpdated: vi.fn(),
@@ -104,7 +117,7 @@ vi.mock('@/features/assistant/server/sessions', () => ({
   toSessionDto: (doc: { _id: unknown }) => ({ id: String(doc._id) }),
 }))
 vi.mock('@/features/assistant/server/turn-tools', () => {
-  const tool = (name: string, confirms: boolean) => ({ name, title: name, label: `Passo ${name}`, group: 'produtos', risk: confirms ? 'destructive' : 'read', description: name, confirms, modelInput: z.object({}), run: mocks.run })
+  const tool = (name: string, confirms: boolean) => ({ name, title: name, label: `Passo ${name}`, group: 'produtos', risk: confirms ? 'destructive' : 'read', description: name, confirms, modelInput: z.object({ id: z.string().optional() }), ...(mocks.segredos ? { segredos: mocks.segredos } : {}), run: mocks.run })
   return {
     // Usados pelas meta-ferramentas do modo sob demanda (`dynamic-tools.ts`).
     ownTool: (name: string, _overrides: unknown, modelInput: unknown, run: unknown) => ({ name, title: name, label: 'Procurando o recurso certo', group: 'ferramentas', risk: 'read', description: name, confirms: false, modelInput, run }),
@@ -128,14 +141,19 @@ vi.mock('@/features/assistant/server/screen-tools', () => ({
 vi.mock('@/lib/db/models/Assistant', () => ({
   AssistantSession: {
     // Reserva da conversa e batimento do turno (que lê o "Parar" pedido em outra instância).
-    findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: 0, stopRequestedAt: mocks.stopRequestedAt, loadedTools: mocks.loadedTools } : null) }),
+    findOneAndUpdate: () => ({ lean: async () => (mocks.claimed ? { _id: SESSION, summary: '', nextSeq: mocks.created.length, stopRequestedAt: mocks.stopRequestedAt, ...mocks.session } : null) }),
     exists: async () => ({ _id: SESSION }),
-    updateOne: async (_filter: unknown, update: Record<string, unknown>) => void mocks.sessionUpdates.push(update),
+    updateOne: async (_filter: unknown, update: Record<string, unknown>) => {
+      mocks.sessionUpdates.push(update)
+      // O que a sessão guarda entre turnos (corte do histórico e estado das instruções) volta na próxima reserva.
+      const set = (update.$set ?? {}) as Record<string, unknown>
+      for (const key of ['historyCut', 'promptState']) if (key in set) mocks.session[key] = set[key]
+    },
     findById: () => ({ lean: async () => ({ _id: SESSION }) }),
   },
   AssistantMessage: {
     // Histórico = o que o turno já gravou (a mensagem da pessoa), como no banco.
-    find: () => ({ sort: () => ({ select: () => ({ lean: async () => mocks.created.map((doc) => ({ role: doc.role, modelMessages: doc.modelMessages })) }) }) }),
+    find: () => ({ sort: () => ({ select: () => ({ lean: async () => mocks.created.map((doc) => ({ seq: doc.seq, role: doc.role, modelMessages: doc.modelMessages })) }) }) }),
     create: async (doc: Record<string, unknown>) => {
       mocks.created.push(doc)
       return { toObject: () => ({ ...doc, _id: doc._id ?? 'user-msg' }) }
@@ -160,7 +178,7 @@ async function runTurn(options: { tela?: Record<string, unknown>; clientMessageI
     if (done) break
     for (const line of decoder.decode(value).split('\n').filter(Boolean)) lines.push(JSON.parse(line))
   }
-  const assistant = mocks.created.find((doc) => doc.role === 'assistant')!
+  const assistant = mocks.created.filter((doc) => doc.role === 'assistant').at(-1)!
   return { lines, assistant }
 }
 
@@ -180,9 +198,14 @@ beforeEach(() => {
   mocks.graceMs = 3_000
   mocks.prepareCalls = []
   mocks.toolLoading = 'full'
-  mocks.loadedTools = []
+  mocks.session = {}
   mocks.prepareStep = undefined
   mocks.instructions = ''
+  mocks.toolNames = []
+  mocks.memoryCalls = 0
+  mocks.memoryBlock = ''
+  mocks.segredos = undefined
+  mocks.budget = 400_000
 })
 
 describe('turno do Agente Assistente', () => {
@@ -418,7 +441,7 @@ describe('turno do Agente Assistente', () => {
     expect(mocks.logError).toHaveBeenCalledWith(expect.objectContaining({ tool: 'quebrada' }), expect.any(String))
   })
 
-  it('ZC-24: a tela aberta vai no contexto do turno e o destaque do agente sai como linha client-action', async () => {
+  it('ZC-24/ZC-91: a tela aberta NÃO vai no contexto da conversa e o destaque do agente sai como linha client-action', async () => {
     mocks.screenTool = true
     mocks.script = async function* ({ tools }) {
       const output = await tools.tela_destacar!.execute({}, { toolCallId: 'c9' })
@@ -428,7 +451,8 @@ describe('turno do Agente Assistente', () => {
     }
     const { lines } = await runTurn({ tela: { caminho: '/acme/dashboard', alvos: ['dashboard.filtros'] } })
     expect(lines).toContainEqual({ type: 'client-action', action: { kind: 'highlight', alvos: ['dashboard.filtros'], legenda: 'Aqui' } })
-    expect(JSON.stringify(mocks.messages)).toContain('Tela aberta: Dashboard.')
+    expect(JSON.stringify(mocks.messages)).not.toContain('Tela aberta')
+    expect(JSON.stringify(mocks.messages)).toContain('Contexto do turno: agora é')
     // A linha de realce não é gravada: reabrir a conversa não refaz o destaque.
     expect(JSON.stringify(mocks.created)).not.toContain('client-action')
   })
@@ -454,124 +478,162 @@ describe('turno do Agente Assistente', () => {
   })
 })
 
-describe('ZC-88: ferramentas sob demanda no turno', () => {
+
+describe('ZC-91: cache de prompt est\u00e1vel e ferramenta-proxy', () => {
   const geral = { name: 'conta_resumo', modelInput: z.object({}), group: 'geral' }
   type Tools = Parameters<Script>[0]['tools']
-  const call = async function* (tools: Tools, name: string, input: unknown, id: string) {
+  const call = async function* (tools: Tools, name: string, input: Record<string, unknown>, id: string) {
     yield { type: 'tool-call', toolCallId: id, toolName: name, input }
     const output = await tools[name]!.execute(input, { toolCallId: id })
     yield { type: 'tool-result', toolCallId: id, output }
+    return output
+  }
+  const answer = async function* () {
+    yield { type: 'start-step' }
+    yield { type: 'text-delta', text: 'Ol\u00e1' }
+    yield { type: 'finish-step', usage: { inputTokens: 1000, inputTokenDetails: { cacheReadTokens: 900 }, outputTokens: 20, outputTokenDetails: { reasoningTokens: 5 } } }
+    yield { type: 'finish', totalUsage: { inputTokens: 1000 } }
   }
 
-  it('começa só com o núcleo e as meta-ferramentas; a busca ativa o resultado na etapa seguinte; o conjunto é gravado', async () => {
+  it('prefixo est\u00e1vel: o turno seguinte come\u00e7a com tudo o que o anterior enviou (inclusive a resposta), com instru\u00e7\u00f5es e ferramentas iguais', async () => {
     mocks.toolLoading = 'dynamic'
     mocks.extraTools = [geral]
-    const steps: StepTools[] = []
-    let found: unknown = null
-    mocks.script = async function* ({ tools, prepareStep }) {
-      steps.push(prepareStep!())
-      yield* call(tools, 'ferramentas_buscar', { consulta: 'produtos_excluir' }, 'b1')
-      yield { type: 'finish-step', usage: { inputTokens: 120 } }
-      steps.push(prepareStep!())
-      found = await tools.ferramentas_buscar!.execute({ consulta: 'produtos_listar' }, { toolCallId: 'b2' })
-      yield* call(tools, 'produtos_listar', {}, 'p1')
-      yield { type: 'finish-step', usage: { inputTokens: 150 } }
-      steps.push(prepareStep!())
-      yield { type: 'text-delta', text: 'Pronto' }
-      yield { type: 'finish-step', usage: { inputTokens: 160 } }
-      yield { type: 'finish', totalUsage: { inputTokens: 430 } }
+    mocks.memoryBlock = 'Prefere respostas curtas.'
+    mocks.script = answer
+    const first = await runTurn()
+    const sent = { messages: mocks.messages, instructions: mocks.instructions, tools: mocks.toolNames }
+    mocks.memoryBlock = 'Mem\u00f3ria gravada no meio da conversa.'
+    const second = await runTurn()
+    expect(mocks.messages.slice(0, sent.messages.length)).toEqual(sent.messages)
+    expect(mocks.messages[sent.messages.length]).toEqual({ role: 'assistant', content: 'ok' })
+    expect(mocks.instructions).toBe(sent.instructions)
+    expect(mocks.toolNames).toEqual(sent.tools)
+    // Lista fixa: n\u00facleo + busca + proxy, sem `prepareStep`.
+    expect(sent.tools).toEqual(['conta_resumo', 'ferramentas_buscar', 'ferramenta_executar'])
+    expect(mocks.prepareStep).toBeUndefined()
+    // A nota do turno vai gravada na mensagem da pessoa, igual ao que foi enviado.
+    expect(JSON.parse(mocks.created[0]!.modelMessages as string)).toEqual([sent.messages[0]])
+    // Mem\u00f3rias congeladas: lidas s\u00f3 no 1\u00ba turno (a nova n\u00e3o muda as instru\u00e7\u00f5es).
+    expect(mocks.memoryCalls).toBe(1)
+    expect(first.assistant.toolStats).toMatchObject({ motivosMudanca: ['primeiro-turno'], instrucoesMudaram: false })
+    expect(second.assistant.toolStats).toMatchObject({ motivosMudanca: [], instrucoesMudaram: false, ferramentasMudaram: false, corteHistorico: false })
+  })
+
+  it('troca de empresa rel\u00ea as mem\u00f3rias e registra o motivo, s\u00f3 com c\u00f3digos', async () => {
+    mocks.toolLoading = 'dynamic'
+    mocks.script = answer
+    await runTurn()
+    mocks.memoryBlock = 'Mem\u00f3ria da empresa Acme.'
+    const { assistant } = await runTurn({ identity: { ...identity, companySlug: 'acme', companyId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } as never })
+    expect(mocks.memoryCalls).toBe(2)
+    expect(assistant.toolStats).toMatchObject({ instrucoesMudaram: true, motivosMudanca: ['empresa', 'memorias'] })
+    // O estado guarda hashes, nunca o texto das instruções.
+    expect(JSON.stringify((mocks.session.promptState as { hashes: unknown }).hashes)).not.toContain('Empresa acme')
+  })
+
+  it('m\u00e9tricas por etapa: primeiro trecho, primeiro texto, dura\u00e7\u00e3o e tokens (entrada, cache, racioc\u00ednio e sa\u00edda)', async () => {
+    mocks.toolLoading = 'dynamic'
+    mocks.script = answer
+    const { assistant } = await runTurn()
+    const stats = assistant.toolStats as Record<string, unknown>
+    expect(stats).toMatchObject({ modo: 'dynamic', etapas: 1, tokensEntradaPorEtapa: [1000], corteHistorico: false, execucoes: 0, buscas: 0 })
+    expect(stats.etapasDetalhe).toEqual([{ primeiroTrechoMs: expect.any(Number), primeiroTextoMs: expect.any(Number), duracaoMs: expect.any(Number), entrada: 1000, cacheLido: 900, raciocinio: 5, saida: 20 }])
+    expect(stats.preparoMs).toEqual(expect.any(Number))
+    const metrics = mocks.logInfo.mock.calls.find((args) => args[1] === '[assistant] m\u00e9tricas do turno')![0] as Record<string, unknown>
+    expect(metrics).toMatchObject({ etapasDetalhe: [expect.objectContaining({ cacheLido: 900 })] })
+  })
+
+  it('proxy: busca devolve o esquema; executar pede a confirma\u00e7\u00e3o da ferramenta REAL e o passo mostra a real', async () => {
+    mocks.toolLoading = 'dynamic'
+    let found: { encontradas: Array<Record<string, unknown>> } | null = null
+    mocks.script = async function* ({ tools }) {
+      found = JSON.parse((yield* call(tools, 'ferramentas_buscar', { consulta: 'excluir produto' }, 'b1')) as string)
+      yield* call(tools, 'ferramenta_executar', { nome: 'produtos_excluir', entrada: { id: 'x' } }, 'e1')
+      yield* call(tools, 'ferramenta_executar', { nome: 'produtos_listar', entrada: { id: 'y' } }, 'e2')
+      yield { type: 'finish', totalUsage: {} }
     }
     const { assistant, lines } = await runTurn()
-    expect(steps[0]!.activeTools).toEqual(['conta_resumo', 'ferramentas_buscar', 'ferramentas_carregar'])
-    expect(steps[0]!.toolOrder).toEqual(steps[0]!.activeTools)
-    // Núcleo primeiro, carregadas na ordem de carga, e a lista só cresce dentro do turno.
-    expect(steps[1]!.activeTools.slice(0, 3)).toEqual(['conta_resumo', 'ferramentas_buscar', 'ferramentas_carregar'])
-    expect(steps[1]!.activeTools).toContain('produtos_excluir')
-    expect(steps[2]!.activeTools.slice(0, steps[1]!.activeTools.length)).toEqual(steps[1]!.activeTools)
-    expect(JSON.stringify(found)).not.toContain('"type":"object"')
-    // O catálogo do prompt lista domínios, nunca nomes de ferramentas de domínio.
-    expect(mocks.instructions).toContain('## Ferramentas sob demanda')
-    expect(mocks.instructions).toContain('- produtos — Produtos')
-    expect(mocks.instructions).not.toContain('produtos_excluir')
-    // O chat mostra só o rótulo humano da busca.
-    expect(lines.find((line) => line.type === 'step-start')).toMatchObject({ label: 'Procurando o recurso certo' })
-    expect(JSON.stringify(lines)).not.toContain('ferramentas_buscar')
-    const saved = (mocks.sessionUpdates.at(-1)!.$set as { loadedTools: Array<{ name: string }> }).loadedTools.map((item) => item.name)
-    expect(saved).toEqual(expect.arrayContaining(['produtos_excluir', 'produtos_listar']))
-    expect(assistant.toolStats).toMatchObject({ modo: 'dynamic', etapas: 3, ferramentasPorEtapa: [3, 5, 5], tokensEntradaPorEtapa: [120, 150, 160], buscas: 2, carregadasNoInicio: 0, carregadasNoTurno: 2 })
-    // Métricas no log só com números.
-    const metrics = mocks.logInfo.mock.calls.find((args) => args[1] === '[assistant] métricas do turno')![0] as Record<string, unknown>
-    expect(JSON.stringify(metrics)).not.toMatch(/produtos_|ferramentas_/)
-  })
-
-  it('o conjunto gravado volta no turno seguinte, revalidado: o que saiu do perfil cai fora', async () => {
-    mocks.toolLoading = 'dynamic'
-    mocks.loadedTools = [
-      { name: 'produtos_listar', lastUsedAt: new Date('2026-12-01') },
-      { name: 'clientes_excluir', lastUsedAt: new Date('2026-12-02') },
-    ]
-    let first: StepTools | null = null
-    mocks.script = async function* ({ prepareStep }) {
-      first = prepareStep!()
-      yield { type: 'text-delta', text: 'Ok' }
-      yield { type: 'finish', totalUsage: {} }
-    }
-    const { assistant } = await runTurn()
-    expect(first!.activeTools).toEqual(['ferramentas_buscar', 'ferramentas_carregar', 'produtos_listar'])
-    const saved = (mocks.sessionUpdates.at(-1)!.$set as { loadedTools: Array<{ name: string }> }).loadedTools.map((item) => item.name)
-    expect(saved).toEqual(['produtos_listar'])
-    expect(assistant.toolStats).toMatchObject({ carregadasNoInicio: 1, descartadasNaRevalidacao: 1 })
-  })
-
-  it('carregar um nome fora do perfil e um inexistente dá o mesmo resultado, sem revelar a existência', async () => {
-    mocks.toolLoading = 'dynamic'
-    let output: unknown = null
-    mocks.script = async function* ({ tools }) {
-      output = await tools.ferramentas_carregar!.execute({ nomes: ['clientes_excluir', 'nao_existe', 'produtos_listar'] }, { toolCallId: 'l1' })
-      yield { type: 'finish', totalUsage: {} }
-    }
-    await runTurn()
-    const parsed = JSON.parse(output as string) as { carregadas: string[]; indisponiveis: Array<{ nome: string; motivo: string }> }
-    expect(parsed.carregadas).toEqual(['produtos_listar'])
-    expect(parsed.indisponiveis).toEqual([
-      { nome: 'clientes_excluir', motivo: 'não encontrada ou indisponível para você' },
-      { nome: 'nao_existe', motivo: 'não encontrada ou indisponível para você' },
+    expect(found!.encontradas.find((hit) => hit.nome === 'produtos_excluir')).toMatchObject({ esquema: { type: 'object', properties: { id: { type: 'string' } } } })
+    expect(mocks.requestConfirmation).toHaveBeenCalledWith(expect.anything(), expect.any(String), expect.objectContaining({ name: 'produtos_excluir' }), { id: 'x' }, 'e1', undefined)
+    expect(mocks.run).toHaveBeenCalledWith({ id: 'y' })
+    const toolParts = (assistant.parts as Array<Record<string, unknown>>).filter((part) => part.type === 'tool')
+    expect(toolParts.map((part) => [part.name, part.label])).toEqual([
+      ['ferramentas_buscar', 'Procurando o recurso certo'],
+      ['produtos_excluir', 'Passo produtos_excluir'],
+      ['produtos_listar', 'Passo produtos_listar'],
     ])
+    expect(lines.find((line) => line.id === 'e1' && line.type === 'step-end')).toMatchObject({ confirmation: { actionId: 'act-1', status: 'pending' } })
+    expect(JSON.stringify(lines)).not.toContain('ferramenta_executar')
+    expect(assistant.toolStats).toMatchObject({ buscas: 1, execucoes: 2, execucoesInvalidas: 0 })
   })
 
-  it('o schema só é convertido para o que é ativado; schema quebrado vira indisponível na carga', async () => {
+  it('proxy: nome desconhecido, fora do perfil e com esquema quebrado recebem o MESMO erro; entrada inv\u00e1lida volta com campos e esquema', async () => {
     mocks.toolLoading = 'dynamic'
     mocks.brokenSchema = z.object({ x: z.string() })
     mocks.extraTools = [{ name: 'quebrada', modelInput: mocks.brokenSchema }]
-    let output: unknown = null
-    let errorsBeforeLoad = -1
+    const outputs: unknown[] = []
     mocks.script = async function* ({ tools }) {
-      errorsBeforeLoad = mocks.logError.mock.calls.length
-      output = await tools.ferramentas_carregar!.execute({ nomes: ['quebrada'] }, { toolCallId: 'l1' })
+      for (const [id, nome] of [['u1', 'nao_existe'], ['u2', 'usuarios_excluir'], ['u3', 'quebrada']] as const) outputs.push(yield* call(tools, 'ferramenta_executar', { nome, entrada: {} }, id))
+      outputs.push(yield* call(tools, 'ferramenta_executar', { nome: 'produtos_listar', entrada: { id: 5 } }, 'i1'))
       yield { type: 'finish', totalUsage: {} }
     }
     const { assistant } = await runTurn()
-    expect(errorsBeforeLoad).toBe(0)
-    expect(JSON.parse(output as string)).toMatchObject({ carregadas: [], indisponiveis: [{ nome: 'quebrada' }] })
+    expect(outputs[0]).toEqual(outputs[1])
+    expect(outputs[0]).toEqual(outputs[2])
+    expect(outputs[0]).toEqual({ erro: 'TOOL_UNAVAILABLE: ferramenta n\u00e3o encontrada ou indispon\u00edvel para voc\u00ea.' })
+    expect(outputs[3]).toMatchObject({ erro: 'INVALID_INPUT', campos: [{ campo: 'id', mensagem: expect.any(String) }], esquema: { type: 'object' } })
+    expect(mocks.run).not.toHaveBeenCalled()
     expect(mocks.logError).toHaveBeenCalledWith(expect.objectContaining({ tool: 'quebrada' }), expect.any(String))
-    expect(assistant.status).toBe('complete')
+    // Passo sem ferramenta real: r\u00f3tulo gen\u00e9rico e sem a entrada.
+    const unknownPart = (assistant.parts as Array<Record<string, unknown>>).find((part) => part.id === 'u1')
+    expect(unknownPart).toMatchObject({ label: 'Procurando o recurso certo', input: null, state: 'error', errorCode: 'TOOL_UNAVAILABLE' })
+    expect(assistant.toolStats).toMatchObject({ execucoes: 4, execucoesInvalidas: 4 })
   })
 
-  it('turno interrompido grava o conjunto carregado até ali', async () => {
+  it('proxy: o passo gravado mascara os segredos pela ferramenta real', async () => {
     mocks.toolLoading = 'dynamic'
-    mocks.timeoutMs = 50
-    mocks.graceMs = 10
+    mocks.segredos = ['id']
     mocks.script = async function* ({ tools }) {
-      yield* call(tools, 'ferramentas_carregar', { nomes: ['produtos_listar'] }, 'l1')
-      await new Promise(() => {})
+      yield* call(tools, 'ferramenta_executar', { nome: 'produtos_listar', entrada: { id: 'segredo-123' } }, 's1')
+      yield { type: 'finish', totalUsage: {} }
     }
     const { assistant } = await runTurn()
-    expect(assistant.status).toBe('interrupted')
-    const saved = (mocks.sessionUpdates.at(-1)!.$set as { loadedTools: Array<{ name: string }> }).loadedTools.map((item) => item.name)
-    expect(saved).toEqual(['produtos_listar'])
+    const part = (assistant.parts as Array<Record<string, unknown>>).find((item) => item.id === 's1')!
+    expect(part.name).toBe('produtos_listar')
+    expect(String(part.input)).not.toContain('segredo-123')
+    expect(mocks.run).toHaveBeenCalledWith({ id: 'segredo-123' })
   })
 
-  it('modo full mantém o catálogo completo: sem prepareStep e sem meta-ferramentas', async () => {
+  it('sess\u00e3o de guia: o bloco do guia e da tela vai gravado com a mensagem da pessoa', async () => {
+    mocks.session = { tipo: 'guia' }
+    mocks.script = answer
+    await runTurn({ tela: { caminho: '/acme/dashboard', alvos: ['dashboard.filtros'] } })
+    expect(JSON.stringify(mocks.messages)).toContain('Tela aberta: Dashboard.')
+    expect(String(mocks.created.find((doc) => doc.role === 'user')!.modelMessages)).toContain('Tela aberta: Dashboard.')
+  })
+
+  it('corte do hist\u00f3rico: s\u00f3 ao passar do limite, gravado na sess\u00e3o e mantido no turno seguinte', async () => {
+    mocks.budget = 2_000
+    mocks.session = { summary: 'Falamos de produtos.' }
+    mocks.created = [
+      { seq: 0, role: 'user', modelMessages: JSON.stringify([{ role: 'user', content: 'antiga' }]) },
+      { seq: 1, role: 'assistant', modelMessages: JSON.stringify([{ role: 'assistant', content: 'x'.repeat(3_000) }]) },
+      { seq: 2, role: 'user', modelMessages: JSON.stringify([{ role: 'user', content: 'anterior' }]) },
+      { seq: 3, role: 'assistant', modelMessages: JSON.stringify([{ role: 'assistant', content: 'resposta anterior' }]) },
+    ]
+    mocks.script = answer
+    const first = await runTurn()
+    expect(first.assistant.toolStats).toMatchObject({ corteHistorico: true })
+    const cut = mocks.sessionUpdates.find((update) => (update.$set as Record<string, unknown>)?.historyCut)!.$set as { historyCut: { fromSeq: number; summary: string } }
+    expect(cut.historyCut).toMatchObject({ fromSeq: 2, summary: 'Falamos de produtos.' })
+    expect(mocks.messages[0]).toMatchObject({ role: 'user', content: expect.stringContaining('Falamos de produtos.') })
+    const before = mocks.messages
+    const second = await runTurn()
+    expect(second.assistant.toolStats).toMatchObject({ corteHistorico: false })
+    expect(mocks.messages.slice(0, before.length)).toEqual(before)
+  })
+
+  it('modo full mant\u00e9m o cat\u00e1logo completo: sem prepareStep e sem meta-ferramentas', async () => {
     let names: string[] = []
     mocks.script = async function* ({ tools }) {
       names = Object.keys(tools)
@@ -582,7 +644,6 @@ describe('ZC-88: ferramentas sob demanda no turno', () => {
     expect(mocks.prepareStep).toBeUndefined()
     expect(names).toEqual(['produtos_excluir', 'produtos_listar'])
     expect(mocks.instructions).not.toContain('Ferramentas sob demanda')
-    expect(mocks.sessionUpdates.at(-1)!.$set).not.toHaveProperty('loadedTools')
     expect(assistant.toolStats).toMatchObject({ modo: 'full', etapas: 1, ferramentasPorEtapa: [2], tokensEntradaPorEtapa: [999] })
   })
 })

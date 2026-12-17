@@ -14,13 +14,17 @@ describe('linguagem amigável do assistente (sem termos técnicos)', () => {
   })
 
   it('ZC-88: buscar e carregar ferramentas aparecem só com rótulo humano', () => {
-    for (const name of ['ferramentas_buscar', 'ferramentas_carregar']) expect(stepLabelOf({ name, group: 'ferramentas', risk: 'read' })).toBe('Procurando o recurso certo')
+    for (const name of ['ferramentas_buscar', 'ferramenta_executar']) expect(stepLabelOf({ name, group: 'ferramentas', risk: 'read' })).toBe('Procurando o recurso certo')
   })
 
-  it('ZC-88: o conjunto carregado e as contagens do turno não saem nos DTOs', () => {
-    const session = toSessionDto({ _id: 's1', title: 't', summary: '', titleSource: 'auto', status: 'idle', archived: false, messageCount: 2, lastMessageAt: new Date(), createdAt: new Date(), loadedTools: [{ name: 'clientes_listar', lastUsedAt: new Date() }] } as never)
-    const message = toMessageDto({ _id: 'm1', role: 'assistant', kind: 'message', text: 'Ok', status: 'complete', errorCode: null, createdAt: new Date(), parts: [], toolStats: { modo: 'dynamic', buscas: 1 } } as never)
-    for (const forbidden of ['clientes_listar', 'loadedTools', 'toolStats', 'buscas']) expect(JSON.stringify([session, message])).not.toContain(forbidden)
+  it('ZC-88/ZC-91: corte do histórico, estado das instruções e contagens do turno não saem nos DTOs', () => {
+    const session = toSessionDto({
+      _id: 's1', title: 't', summary: '', titleSource: 'auto', status: 'idle', archived: false, messageCount: 2, lastMessageAt: new Date(), createdAt: new Date(),
+      historyCut: { fromSeq: 4, compactBeforeSeq: 6, summary: 'Resumo do corte', omitted: 4, at: new Date() },
+      promptState: { hashes: { base: 'abc123' }, memoryBlock: 'Memória congelada', memoryCompanyId: null },
+    } as never)
+    const message = toMessageDto({ _id: 'm1', role: 'assistant', kind: 'message', text: 'Ok', status: 'complete', errorCode: null, createdAt: new Date(), parts: [{ type: 'tool', id: 'c1', name: 'clientes_listar', group: 'clientes', label: 'Consultando clientes', state: 'done', input: '{}', output: '{}', error: null, errorCode: null, confirmation: null, durationMs: 1 }], toolStats: { modo: 'dynamic', buscas: 1, etapasDetalhe: [{ cacheLido: 900 }] } } as never)
+    for (const forbidden of ['clientes_listar', 'historyCut', 'Resumo do corte', 'promptState', 'Memória congelada', 'toolStats', 'buscas', 'cacheLido']) expect(JSON.stringify([session, message])).not.toContain(forbidden)
   })
 
   it('erros viram frases humanas por código', () => {

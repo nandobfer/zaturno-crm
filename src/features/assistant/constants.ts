@@ -36,6 +36,13 @@ export const ASSISTANT_TITLE_GUARD = 200
 export const ASSISTANT_SUMMARY_GUARD = 2000
 /** Orçamento do histórico enviado ao modelo, em caracteres de JSON (~100 mil tokens). */
 export const ASSISTANT_HISTORY_CHAR_BUDGET = 400_000
+/**
+ * Corte em blocos do histórico (ZC-91): ao passar do orçamento, a janela volta para esta fração dele e o ponto de corte
+ * fica fixo até o orçamento encher de novo (o histórico só cresce no fim entre um corte e outro).
+ */
+export const ASSISTANT_HISTORY_CUT_RATIO = 0.5
+/** Turnos (pessoa + resposta) mantidos inteiros no corte: o anterior e o atual. Os mais antigos têm os resultados compactados. */
+export const ASSISTANT_HISTORY_KEEP_TURNS = 2
 export const ASSISTANT_MESSAGE_MAX = 8000
 /** Sessões listadas por pessoa. */
 export const ASSISTANT_SESSIONS_LIST_LIMIT = 200
@@ -64,8 +71,8 @@ export const ASSISTANT_MEMORY_WRITES_PER_TURN = 5
 export const ASSISTANT_TOOL_OUTPUT_MAX = 30_000
 
 /**
- * Entrega das ferramentas ao modelo (ZC-88): `dynamic` (padrão) começa com o núcleo e as meta-ferramentas de busca e
- * carga; `full` envia o catálogo inteiro em toda etapa, como antes.
+ * Entrega das ferramentas ao modelo: `dynamic` (padrão; ZC-88, lista fixa com proxy na ZC-91) envia só o núcleo e as
+ * meta-ferramentas de busca e execução; `full` envia o catálogo inteiro em toda etapa, como antes.
  */
 export const ASSISTANT_TOOL_LOADING_MODES = ["dynamic", "full"] as const
 export type AssistantToolLoadingMode = (typeof ASSISTANT_TOOL_LOADING_MODES)[number]
@@ -73,15 +80,16 @@ export const ASSISTANT_DEFAULT_TOOL_LOADING: AssistantToolLoadingMode = "dynamic
 export const ASSISTANT_TOOL_LOADING_LABELS: Record<AssistantToolLoadingMode, string> = { dynamic: "Sob demanda", full: "Catálogo completo" }
 /** Meta-ferramentas do modo sob demanda: sempre ligadas (o interruptor fica travado e desligar é recusado). */
 export const ASSISTANT_TOOL_SEARCH = "ferramentas_buscar"
-export const ASSISTANT_TOOL_LOAD = "ferramentas_carregar"
-export const ASSISTANT_DISCOVERY_TOOLS: readonly string[] = [ASSISTANT_TOOL_SEARCH, ASSISTANT_TOOL_LOAD]
-/** Teto do conjunto carregado por conversa (o excesso sai pelo LRU ao fim do turno). */
-export const ASSISTANT_DYNAMIC_TOOLS_CAP = 40
-/** Ferramentas novas carregadas por turno (busca + carga). */
-export const ASSISTANT_DYNAMIC_MAX_LOADS_PER_TURN = 24
-/** Resultados por busca e quantos deles a busca já deixa ativos. */
-export const ASSISTANT_DYNAMIC_SEARCH_LIMIT = 10
-export const ASSISTANT_DYNAMIC_SEARCH_AUTOLOAD = 8
+/** Ferramenta-proxy (ZC-91): executa pelo nome qualquer ferramenta permitida no turno, com a entrada do esquema da busca. */
+export const ASSISTANT_TOOL_EXECUTE = "ferramenta_executar"
+export const ASSISTANT_DISCOVERY_TOOLS: readonly string[] = [ASSISTANT_TOOL_SEARCH, ASSISTANT_TOOL_EXECUTE]
+/**
+ * Nomes aposentados (ZC-91): saem das ferramentas desligadas e dos ajustes de confirmação gravados, para a configuração
+ * antiga continuar salvando. Podem aparecer no histórico de conversas antigas.
+ */
+export const ASSISTANT_RETIRED_TOOLS: readonly string[] = ["ferramentas_carregar", "tela_elementos_listar"]
+/** Resultados por busca, cada um com o esquema de entrada. */
+export const ASSISTANT_DYNAMIC_SEARCH_LIMIT = 6
 
 /** Eventos no canal privado da pessoa (`private-user-{userId}`): `{ id }`, sem conteúdo. */
 export const ASSISTANT_SESSION_UPDATED_EVENT = "assistant-session-updated"
@@ -130,10 +138,17 @@ export const ASSISTANT_LANGUAGE_RULES = `## Como falar com a pessoa
 - Quando algo falhar, diga em uma frase o que não deu certo e o que a pessoa pode fazer, sem detalhes técnicos.
 - Nunca diga que não pode fazer algo que as suas ferramentas permitem, e nunca invente condições ou requisitos para uma ação. Se faltar uma capacidade de fato, diga qual falta.`
 
-/** Realce na tela (ZC-24): o agente aponta em vez de só descrever, mas nunca às cegas. */
-export const ASSISTANT_SCREEN_RULES = `## Mostrar na tela
+/** Realce na tela (ZC-24; tela sob demanda na ZC-91): o agente aponta em vez de só descrever, mas nunca às cegas. */
+export const ASSISTANT_SCREEN_RULES = `## Tela da pessoa
+- Consulte a tela (tela_consultar) só quando o pedido for sobre ela: "aqui", "nesta tela", "onde fica", "não acho o botão". Nunca comente a tela por iniciativa própria.
 - Quando a pessoa perguntar onde fica algo que está visível na tela dela, destaque o elemento com uma legenda curta em primeira pessoa e diga em uma frase onde olhar.
-- Só destaque elementos da lista de elementos visíveis da tela. Se o elemento não estiver na tela, for de outra tela ou a pessoa não puder vê-lo, explique em texto o caminho (menu, aba, botão), sem destacar.`
+- Só destaque elementos visíveis devolvidos pela consulta da tela. Se o elemento não estiver na tela, for de outra tela ou a pessoa não puder vê-lo, explique em texto o caminho (menu, aba, botão), sem destacar.`
+
+/** Conduta fixa (ZC-91): fora do texto editável pelo administrador, igual em todos os turnos (não quebra o cache). */
+export const ASSISTANT_CONDUCT_RULES = `## Ritmo da conversa
+- Cumprimento ou conversa sem pedido: responda em no máximo 2 frases, sem usar ferramentas e sem oferecer um passeio pelo CRM.
+- Lista grande: filtre ou gere um relatório ou planilha em vez de paginar. Se precisar de mais de 2 páginas, gere o relatório.
+- Documentação do CRM: busque uma vez e não releia o mesmo documento na mesma resposta.`
 
 /** Rótulo humano do passo, por domínio da ferramenta (o nome da ferramenta nunca aparece no chat). */
 export const ASSISTANT_DOMAIN_LABELS: Record<string, { read: string; write: string }> = {

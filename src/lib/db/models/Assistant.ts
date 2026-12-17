@@ -38,12 +38,33 @@ export interface IAssistantSession {
     tipo?: "conversa" | "guia"
     guiaId?: Types.ObjectId | null
     /**
-     * Ferramentas carregadas sob demanda nesta conversa (ZC-88), na ordem de carga (é a ordem em que vão ao provedor).
-     * Revalidadas pelo perfil a cada turno; teto com LRU. Só servidor: nunca entra em DTO, stream ou evento.
+     * Corte em blocos do histórico (ZC-91): fica fixo até o próximo corte, então o histórico enviado só cresce no fim.
+     * Só servidor: nunca entra em DTO, stream ou evento.
      */
-    loadedTools?: { name: string; lastUsedAt: Date }[]
+    historyCut?: IAssistantHistoryCut | null
+    /** Estado das instruções do turno anterior (ZC-91): hashes por componente e o bloco de memórias congelado. Só servidor. */
+    promptState?: IAssistantPromptState | null
     createdAt: Date
     updatedAt: Date
+}
+
+export interface IAssistantHistoryCut {
+    /** Primeira mensagem (`seq`) enviada ao modelo; as anteriores viram o resumo. */
+    fromSeq: number
+    /** Mensagens com `seq` menor têm os resultados de ferramentas trocados por um aviso curto. */
+    compactBeforeSeq: number
+    /** Cópia do resumo da conversa no momento do corte (não muda até o próximo corte). */
+    summary: string
+    omitted: number
+    at: Date
+}
+
+export interface IAssistantPromptState {
+    /** Hash (sha-256) de cada componente das instruções e da lista de ferramentas: nunca o texto. */
+    hashes: Record<string, string>
+    /** Bloco de memórias congelado na conversa (relido no 1º turno, no corte e na troca de empresa). */
+    memoryBlock: string
+    memoryCompanyId: string | null
 }
 
 const sessionSchema = new Schema<IAssistantSession>(
@@ -64,7 +85,8 @@ const sessionSchema = new Schema<IAssistantSession>(
         lastMessageAt: { type: Date, default: () => new Date() },
         tipo: { type: String, enum: ["conversa", "guia"], default: "conversa" },
         guiaId: { type: Schema.Types.ObjectId, ref: "Guide", default: null },
-        loadedTools: { type: [{ name: String, lastUsedAt: Date, _id: false }], default: [] },
+        historyCut: { type: Schema.Types.Mixed, default: null },
+        promptState: { type: Schema.Types.Mixed, default: null },
     },
     { collection: "assistant_sessions", timestamps: true },
 )
@@ -120,9 +142,22 @@ export interface IAssistantMessage {
     usage: { inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null
     durationMs: number | null
     model: string | null
-    /** Contagens do turno sobre a entrega das ferramentas (ZC-88): só números, nunca nomes; fora do DTO. */
+    /** Contagens do turno sobre a entrega das ferramentas (ZC-88/ZC-91): só números e códigos, nunca nomes; fora do DTO. */
     toolStats?: IAssistantToolStats | null
     createdAt: Date
+}
+
+/** Uma etapa do turno (uma chamada ao provedor), em ms e tokens. `null` quando o provedor não informa. */
+export interface IAssistantStepStats {
+    /** Do início da etapa ao primeiro trecho do provedor (raciocínio, texto ou ferramenta). */
+    primeiroTrechoMs: number | null
+    /** Do início da etapa ao primeiro texto visível. */
+    primeiroTextoMs: number | null
+    duracaoMs: number | null
+    entrada: number | null
+    cacheLido: number | null
+    raciocinio: number | null
+    saida: number | null
 }
 
 export interface IAssistantToolStats {
@@ -130,12 +165,24 @@ export interface IAssistantToolStats {
     etapas: number
     ferramentasPorEtapa: number[]
     tokensEntradaPorEtapa: number[]
-    carregadasNoInicio: number
-    carregadasNoTurno: number
     buscas: number
-    cargas: number
-    descartadasNaRevalidacao: number
     chamadasMcpExterno: number
+    /** ZC-91: detalhe por etapa e dados do turno. */
+    etapasDetalhe?: IAssistantStepStats[]
+    /** Preparo do app antes da 1ª chamada ao provedor. */
+    preparoMs?: number | null
+    corteHistorico?: boolean
+    instrucoesMudaram?: boolean
+    ferramentasMudaram?: boolean
+    /** Componentes que mudaram em relação ao turno anterior (`empresa`, `memorias`, `base`, `skills`, `catalogo`, `ferramentas`). */
+    motivosMudanca?: string[]
+    execucoes?: number
+    execucoesInvalidas?: number
+    /** ZC-88 (registros antigos). */
+    carregadasNoInicio?: number
+    carregadasNoTurno?: number
+    cargas?: number
+    descartadasNaRevalidacao?: number
 }
 
 const messageSchema = new Schema<IAssistantMessage>(

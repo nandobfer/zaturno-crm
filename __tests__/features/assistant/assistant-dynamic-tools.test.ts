@@ -3,8 +3,8 @@ import { buildAuthContext } from '@/lib/auth/context'
 import { makeUser } from '../../helpers/auth'
 
 /**
- * Ferramentas sob demanda do Agente Assistente (ZC-88) com o catálogo REAL (`MCP_TOOLS`): a busca e a carga só
- * alcançam o que o perfil permite e o administrador não desligou; MCP externo só pelos perfis liberados e conectando
+ * Ferramentas sob demanda do Agente Assistente (ZC-88; lista fixa com proxy na ZC-91) com o catálogo REAL (`MCP_TOOLS`):
+ * a busca e a execução pela proxy só alcançam o que o perfil permite e o administrador não desligou; MCP externo só pelos perfis liberados e conectando
  * só na primeira chamada.
  */
 
@@ -27,22 +27,23 @@ vi.mock('@/features/assistant/server/mcp', async () => {
 
 import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { MCP_TOOLS } from '@/features/mcp/tools'
-import { appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
+import { appModelInput, appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
-import { createAssistantDynamicTurn, screenDomainHint } from '@/features/assistant/server/dynamic-tools'
+import { createAssistantDynamicTurn, screenDomainOf } from '@/features/assistant/server/dynamic-tools'
 
 const identity: TurnIdentity = { userId: '999999999999999999999999', authId: 'auth-1', sessionId: 'abcabcabcabcabcabcabcabc', displayName: 'Agente', companySlug: null, companyId: null }
 const policy = { disabledTools: [] as string[], confirmationOverrides: {} as Record<string, boolean> }
-const UNAVAILABLE = 'não encontrada ou indisponível para você'
+const UNAVAILABLE = { erro: 'TOOL_UNAVAILABLE: ferramenta não encontrada ou indisponível para você.' }
 
-function turnFor(roles: string[], settings = policy, extra: TurnTool[] = []) {
+function turnFor(roles: string[], settings = policy, extra: TurnTool[] = [], screenPath: string | null = null) {
   const auth = buildAuthContext(makeUser(roles))
   const tools = [...appToolsFor(auth, settings, identity), ...memoryToolsFor(settings, identity), ...screenToolsFor(settings, identity, null, () => undefined), ...extra]
-  return createAssistantDynamicTurn({ tools, servers: [], persisted: [], settings })
+  return createAssistantDynamicTurn({ tools, servers: [], settings, screenPath })
 }
 
 const run = async (tool: TurnTool, input: Record<string, unknown>) => JSON.parse((await tool.run(input)).text) as Record<string, unknown>
 const meta = (turn: ReturnType<typeof turnFor>, name: string) => turn.metaTools.find((tool) => tool.name === name)!
+type Found = { encontradas: Array<{ nome: string; resumo: string; esquema: Record<string, unknown> } & Record<string, unknown>> }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -50,55 +51,90 @@ beforeEach(() => {
   mocks.connect.mockImplementation(async () => ({ callTool: mocks.callTool, close: mocks.close }))
 })
 
-describe('ferramentas sob demanda com o catálogo real', () => {
-  it('a primeira etapa do admin leva só o núcleo e as meta-ferramentas (dezenas, não centenas)', () => {
+describe('ferramentas sob demanda com o catálogo real (ZC-91: lista fixa + proxy)', () => {
+  it('a lista do admin é o núcleo + busca + proxy (dezenas, não centenas), sem ferramenta de domínio', () => {
     const turn = turnFor(['admin'])
-    const first = turn.controller.prepareStep().activeTools
-    expect(first.length).toBeLessThan(20)
-    for (const name of ['conta_resumo', 'empresas_listar_minhas', 'list_app_docs', 'memorias_consultar', 'tela_destacar', 'ferramentas_buscar', 'ferramentas_carregar']) expect(first).toContain(name)
-    expect(first).not.toContain('clientes_listar')
-    // Catálogo do prompt: domínios do perfil com a quantidade, sem os do núcleo.
+    expect(turn.coreNames.length).toBeLessThan(20)
+    for (const name of ['conta_resumo', 'empresas_listar_minhas', 'list_app_docs', 'memorias_consultar', 'tela_consultar', 'tela_destacar', 'ferramentas_buscar', 'ferramenta_executar']) expect(turn.coreNames).toContain(name)
+    expect(turn.coreNames.slice(-2)).toEqual(['ferramentas_buscar', 'ferramenta_executar'])
+    expect(turn.coreNames).not.toContain('clientes_listar')
     const configuracoes = MCP_TOOLS.filter((tool) => tool.dominio === 'configuracoes').length
     expect(turn.domains.find((domain) => domain.id === 'configuracoes')?.count).toBe(configuracoes)
     expect(turn.domains.map((domain) => domain.id)).not.toContain('geral')
+    expect(turn.promptBlock).toContain('ferramenta_executar')
+    expect(turn.promptBlock).not.toContain('clientes_listar')
   })
 
-  it('a busca só lista o que o perfil permite, e carregar o proibido dá o mesmo erro do inexistente', async () => {
+  it('a busca só lista o que o perfil permite, e executar o proibido dá o mesmo erro do inexistente', async () => {
     const turn = turnFor(['vendedor'])
-    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'excluir usuário' })) as { encontradas: Array<{ nome: string }> }
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'excluir usuário' })) as Found
     expect(found.encontradas.map((hit) => hit.nome)).not.toContain('usuarios_excluir')
     expect(turn.domains.map((domain) => domain.id)).not.toContain('usuarios')
-    const loaded = await run(meta(turn, 'ferramentas_carregar'), { nomes: ['usuarios_excluir', 'ferramenta_que_nao_existe'] })
-    expect(loaded).toEqual({ carregadas: [], indisponiveis: [{ nome: 'usuarios_excluir', motivo: UNAVAILABLE }, { nome: 'ferramenta_que_nao_existe', motivo: UNAVAILABLE }] })
-    expect(turn.controller.activeNames()).not.toContain('usuarios_excluir')
+    const proibida = await run(meta(turn, 'ferramenta_executar'), { nome: 'usuarios_excluir', entrada: {} })
+    const inexistente = await run(meta(turn, 'ferramenta_executar'), { nome: 'ferramenta_que_nao_existe', entrada: {} })
+    expect(proibida).toEqual(UNAVAILABLE)
+    expect(inexistente).toEqual(UNAVAILABLE)
+    expect(turn.resolve('usuarios_excluir')).toBeNull()
   })
 
-  it('a desligada pelo administrador não aparece na busca nem carrega', async () => {
+  it('a desligada pelo administrador não aparece na busca nem executa', async () => {
     const turn = turnFor(['admin'], { ...policy, disabledTools: ['clientes_listar'] })
-    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'listar clientes', dominio: 'clientes' })) as { encontradas: Array<{ nome: string }> }
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'listar clientes', dominio: 'clientes' })) as Found
     expect(found.encontradas.length).toBeGreaterThan(0)
     expect(found.encontradas.map((hit) => hit.nome)).not.toContain('clientes_listar')
-    expect(await run(meta(turn, 'ferramentas_carregar'), { nomes: ['clientes_listar'] })).toMatchObject({ indisponiveis: [{ nome: 'clientes_listar', motivo: UNAVAILABLE }] })
+    expect(await run(meta(turn, 'ferramenta_executar'), { nome: 'clientes_listar', entrada: {} })).toEqual(UNAVAILABLE)
   })
 
-  it('a busca devolve nome, título, resumo e risco, sem schema, e já ativa os primeiros', async () => {
+  it('a busca devolve nome, título, resumo, risco e o esquema de entrada pela regra única, sem confirmar', async () => {
     const turn = turnFor(['admin'])
-    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'criar tarefa na agenda' })) as { encontradas: Array<Record<string, unknown>>; carregadas: string[] }
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'excluir contato do cliente' })) as Found
     expect(found.encontradas.length).toBeGreaterThan(0)
-    for (const hit of found.encontradas) expect(Object.keys(hit).sort()).toEqual(['nome', 'resumo', 'risco', 'titulo'])
-    expect(found.carregadas.length).toBeGreaterThan(0)
-    expect(turn.controller.prepareStep().activeTools).toEqual(expect.arrayContaining(found.carregadas))
+    expect(found.encontradas.length).toBeLessThanOrEqual(6)
+    for (const hit of found.encontradas) expect(Object.keys(hit).sort()).toEqual(['esquema', 'nome', 'resumo', 'risco', 'titulo'])
+    const excluir = found.encontradas.find((hit) => hit.nome === 'clientes_contato_excluir')!
+    const tool = MCP_TOOLS.find((item) => item.name === 'clientes_contato_excluir')!
+    expect(tool.risco).toBe('destructive')
+    expect(excluir.esquema).toEqual(toolJsonSchema(appModelInput(tool)))
+    expect(JSON.stringify(excluir.esquema)).not.toContain('confirmar')
+  })
+
+  it('a busca dá preferência ao domínio da tela aberta, sem avisar o modelo', async () => {
+    const consulta = { consulta: 'listar' }
+    const semTela = (await run(meta(turnFor(['admin']), 'ferramentas_buscar'), consulta)) as Found
+    const naCampanha = (await run(meta(turnFor(['admin'], policy, [], '/acme/campanhas'), 'ferramentas_buscar'), consulta)) as Found
+    expect(naCampanha.encontradas[0]!.nome).toMatch(/^campanhas_/)
+    expect(semTela.encontradas[0]!.nome).not.toMatch(/^campanhas_/)
+    expect(JSON.stringify(naCampanha)).not.toContain('tela')
+  })
+
+  it('executar valida a entrada pelo Zod da ferramenta real: INVALID_INPUT com campos e esquema', async () => {
+    const turn = turnFor(['admin'])
+    const result = await meta(turn, 'ferramenta_executar').run({ nome: 'clientes_contato_excluir', entrada: { id: 5 } })
+    expect(result).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
+    const parsed = JSON.parse(result.text) as { campos: Array<{ campo: string }>; esquema: Record<string, unknown> }
+    expect(parsed.campos.map((item) => item.campo)).toContain('id')
+    expect(parsed.esquema).toMatchObject({ type: 'object' })
+    expect(turn.metrics()).toEqual({ buscas: 0, execucoes: 1, execucoesInvalidas: 1 })
+  })
+
+  it('executar chama a ferramenta REAL pelo caminho informado, com a entrada recebida', async () => {
+    const executed: Array<[string, unknown]> = []
+    const auth = buildAuthContext(makeUser(['admin']))
+    const tools = appToolsFor(auth, policy, identity)
+    const turn = createAssistantDynamicTurn({ tools, servers: [], settings: policy, execute: async (tool, args) => (executed.push([tool.name, args]), { ok: true, code: null, text: '"ok"' }) })
+    expect(await meta(turn, 'ferramenta_executar').run({ nome: 'clientes_listar', entrada: { busca: 'Ana' } })).toMatchObject({ ok: true })
+    expect(executed).toEqual([['clientes_listar', { busca: 'Ana' }]])
   })
 
   it('a busca indexa a descrição completa: termo depois da primeira frase acha a ferramenta', async () => {
     const turn = turnFor(['admin'])
-    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'classificador_oportunidades', dominio: 'relatorios' })) as { encontradas: Array<{ nome: string; resumo: string }> }
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'classificador_oportunidades', dominio: 'relatorios' })) as Found
     expect(found.encontradas.map((hit) => hit.nome)).toContain('relatorio_pdf_gerar')
     expect(found.encontradas.find((hit) => hit.nome === 'relatorio_pdf_gerar')!.resumo).not.toContain('classificador_oportunidades')
   })
 
   it('as meta-ferramentas nunca pedem confirmação, mesmo com o ajuste ligado', () => {
-    const turn = turnFor(['admin'], { ...policy, confirmationOverrides: { ferramentas_buscar: true, ferramentas_carregar: true } })
+    const turn = turnFor(['admin'], { ...policy, confirmationOverrides: { ferramentas_buscar: true, ferramenta_executar: true } })
     for (const tool of turn.metaTools) expect(tool.confirms).toBe(false)
   })
 
@@ -107,13 +143,10 @@ describe('ferramentas sob demanda com o catálogo real', () => {
     for (const tool of turn.metaTools) expect(toolJsonSchema(tool.modelInput as Parameters<typeof toolJsonSchema>[0])).toMatchObject({ type: 'object' })
   })
 
-  it('a dica da tela aberta aponta o domínio só se a pessoa tiver ferramentas nele', () => {
-    const admin = turnFor(['admin'])
-    expect(screenDomainHint({ caminho: '/acme/clientes/abc', alvos: [] }, admin.domains)).toContain('Clientes (clientes)')
-    expect(screenDomainHint({ caminho: '/acme/inexistente', alvos: [] }, admin.domains)).toBe('')
-    const none = turnFor([])
-    expect(screenDomainHint({ caminho: '/administracao/auditoria', alvos: [] }, admin.domains)).toContain('(auditoria)')
-    expect(screenDomainHint({ caminho: '/administracao/auditoria', alvos: [] }, none.domains)).toBe('')
+  it('o domínio da tela vem do segundo segmento do caminho', () => {
+    expect(screenDomainOf('/acme/clientes/abc')).toBe('clientes')
+    expect(screenDomainOf('/administracao/auditoria')).toBe('auditoria')
+    expect(screenDomainOf('/acme/inexistente')).toBeNull()
   })
 })
 
@@ -209,7 +242,7 @@ describe('MCP externo sob demanda', () => {
     const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
     expect(mcp.tools[0]!.description).not.toContain('op_faturar_lote_zc88')
     const auth = buildAuthContext(makeUser(['vendedor']))
-    const turn = createAssistantDynamicTurn({ tools: [...appToolsFor(auth, policy, identity), ...mcp.tools], servers: mcp.servers, persisted: [], settings: policy })
+    const turn = createAssistantDynamicTurn({ tools: [...appToolsFor(auth, policy, identity), ...mcp.tools], servers: mcp.servers, settings: policy })
     const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'op_faturar_lote_zc88', dominio: 'mcp:erp' })) as { encontradas: Array<{ nome: string; resumo: string }> }
     expect(found.encontradas.map((hit) => hit.nome)).toEqual(['mcp_erp_pedidos'])
     expect(found.encontradas[0]!.resumo).toBe('Lista os pedidos do ERP.')
@@ -219,10 +252,23 @@ describe('MCP externo sob demanda', () => {
     mocks.servers = [server(['vendedor'])]
     const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
     const auth = buildAuthContext(makeUser(['vendedor']))
-    const turn = createAssistantDynamicTurn({ tools: [...appToolsFor(auth, policy, identity), ...mcp.tools], servers: mcp.servers, persisted: [], settings: policy })
+    const turn = createAssistantDynamicTurn({ tools: [...appToolsFor(auth, policy, identity), ...mcp.tools], servers: mcp.servers, settings: policy })
     const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'pedidos', dominio: 'mcp:erp' })) as { encontradas: Array<{ nome: string }> }
     expect(found.encontradas.map((hit) => hit.nome)).toContain('mcp_erp_pedidos')
     expect(turn.domains.at(-1)).toMatchObject({ id: 'mcp:erp', label: 'ERP', count: 2 })
     expect(mocks.connect).not.toHaveBeenCalled()
+  })
+
+  it('executar pela proxy: o esquema vem da lista sincronizada e a conexão só abre na chamada', async () => {
+    mocks.servers = [server(['vendedor'])]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'pedidos', dominio: 'mcp:erp' })) as Found
+    expect(found.encontradas[0]).toMatchObject({ nome: 'mcp_erp_pedidos', esquema: { type: 'object' } })
+    expect(mocks.connect).not.toHaveBeenCalled()
+    expect(await meta(turn, 'ferramenta_executar').run({ nome: 'mcp_erp_pedidos', entrada: {} })).toMatchObject({ ok: true, text: 'ok' })
+    expect(mocks.connect).toHaveBeenCalledTimes(1)
+    expect(mocks.callTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'pedidos', arguments: {} }))
+    await mcp.close()
   })
 })

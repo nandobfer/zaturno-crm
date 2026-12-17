@@ -220,7 +220,7 @@ async function assertSearchEngineReady(next: GarimpeiroFeatureSettings): Promise
 
 export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: SettingsOf<F>, actor: { userId: string; authId?: string }): Promise<AiFeatureDto<SettingsOf<F>>> {
     const def = FEATURES[feature] as FeatureDef<SettingsOf<F>>
-    const next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackList(input)))
+    let next = def.schema.parse(withAssistantAvatarDefaults(feature, withFallbackList(input)))
     const before = await loadAiFeature(feature)
     if (feature === "sales-agent") await assertJevReady(next as SalesAgentFeatureSettings, before.settings as SalesAgentFeatureSettings)
     if (feature === "garimpeiro") {
@@ -229,7 +229,9 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     }
     if (feature === "assistant") {
         // Import dinâmico: o catálogo do assistente alcança o registro de ferramentas do MCP (evita ciclo de módulos).
-        const { assertKnownAssistantTools } = await import("@/features/assistant/server/tool-catalog")
+        const { assertKnownAssistantTools, withoutRetiredAssistantTools } = await import("@/features/assistant/server/tool-catalog")
+        // Nomes aposentados (ZC-91) saem antes de validar: a configuração gravada antes continua salvando.
+        next = withoutRetiredAssistantTools(next as AssistantFeatureSettings) as SettingsOf<F>
         assertKnownAssistantTools(next as AssistantFeatureSettings)
     }
     if (feature === "classificador-affinities") {

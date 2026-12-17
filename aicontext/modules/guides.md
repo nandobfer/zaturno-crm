@@ -117,10 +117,11 @@ do guia com `tela.guia` (guia, versão, passo, título e texto do passo) e o pai
 ## Realce pedido pelo agente (só no assistente)
 
 - O navegador manda com cada mensagem `tela: { caminho, alvos: ids visíveis (≤ 100), guia? }` (`currentScreenContext`).
-  O runner junta ao fim da mensagem da pessoa: tela aberta, elementos visíveis e o guia/passo à vista
+  Nas conversas a tela é **consultada sob demanda** (ZC-91): nada dela vai no contexto do turno. Nas sessões de guia, o
+  runner grava no fim da mensagem da pessoa a tela aberta, os elementos visíveis e o guia/passo à vista
   (`screenContextBlock`).
-- Ferramentas próprias (`server/screen-tools.ts`): `tela_elementos_listar` (elementos da tela que o perfil vê, com
-  `visivel`) e `tela_destacar` (`alvos` 1–5, `legenda` ≤ 140). O destaque só passa com elemento do catálogo, da tela
+- Ferramentas próprias (`server/screen-tools.ts`): `tela_consultar` (`screenSnapshot`: título, rota, elementos
+  visíveis que o perfil vê e o passo do guia; só quando o pedido é sobre a tela) e `tela_destacar` (`alvos` 1–5, `legenda` ≤ 140). O destaque só passa com elemento do catálogo, da tela
   aberta, visível e permitido (`checkHighlight`); senão o erro traz o motivo e o agente explica em texto. Passou:
   auditoria `DestaqueTela`/`DESTACAR` (com a empresa) e a linha NDJSON `client-action`
   `{ kind: "highlight", alvos, legenda }`, **não persistida** (reabrir a conversa não refaz o realce). Seguem a política

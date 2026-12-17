@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_FEATURE_IDS, AI_FEATURE_LABELS, AI_TABS } from '@/features/ai/constants'
 import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
 import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX } from '@/features/assistant/constants'
-import { assertKnownAssistantTools, assistantToolMetas } from '@/features/assistant/server/tool-catalog'
+import { ASSISTANT_TOOL_NAMES, assertKnownAssistantTools, assistantToolMetas, withoutRetiredAssistantTools } from '@/features/assistant/server/tool-catalog'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import { ASSISTANT_DOMAIN_LABELS } from '@/features/assistant/constants'
 import { ASSISTANT_OWN_GROUP_LABELS, buildAssistantToolTree, confirmationLocked, enableLocked, nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
@@ -81,11 +81,11 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(parsed.success && parsed.data.toolLoading).toBe('dynamic')
   })
 
-  it('ZC-88: metadados das meta-ferramentas (grupo próprio com rótulo nos dois mapas, leitura, sem permissão, sem confirmação) e sempre ligadas', () => {
+  it('ZC-88/ZC-91: metadados das meta-ferramentas (busca e proxy: grupo próprio com rótulo nos dois mapas, leitura, sem permissão, sem confirmação) e sempre ligadas', () => {
     const metas = assistantToolMetas().filter((tool) => tool.group === 'ferramentas')
     expect(metas.map(({ name, group, risk, permissions }) => ({ name, group, risk, permissions }))).toEqual([
       { name: 'ferramentas_buscar', group: 'ferramentas', risk: 'read', permissions: [] },
-      { name: 'ferramentas_carregar', group: 'ferramentas', risk: 'read', permissions: [] },
+      { name: 'ferramenta_executar', group: 'ferramentas', risk: 'read', permissions: [] },
     ])
     for (const meta of metas) {
       expect(toolConfirms(meta, {})).toBe(false)
@@ -97,11 +97,23 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(buildAssistantToolTree(metas)[0]!.label).toBe('Descoberta de ferramentas')
     expect(enableLocked({ name: 'clientes_listar' })).toBe(false)
     expect(() => assertKnownAssistantTools({ disabledTools: ['ferramentas_buscar'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
-    // Pedir confirmação nelas é recusado (não há execução confirmada para buscar ou carregar) e ignorado no turno.
-    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_carregar: true } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
+    // Pedir confirmação nelas é recusado (a confirmação é a da ferramenta real) e ignorado no turno.
+    expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramenta_executar: true } })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
+    expect(() => assertKnownAssistantTools({ disabledTools: ['ferramenta_executar'], confirmationOverrides: {} })).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_LOCKED' }))
+    expect(toolConfirms({ name: 'ferramenta_executar', risk: 'read' }, { ferramenta_executar: true })).toBe(false)
     expect(() => assertKnownAssistantTools({ disabledTools: [], confirmationOverrides: { ferramentas_buscar: false } })).not.toThrow()
     expect(toolConfirms({ name: 'ferramentas_buscar', risk: 'read' }, { ferramentas_buscar: true })).toBe(false)
     expect(nextConfirmationOverrides({ name: 'ferramentas_buscar', risk: 'read' }, {}, true)).toEqual({})
+  })
+
+  it('ZC-91: nomes aposentados saem da configuração gravada antes de validar (salvar continua funcionando)', () => {
+    const legacy = { disabledTools: ['tela_elementos_listar', 'clientes_listar'], confirmationOverrides: { ferramentas_carregar: false, tarefas_criar: true } }
+    expect(() => assertKnownAssistantTools(legacy)).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_NOT_FOUND' }))
+    const cleaned = withoutRetiredAssistantTools(legacy)
+    expect(cleaned).toEqual({ disabledTools: ['clientes_listar'], confirmationOverrides: { tarefas_criar: true } })
+    expect(() => assertKnownAssistantTools(cleaned)).not.toThrow()
+    expect(ASSISTANT_TOOL_NAMES.has('ferramentas_carregar')).toBe(false)
+    expect(ASSISTANT_TOOL_NAMES.has('tela_elementos_listar')).toBe(false)
   })
 
   it('as demais seguem o ajuste: padrão sem confirmação; o ajuste igual ao padrão sai da lista', () => {

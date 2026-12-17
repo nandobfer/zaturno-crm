@@ -22,7 +22,7 @@ vi.mock('@/lib/ai/catalog', () => ({ isAiProviderConfigured: vi.fn(async (id: st
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findOne: (query: { feature: string }) => ({ lean: async () => mocks.docs[query.feature] ?? mocks.doc }), updateOne: mocks.updateOne } }))
 // O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
 // catálogo tem cobertura própria). Sem este mock o teste passa dos 5 s em runner de CI carregado.
-vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn() }))
+vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn(), withoutRetiredAssistantTools: <T,>(settings: T) => settings }))
 // ZC-85: a prontidão dos motores é a real (`@/lib/web-search/readiness`); só a chave do Exa.ai vem do mock.
 vi.mock('@/lib/integrations/config', async (importOriginal) => ({ ...(await importOriginal<object>()), getIntegration: vi.fn(async () => ({ values: mocks.exaConfigured ? { apiKey: 'exa-key' } : {} })) }))
 

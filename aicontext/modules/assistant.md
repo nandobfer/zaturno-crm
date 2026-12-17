@@ -35,11 +35,13 @@ tela e na API.
 | `provider`/`model`/`variant`/`temperature`/`maxOutputTokens`/`fallbacks` | Iguais aos demais usos (`fallbacks` = lista ordenada de reservas, ZC-44). Só aceita provedor que executa ferramentas (`supportsTools`), inclusive em cada reserva |
 | `title` + `titleInstructions` | Subagente de título e resumo (`provider: null` = usa o principal) |
 | `instructions` | Instruções-base, até 8.000 caracteres |
-| `toolLoading` | **Entrega das ferramentas** (ZC-88), em Geral › Entrega das ferramentas (`OptionTabs`): `dynamic` (**Sob demanda**, padrão) começa com o núcleo e as meta-ferramentas de busca e carga; `full` (**Catálogo completo**) envia todas as ferramentas permitidas em toda etapa, como antes. Configuração salva antes do campo lê o padrão. Serve para medir antes/depois e voltar atrás sem deploy; só pela tela (`agente_assistente_config_ler` mostra, `agente_assistente_config_salvar` não aceita). Ver "Ferramentas sob demanda" |
-| `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada. As meta-ferramentas `ferramentas_buscar` e `ferramentas_carregar` ficam **sempre ligadas** e **nunca pedem confirmação** (interruptores travados; desligar ou pedir confirmação → 400 `ASSISTANT_TOOL_LOCKED`) |
+| `toolLoading` | **Entrega das ferramentas** (ZC-88), em Geral › Entrega das ferramentas (`OptionTabs`): `dynamic` (**Sob demanda**, padrão) envia uma lista **fixa** durante a conversa: o núcleo, a busca e a ferramenta-proxy (ZC-91); `full` (**Catálogo completo**) envia todas as ferramentas permitidas em toda etapa, como antes. Configuração salva antes do campo lê o padrão. Serve para medir antes/depois e voltar atrás sem deploy; só pela tela (`agente_assistente_config_ler` mostra, `agente_assistente_config_salvar` não aceita). Ver "Ferramentas sob demanda" |
+| `disabledTools` | Guarda as ferramentas **desligadas**, então ferramenta nova nasce ligada. As meta-ferramentas `ferramentas_buscar` e `ferramenta_executar` ficam **sempre ligadas** e **nunca pedem confirmação própria** (interruptores travados; desligar ou pedir confirmação → 400 `ASSISTANT_TOOL_LOCKED`) |
 | `confirmationOverrides` | Ajuste de "pede confirmação" por ferramenta que não é irreversível (padrão: não pede). As irreversíveis (`destructive`: excluir, enviar ao cliente, disparar/abortar campanha) **sempre pedem**: o ajuste é ignorado (`toolConfirms`) e gravar `false` nelas → 400 `ASSISTANT_CONFIRMATION_LOCKED`; na tela o interruptor fica travado |
 
-Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`.
+Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`. Os nomes
+aposentados na ZC-91 (`ferramentas_carregar`, `tela_elementos_listar`) saem da configuração gravada antes de validar
+(`withoutRetiredAssistantTools`), então salvar continua funcionando.
 
 ### Avatar das respostas (ZC-32)
 
@@ -79,15 +81,15 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - O catálogo do assistente (`server/tool-catalog.ts`) é `MCP_TOOLS` mais as ferramentas próprias:
   - `memorias_consultar`, `memoria_ler`, `memoria_lembrar`;
   - `skill_carregar`, `skill_ler_arquivo`;
-  - `tela_elementos_listar`, `tela_destacar`;
-  - `ferramentas_buscar`, `ferramentas_carregar` (grupo "Descoberta de ferramentas", ZC-88).
+  - `tela_consultar`, `tela_destacar`;
+  - `ferramentas_buscar`, `ferramenta_executar` (grupo "Descoberta de ferramentas", ZC-88/ZC-91).
 - **Schema para o modelo**: o turno (`runner.ts`) sempre entrega **JSON Schema** ao `dynamicTool`, convertido
   antes de chamar o provedor pela regra única do MCP (`toolJsonSchema`; datas como string `date-time`, ver
   `mcp.md`) e guardado por processo (`cachedSchema`, chave `app:<nome>`, `own:<nome>` ou
   `mcp:<servidor>:<sincronização>:<nome>`). Uma ferramenta cujo schema não converte **fica fora do turno** com log de
   erro (nome da ferramenta); o turno segue e a reserva não é gasta. Nenhuma ferramenta derruba o turno inteiro. No
-  modo sob demanda a conversão só acontece para o núcleo e para o que é carregado; a quebrada vira "indisponível" na
-  carga.
+  modo sob demanda a conversão só acontece para o núcleo e para o que a busca ou a proxy tocar; a quebrada fica fora do
+  conjunto da proxy (mesmo erro de inexistente).
 - **Lista do turno** (`server/turn-tools.ts`): `personCanUse(tool, auth)` (qualquer uma das permissões basta),
   menos as desligadas pelo administrador. Com uma empresa aberta, `auth` é o perfil da empresa (ZC-17). Sem
   nenhuma permissão, sobram só as ferramentas sem dado de negócio: conta, empresas e a documentação do app.
@@ -130,42 +132,42 @@ Seções da aba (`?secao=geral|ferramentas|mcps|skills|memorias`, componente `As
 - **Auditoria**: toda ação grava `origem: { canal: "assistente", sessaoId, ferramenta }`. Na tela de auditoria
   aparece o selo "via Assistente", e a API aceita `origem=assistente`.
 
-## Ferramentas sob demanda (ZC-88)
+## Ferramentas sob demanda (ZC-88, lista fixa com proxy na ZC-91)
 
 Padrão do uso (`toolLoading: "dynamic"`). O padrão completo, independente do assistente e com o checklist para outros
 agentes, está em [`use-para-ferramentas-dinamicas-de-agentes.md`](../use-para-ferramentas-dinamicas-de-agentes.md); o
 núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em `server/dynamic-tools.ts`.
 
-- **Núcleo sempre presente**: domínio `geral` (conta, empresas, membros e filiais, documentação do app), memórias,
-  skills (quando houver alguma ligada), tela e as duas meta-ferramentas — cerca de 15 ferramentas na primeira etapa,
-  para qualquer perfil.
+- **Lista fixa durante a conversa** (cache de prompt): o núcleo — domínio `geral` (conta, empresas, membros e filiais,
+  documentação do app), memórias, skills (quando houver alguma ligada) e tela — mais `ferramentas_buscar` e
+  `ferramenta_executar`, sempre na mesma ordem. Nenhuma ferramenta entra ou sai da lista: sem `prepareStep`/
+  `activeTools` e sem conjunto carregado por conversa (o antigo `loadedTools` não é mais usado).
 - **Catálogo compacto nas instruções**: os domínios com ferramentas para a pessoa, na ordem fixa de `MCP_DOMAINS`
   (depois os MCPs externos, como `mcp:<slug>`), com o rótulo, uma linha (`MCP_DOMAIN_SUMMARIES`) e a quantidade. Sem
   schema e sem nomes de ferramentas.
-- **`ferramentas_buscar`** `{ consulta, dominio? }` → `{ encontradas: [{ nome, titulo, resumo, risco }], carregadas,
-  aviso? }`: busca tolerante (fuse.js) só entre as ferramentas permitidas no turno; até 10 resultados, e os 8 primeiros
-  já ficam ativos a partir da próxima etapa.
-- **`ferramentas_carregar`** `{ nomes }` (1–20) → `{ carregadas, indisponiveis: [{ nome, motivo }], aviso? }`.
-  Inexistente, desligada, fora do perfil, de MCP não liberado ou com schema quebrado: **o mesmo motivo** ("não
-  encontrada ou indisponível para você"). Limite de 24 ferramentas novas por turno; sem nenhuma carregada por causa
-  do limite → `TOOL_LOAD_LIMIT`.
-- **Mecânica**: o `ToolSet` tem todas as ferramentas permitidas (schemas preguiçosos) e o `prepareStep` devolve
-  `activeTools` e `toolOrder` = núcleo + carregadas na ordem de carga. A AI SDK só envia e só aceita chamada das ativas
-  na etapa; chamada a uma não carregada não executa.
-- **Conjunto por conversa** (`assistant_sessions.loadedTools`): reaproveitado nos próximos turnos, revalidado pelas
-  permissões atuais no início de cada turno, só cresce dentro do turno e é gravado no fim (inclusive com erro ou
-  "Parar") com teto de 40 pelo LRU.
-- **Tela aberta**: o domínio da tela (ex.: `/acme/clientes` → `clientes`) vira uma dica no **contexto do turno** (fim
-  da mensagem da pessoa), nunca nas instruções, e não carrega nada.
-- **Chat**: buscar e carregar aparecem só como "Procurando o recurso certo"; o nome nunca chega à tela.
-- **Confirmação**: a execução confirmada (`POST /api/assistant/actions/{id}`) resolve pelo catálogo completo e
-  independe do conjunto carregado.
-- **Métricas** (só contagens): log `[assistant] métricas do turno` e `assistant_messages.toolStats` (`modo`, `etapas`,
-  `ferramentasPorEtapa`, `tokensEntradaPorEtapa`, `carregadasNoInicio`, `carregadasNoTurno`, `buscas`, `cargas`,
-  `descartadasNaRevalidacao`, `chamadasMcpExterno`), fora do DTO. Relatório:
-  `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só pelo canal e não
-  mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros `--empresa <slug>` ou
-  `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
+- **`ferramentas_buscar`** `{ consulta, dominio? }` → `{ encontradas: [{ nome, titulo, resumo, risco, esquema }],
+  aviso? }`: busca tolerante (fuse.js) só entre as ferramentas permitidas no turno, até 6 resultados, cada um com o JSON
+  Schema de entrada pela regra única (`toolJsonSchema`, guardado por processo; sem `confirmar`). O domínio da tela aberta
+  (ex.: `/acme/clientes` → `clientes`) sobe na ordem, calculado no servidor e sem avisar o modelo.
+- **`ferramenta_executar`** `{ nome, entrada }`: procura a ferramenta no conjunto permitido do turno (perfil com a
+  empresa aberta, desligadas, MCP externo liberado). Inexistente, proibida, desligada ou com schema quebrado: **o mesmo
+  erro** `TOOL_UNAVAILABLE: ferramenta não encontrada ou indisponível para você.` A entrada é validada pelo Zod da
+  ferramenta: inválida volta `{ erro: "INVALID_INPUT", campos: [{ campo, mensagem }], esquema }` para o modelo corrigir
+  (MCP externo: só exige objeto; o servidor externo valida). Válida, executa pelo **mesmo caminho** das chamadas nativas
+  (`runTurnTool`): confirmação com a ferramenta e os argumentos reais, `tool.run`, arquivo e códigos de erro; a conexão
+  de MCP externo só abre na chamada.
+- **Para a pessoa e para a auditoria aparece só a ferramenta real**: o passo grava o nome, o grupo, o rótulo
+  ("Consultando clientes") e a entrada mascarada (`maskSecrets`) da ferramenta real, nunca "ferramenta_executar"; nome
+  que não resolve fica com "Procurando o recurso certo" e sem a entrada. A ação pendente e a auditoria usam o nome
+  real, então a execução confirmada (`POST /api/assistant/actions/{id}`) não muda.
+- **Métricas** (só números e códigos): log `[assistant] métricas do turno` e `assistant_messages.toolStats`, fora do
+  DTO — por etapa (`etapasDetalhe`: primeiro trecho do provedor, primeiro texto, duração, tokens de entrada, lidos do
+  cache, de raciocínio e de saída) e por turno (`preparoMs`, `corteHistorico`, `instrucoesMudaram`,
+  `ferramentasMudaram`, `motivosMudanca`, `buscas`, `execucoes`, `execucoesInvalidas`, `chamadasMcpExterno`). Vale nos
+  dois modos. Relatório (p50/p90 do primeiro trecho, cache na 1ª etapa e nas seguintes, etapas e tokens por etapa,
+  antes/ZC-88/ZC-91): `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só
+  pelo canal e não mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros
+  `--empresa <slug>` ou `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
 
 ## MCPs externos
 
@@ -186,8 +188,8 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
 - O risco vem das anotações: `readOnlyHint` = leitura, `destructiveHint: false` = altera, sem anotação =
   irreversível. Só as de leitura não pedem confirmação.
 - Conexão: 10 s. Cliente `@ai-sdk/mcp`.
-  - Modo sob demanda (ZC-88): as ferramentas entram na busca pela lista sincronizada no banco (`server.tools`) e a
-    conexão **só abre na primeira chamada** a uma ferramenta daquele servidor (uma por servidor no turno; fecha no fim).
+  - Modo sob demanda (ZC-88/ZC-91): as ferramentas entram na busca pela lista sincronizada no banco (`server.tools`,
+    de onde vem o esquema devolvido) e a conexão **só abre na primeira chamada** (pela proxy) a uma ferramenta daquele servidor (uma por servidor no turno; fecha no fim).
     Servidor fora do ar: a chamada volta `MCP_UNAVAILABLE` (mensagem humana) e o turno segue. O cancelamento do turno
     ("Parar" ou teto) chega à conexão e à chamada; depois do fim do turno nada executa e a conexão que abrir tarde é
     fechada na hora.
@@ -246,10 +248,10 @@ conversa de outra pessoa → 404.
 
 - **`assistant_sessions`**: título, resumo, `titleSource`, `status` (`idle | running | awaiting_confirmation |
   error`), `turnStartedAt`, `turnHeartbeatAt` (batimento do turno), `stopRequestedAt` ("Parar" pedido), arquivada,
-  contadores e `loadedTools` (ferramentas carregadas sob demanda, só servidor). A empresa aberta no início fica gravada
-  só como informação.
-- **`assistant_messages`**: partes (texto e passos), `modelMessages` e `toolStats` (contagens da entrega das
-  ferramentas, só servidor). O `seq` é único por conversa.
+  contadores, `historyCut` (corte do histórico) e `promptState` (hashes das instruções e o bloco de memórias congelado),
+  os dois só servidor. A empresa aberta no início fica gravada só como informação.
+- **`assistant_messages`**: partes (texto e passos), `modelMessages` (a mensagem da pessoa gravada exatamente como foi
+  ao modelo, com a nota do turno) e `toolStats` (métricas do turno, só servidor). O `seq` é único por conversa.
 
 O turno usa a AI SDK `streamText`, como o runner do Opex, e **roda solto no processo** (ZC-55), independente da
 conexão de quem pediu:
@@ -287,8 +289,25 @@ conexão de quem pediu:
 - **Batimento e turno órfão**: o turno grava `turnHeartbeatAt` a cada 5 s. Uma conversa `running` sem batimento há
   30 s (reinício do processo no meio do turno) — ou, em registro sem batimento, mais velha que teto + 60 s — é
   **reconciliada** como erro ("A resposta anterior não terminou") e a pessoa pode reenviar.
-- **Histórico**: turnos inteiros num orçamento de 400 mil caracteres, com resumo no lugar dos omitidos, sem o
-  raciocínio antigo e com a data e a hora no fim da mensagem da pessoa (cópia de `history.ts`).
+- **Histórico em blocos (ZC-91, cache de prompt)**: o que vai ao modelo só cresce no fim; nada é reescrito no banco.
+  - **Contexto gravado como enviado**: a nota "(Contexto do turno: agora é …)" é gravada no fim da mensagem da pessoa
+    (também nas continuações de Confirmar/Cancelar) e chega igual nos turnos seguintes. Nas conversas a nota **não** leva
+    a tela; nas sessões de guia (`tipo: "guia"`) leva o bloco do guia e da tela (`screenContextBlock`).
+  - **Corte com histerese** (`planHistoryCut`): passou de 400 mil caracteres, a janela volta para ~50% do orçamento e o
+    corte (`historyCut`: início da janela, ponto de compactação, cópia do resumo da conversa naquele momento e quantas
+    mensagens foram omitidas) fica gravado até o orçamento encher de novo. O corte só anda para a frente; o turno
+    anterior e o atual ficam sempre. O par de resumo no topo ("(Contexto: N mensagens antigas… Resumo até aqui: …)") só
+    muda no corte; o resumo da lista de conversas continua mudando a cada turno.
+  - **Compactação no corte** (`compactToolResults`, aplicada na leitura): os resultados de ferramentas antes dos 2
+    últimos turnos viram "resultado de <ferramenta> omitido; consulte de novo se precisar"; ficam inteiros os do turno
+    atual e do anterior, os da busca de ferramentas e os pequenos (< 300 caracteres).
+  - Sem o raciocínio antigo (`stripPastReasoning`).
+- **Instruções estáveis (ZC-91)**: nome, instruções do administrador, regras fixas (linguagem, tela e o ritmo da
+  conversa — cumprimento em até 2 frases sem ferramenta, lista grande vira filtro ou relatório, documentação lida uma
+  vez por turno), pessoa e empresa, memórias, skills e o catálogo de domínios. O bloco de memórias fica **congelado na
+  conversa** e só é relido no 1º turno, no corte do histórico ou na troca de empresa (a memória gravada no meio da
+  conversa já está no histórico). Cada componente tem o hash gravado em `promptState`; o que mudou vai para
+  `motivosMudanca`.
 - **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM". A saída do modelo não é cortada:
   o tamanho pedido fica no prompt; passou do teto de proteção (200 no título, 2.000 no resumo), o título é recusado
   (vale o de reserva) e o resumo é descartado.
@@ -412,11 +431,15 @@ conexão de quem pediu:
   próprio (`AssistantGuideTab.tsx`).
 - **Abrir o chat fecha o guia**: botão, atalho, "Voltar à conversa" ou sessão aberta de fora fecham o guia que estiver
   na tela (`useGuideHost` reage à passagem de `chatOpen` para aberto).
-- **Contexto de tela**: o corpo da mensagem aceita `tela: { caminho, alvos (≤ 100), guia? }`; o runner junta ao fim da
-  mensagem da pessoa a tela aberta, os elementos destacáveis visíveis e o guia/passo à vista.
-- **Ferramentas próprias** `tela_elementos_listar` e `tela_destacar` (só no assistente, sem permissão própria; filtradas
-  pela permissão de cada elemento), passo "Olhando a sua tela"/"Mostrando na tela", regra `ASSISTANT_SCREEN_RULES` nas
-  instruções. O destaque sai como linha NDJSON `client-action` (não gravada) e o navegador mostra o realce com a
+- **Tela sob demanda (ZC-91)**: o corpo da mensagem continua aceitando `tela: { caminho, alvos (≤ 100), guia? }` (as
+  ferramentas de tela leem dela), mas nas **conversas** a tela, os elementos e o domínio da tela **não** vão mais no
+  contexto do turno: o agente consulta com `tela_consultar` só quando o pedido é sobre a tela ("aqui", "nesta tela",
+  "onde fica", "não acho o botão") e nunca comenta a tela por iniciativa própria. Nas **sessões de guia** o bloco do
+  guia e da tela (`screenContextBlock`) continua indo, gravado com cada mensagem da pessoa.
+- **Ferramentas próprias** `tela_consultar` (título da tela, elementos destacáveis visíveis que o perfil vê e o passo
+  do guia, se houver; substitui `tela_elementos_listar`) e `tela_destacar` (só no assistente, sem permissão própria;
+  filtradas pela permissão de cada elemento), passo "Olhando a sua tela"/"Mostrando na tela", regra
+  `ASSISTANT_SCREEN_RULES` nas instruções. O destaque sai como linha NDJSON `client-action` (não gravada) e o navegador mostra o realce com a
   legenda e "Entendi"; no celular, minimiza o chat. Regras completas em `modules/guides.md`.
 
 ## Documentação do app no assistente

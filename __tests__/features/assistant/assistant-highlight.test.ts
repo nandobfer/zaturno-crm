@@ -52,36 +52,39 @@ describe('realce pedido pelo agente assistente (ZC-24)', () => {
     expect(mocks.audit).not.toHaveBeenCalled()
   })
 
-  it('sem contexto de tela não destaca; a lista mostra só o que o perfil vê, marcando o visível', async () => {
+  it('sem contexto de tela não destaca; tela_consultar (ZC-91) mostra o título e só os visíveis que o perfil vê', async () => {
     expect(await tools(null).byName('tela_destacar').run({ alvos: ['dashboard.filtros'], legenda: 'x' })).toMatchObject({ ok: false, code: 'SCREEN_UNKNOWN' })
-    const listed = JSON.parse((await tools(screen(['dashboard.filtros'])).byName('tela_elementos_listar').run({})).text)
-    expect(listed.rota).toBe('/{empresa}/dashboard')
-    const ids = listed.elementos.map((item: { id: string }) => item.id)
-    expect(ids).toContain('dashboard.filtros')
-    expect(ids).not.toContain('dashboard.aba.time')
-    expect(listed.elementos.find((item: { id: string }) => item.id === 'dashboard.filtros').visivel).toBe(true)
+    const view = JSON.parse((await tools(screen(['dashboard.filtros', 'dashboard.aba.time'])).byName('tela_consultar').run({})).text)
+    expect(view).toEqual({ tela: 'Dashboard', rota: '/{empresa}/dashboard', elementos: [{ id: 'dashboard.filtros', caminho: expect.stringContaining('filtros') }], guia: null })
+    expect(JSON.parse((await tools(null).byName('tela_consultar').run({})).text)).toEqual({ tela: null, rota: null, elementos: [], guia: null })
+  })
+
+  it('tela_consultar traz o passo do guia quando a pessoa está num guia', async () => {
+    const guia = { id: 'g', versao: 1, titulo: 'Conhecendo o dashboard', passo: 2, totalPassos: 5, tituloPasso: 'Filtros', textoPasso: 'Escolha o período' }
+    const view = JSON.parse((await tools({ ...screen(['dashboard.filtros']), guia }).byName('tela_consultar').run({})).text)
+    expect(view.guia).toEqual({ titulo: 'Conhecendo o dashboard', passo: 2, totalPassos: 5, tituloPasso: 'Filtros', textoPasso: 'Escolha o período' })
   })
 
   it('ferramentas desligadas na configuração do assistente não entram no turno', () => {
-    expect(tools(screen([]), ['tela_destacar']).list.map((tool) => tool.name)).toEqual(['tela_elementos_listar'])
+    expect(tools(screen([]), ['tela_destacar']).list.map((tool) => tool.name)).toEqual(['tela_consultar'])
   })
 
   it('metadados: grupo "tela" com rótulo, leitura e escrita sem confirmação por padrão, ajuste do administrador respeitado', () => {
     const meta = ASSISTANT_OWN_TOOLS.filter((tool) => tool.name.startsWith('tela_')).map((tool) => [tool.name, tool.group, tool.risk, tool.permissions])
     expect(meta).toEqual([
-      ['tela_elementos_listar', 'tela', 'read', []],
+      ['tela_consultar', 'tela', 'read', []],
       ['tela_destacar', 'tela', 'write', []],
     ])
     expect(groupLabelOf('tela')).toBe('Tela da pessoa (destaques)')
     expect(tools(screen([])).list.map((tool) => [tool.name, tool.confirms])).toEqual([
-      ['tela_elementos_listar', false],
+      ['tela_consultar', false],
       ['tela_destacar', false],
     ])
     const confirmed = screenToolsFor({ disabledTools: [], confirmationOverrides: { tela_destacar: true } }, identity, screen([]), () => undefined)
     expect(confirmed.find((tool) => tool.name === 'tela_destacar')?.confirms).toBe(true)
   })
 
-  it('contexto do turno: tela aberta, elementos visíveis e o guia/passo à vista', () => {
+  it('contexto do turno das sessões de guia: tela aberta, elementos visíveis e o guia/passo à vista', () => {
     const block = screenContextBlock({ ...screen(['dashboard.filtros']), guia: { id: 'g', versao: 1, titulo: 'Conhecendo o dashboard', passo: 2, totalPassos: 5, tituloPasso: 'Filtros', textoPasso: 'Escolha o período' } })
     expect(block).toContain('Tela aberta: Dashboard.')
     expect(block).toContain('Dashboard › filtros')

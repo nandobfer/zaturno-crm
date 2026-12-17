@@ -5,13 +5,14 @@ import { getAuthContext } from "@/lib/auth/server"
 import { runWithAgentPrincipal } from "@/lib/auth/token-principal-store"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import { GUIDE_LIMITS, HIGHLIGHT_AUDIT_ENTITY } from "@/features/guides/constants"
-import { checkHighlight, screenTargets } from "@/features/guides/services/screen-highlight"
+import { checkHighlight, screenSnapshot } from "@/features/guides/services/screen-highlight"
 import type { HighlightAction, ScreenContext } from "@/features/guides/types"
 import { fail, json, ownTool, principalOf, scopedAuthFor, type TurnIdentity, type TurnTool } from "./turn-tools"
 
 /**
- * Ferramentas da TELA da pessoa (ZC-24), só no assistente: listar os elementos identificados da tela aberta e
- * destacá-los. O destaque sai como linha `client-action` no stream do turno (o navegador realça, sem bloquear a tela).
+ * Ferramentas da TELA da pessoa (ZC-24), só no assistente: consultar a tela aberta (título, elementos visíveis e passo
+ * do guia; sob demanda desde a ZC-91, a tela não vai mais no contexto das conversas) e destacar elementos. O destaque
+ * sai como linha `client-action` no stream do turno (o navegador realça, sem bloquear a tela).
  * A permissão de cada elemento é relida a cada chamada pelo perfil da empresa aberta.
  */
 
@@ -27,15 +28,15 @@ export function screenToolsFor(
     onAction: (action: HighlightAction) => void,
 ): TurnTool[] {
     const tools = [
-        ownTool("tela_elementos_listar", settings.confirmationOverrides, z.object({}), async () => {
+        ownTool("tela_consultar", settings.confirmationOverrides, z.object({}), async () => {
             const auth = await currentAuth(identity)
-            return json(screenTargets(tela, auth.canAny))
+            return json(screenSnapshot(tela, auth.canAny))
         }),
         ownTool(
             "tela_destacar",
             settings.confirmationOverrides,
             z.object({
-                alvos: z.array(z.string().trim().min(1).max(120)).min(1).max(GUIDE_LIMITS.alvos).describe("Ids dos elementos visíveis da tela (lista de tela_elementos_listar), na ordem do realce"),
+                alvos: z.array(z.string().trim().min(1).max(120)).min(1).max(GUIDE_LIMITS.alvos).describe("Ids dos elementos visíveis da tela (devolvidos por tela_consultar), na ordem do realce"),
                 legenda: z.string().trim().min(1).max(GUIDE_LIMITS.legenda).describe("Legenda curta em primeira pessoa, ex.: \"É aqui: Cadastro da empresa\""),
             }),
             async (input) => {
