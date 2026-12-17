@@ -16,7 +16,7 @@
 import "dotenv/config"
 import mongoose from "mongoose"
 import { replaceMongoHost } from "../src/features/users/services/bootstrap-admin"
-import { auditCompanyId } from "./lib/audit-company-filter"
+import { auditCommandOf, auditCompanyId } from "./lib/audit-company-filter"
 import { parseArgs } from "./lib/parse-args"
 
 const isObjectId = (value: string) => /^[a-f0-9]{24}$/i.test(value)
@@ -46,16 +46,15 @@ async function main() {
     const args = parseArgs(process.argv.slice(2))
     const uri = process.env.MONGODB_URI
     if (!uri) throw new Error("Defina MONGODB_URI no .env")
-    // Filtro pedido e vazio é erro, nunca consulta sem o filtro (a empresa é conferida em `auditCompanyId`).
-    for (const name of ["sessao", "entidade", "desde", "email"]) if (args[name] !== undefined && !args[name]!.trim()) throw new Error(`--${name} foi informado sem valor.`)
-    if (args.sessao === undefined && args.conversas === undefined) throw new Error("Informe --sessao <id da conversa> ou --conversas <quantidade>")
+    // Validado antes de conectar: opção pedida e vazia é erro, nunca vira padrão nem consulta sem o filtro.
+    const command = auditCommandOf(args)
     await mongoose.connect(args.mongohost ? replaceMongoHost(uri, args.mongohost) : uri)
-    if (args.sessao === undefined) {
-        await listSessions(Number(args.conversas) || 10, args.email)
+    if (command.kind === "listar") {
+        await listSessions(command.limit, command.email ?? undefined)
         await mongoose.disconnect()
         return
     }
-    const sessao = args.sessao.trim()
+    const sessao = command.sessao
     // Valida a empresa antes de consultar: opção de empresa vazia aborta aqui, sem listar nada.
     const companyId = await auditCompanyId(args, companyIdBySlug)
     const filter: Record<string, unknown> = {

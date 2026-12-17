@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { auditCompanyId } from '../../../scripts/lib/audit-company-filter'
+import { auditCommandOf, auditCompanyId } from '../../../scripts/lib/audit-company-filter'
 import { parseArgs } from '../../../scripts/lib/parse-args'
 
 /** Empresa do script de auditoria por conversa (ZC-88): slug e id são opções separadas. */
@@ -43,6 +43,20 @@ describe('empresa do filtro de auditoria por conversa', () => {
     await expect(auditCompanyId(parseArgs(['--sessao', 'abc', '--empresa-id', '   ']), findIdBySlug)).rejects.toThrow('--empresa-id foi informado sem valor.')
     await expect(auditCompanyId({ empresa: '' }, findIdBySlug)).rejects.toThrow('--empresa foi informado sem valor.')
     expect(findIdBySlug).not.toHaveBeenCalled()
+  })
+
+  it('regressão: --conversas sem quantidade (no fim, antes de outra opção ou variável vazia) é recusado, nunca lista 10', () => {
+    for (const argv of [['--conversas'], ['--conversas', '--email', 'a@b.com'], ['--conversas', '  ']]) {
+      expect(() => auditCommandOf(parseArgs(argv))).toThrow('--conversas foi informado sem valor.')
+    }
+  })
+
+  it('--conversas exige inteiro de 1 a 100; com valor, lista essa quantidade', () => {
+    for (const value of ['0', '-3', 'dez', '2.5', '101']) expect(() => auditCommandOf({ conversas: value })).toThrow('--conversas precisa ser um número inteiro de 1 a 100')
+    expect(auditCommandOf(parseArgs(['--conversas', '5', '--email', 'a@b.com']))).toEqual({ kind: 'listar', limit: 5, email: 'a@b.com' })
+    expect(auditCommandOf(parseArgs(['--sessao', 'abc']))).toEqual({ kind: 'sessao', sessao: 'abc' })
+    expect(() => auditCommandOf({})).toThrow('Informe --sessao')
+    expect(() => auditCommandOf(parseArgs(['--sessao']))).toThrow('--sessao foi informado sem valor.')
   })
 
   it('sem empresa, não filtra', async () => {

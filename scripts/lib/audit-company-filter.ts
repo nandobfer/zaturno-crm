@@ -26,3 +26,20 @@ export async function auditCompanyId(args: { empresa?: string; "empresa-id"?: st
     if (!found) throw new AuditCompanyFilterError(`Empresa não encontrada pelo slug: ${slug}`)
     return found
 }
+
+export type AuditCommand = { kind: "listar"; limit: number; email: string | null } | { kind: "sessao"; sessao: string }
+
+/**
+ * O que o script vai fazer, validado ANTES de conectar ao banco. Opção presente sem valor é erro (nunca vira padrão
+ * nem "sem filtro"); `--conversas` exige um inteiro de 1 a 100.
+ */
+export function auditCommandOf(args: Readonly<Record<string, string | undefined>>): AuditCommand {
+    for (const name of ["sessao", "conversas", "entidade", "desde", "email"]) {
+        if (args[name] !== undefined && !args[name]!.trim()) throw new AuditCompanyFilterError(`--${name} foi informado sem valor.`)
+    }
+    if (args.sessao !== undefined) return { kind: "sessao", sessao: args.sessao.trim() }
+    if (args.conversas === undefined) throw new AuditCompanyFilterError("Informe --sessao <id da conversa> ou --conversas <quantidade>.")
+    const limit = Number(args.conversas.trim())
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AuditCompanyFilterError(`--conversas precisa ser um número inteiro de 1 a 100: ${args.conversas}`)
+    return { kind: "listar", limit, email: args.email?.trim() || null }
+}
