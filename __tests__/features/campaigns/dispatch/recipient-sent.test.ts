@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   storedCampaign: null as Record<string, unknown> | null,
   availability: vi.fn(),
   handToAgent: vi.fn(),
+  releaseHandover: vi.fn(),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -39,7 +40,7 @@ vi.mock('@/features/conversations/services/conversation-assignment', () => ({ ev
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ reserveForCampaign: mocks.reserve }))
 vi.mock('@/features/funnel/services/lead-creation-service', () => ({ createLead: mocks.createLead }))
 vi.mock('@/features/sales-agent/services/availability', () => ({ salesAgentAvailableFor: mocks.availability }))
-vi.mock('@/features/sales-agent/services/session-service', () => ({ handToAgentForCampaign: mocks.handToAgent }))
+vi.mock('@/features/sales-agent/services/session-service', () => ({ handToAgentForCampaign: mocks.handToAgent, releaseCampaignHandover: mocks.releaseHandover }))
 
 import { applyRecipientSent } from '@/features/campaigns/dispatch/recipient-sent'
 import { completeAcceptedRecipient } from '@/features/campaigns/dispatch/accepted-recipient'
@@ -62,6 +63,7 @@ beforeEach(() => {
   mocks.createLead.mockResolvedValue({ lead: { _id: new Types.ObjectId() }, created: true })
   mocks.availability.mockResolvedValue({ disponivel: true, motivo: null })
   mocks.handToAgent.mockResolvedValue(true)
+  mocks.releaseHandover.mockResolvedValue(true)
 })
 
 describe('destinatário enviado pelo motor', () => {
@@ -121,7 +123,7 @@ describe('alocação "Agente Atendente" (ZC-90)', () => {
 
   it('a conversa fica com o agente: sem responsável, sem reserva, sem regra da carteira; o lead nasce sem responsável', async () => {
     await applyRecipientSent({ campaign: agentCampaign as never, recipient: recipient({ responsavelId: null }) as never, providerMessageId: 'wamid.a', texto: 'Olá', sentAt })
-    expect(mocks.handToAgent).toHaveBeenCalledWith(String(COMPANY), mocks.conversation!._id, sentAt)
+    expect(mocks.handToAgent).toHaveBeenCalledWith(String(COMPANY), mocks.conversation!._id, campaign._id, sentAt)
     expect(mocks.evaluate).not.toHaveBeenCalled()
     expect(mocks.reserve).not.toHaveBeenCalled()
     expect(mocks.createLead).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'prospeccao', origem: 'campanha', responsavelId: null }))
@@ -140,6 +142,21 @@ describe('alocação "Agente Atendente" (ZC-90)', () => {
     mocks.availability.mockRejectedValue(new Error('ia fora'))
     await applyRecipientSent({ campaign: agentCampaign as never, recipient: recipient({ responsavelId: null }) as never, providerMessageId: 'wamid.c', texto: 'Olá', sentAt })
     expect(mocks.evaluate).toHaveBeenCalledWith(mocks.conversation!._id, { origem: 'campanha', candidatoId: null })
+  })
+
+  it('F3: envio Manual numa conversa que espera o cliente por uma campanha "Agente Atendente": a marca sai antes da regra e a reserva vale', async () => {
+    mocks.conversation = { _id: new Types.ObjectId(), companyId: COMPANY, responsavelId: null, agente: { status: 'atendendo', sessionId: null, campanhaId: new Types.ObjectId() } }
+    const manual = { ...campaign, alocacao: { modo: 'manual', vendedores: [SELLER], reservaHoras: 6 } }
+    await applyRecipientSent({ campaign: manual as never, recipient: recipient() as never, providerMessageId: 'wamid.e', texto: 'Olá', sentAt })
+    expect(mocks.releaseHandover).toHaveBeenCalledWith(String(COMPANY), mocks.conversation!._id)
+    expect(mocks.releaseHandover.mock.invocationCallOrder[0]!).toBeLessThan(mocks.evaluate.mock.invocationCallOrder[0]!)
+    expect(mocks.reserve).toHaveBeenCalledWith(mocks.conversation!._id, { userId: String(SELLER), campanhaId: campaign._id, horas: 6 })
+  })
+
+  it('F3: devolução manual (sem campanha na marca) não é tirada pelo envio de outra campanha', async () => {
+    mocks.conversation = { _id: new Types.ObjectId(), companyId: COMPANY, responsavelId: null, agente: { status: 'atendendo', sessionId: null, campanhaId: null } }
+    await applyRecipientSent({ campaign: campaign as never, recipient: recipient() as never, providerMessageId: 'wamid.f', texto: 'Olá', sentAt })
+    expect(mocks.releaseHandover).not.toHaveBeenCalled()
   })
 
   it('conversa que já tem responsável não é tirada de ninguém', async () => {

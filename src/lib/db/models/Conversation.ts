@@ -32,9 +32,10 @@ export interface IConversation {
     /**
      * Agente Vendedor (issue #30): `atendendo` enquanto o agente atende (a conversa fica sem
      * responsável e fora do Bolsão); `passada` depois que ele passou a conversa (até alguém assumir).
-     * `atendendo` sem `sessionId` = devolvida ao agente, esperando a mensagem do cliente.
+     * `atendendo` sem `sessionId` = devolvida ao agente, esperando a mensagem do cliente. `campanhaId` (ZC-90): a espera foi
+     * criada pelo envio de uma campanha com alocação "Agente Atendente" (nula na devolução manual).
      */
-    agente?: { status: "atendendo" | "passada"; sessionId: Types.ObjectId | null; motivo: string | null; desde: Date } | null
+    agente?: { status: "atendendo" | "passada"; sessionId: Types.ObjectId | null; motivo: string | null; desde: Date; campanhaId?: Types.ObjectId | null } | null
     /** WhatsApp Web (ZC-47, R4 "Pausar por um tempo"): o agente não responde nesta conversa até esta data. */
     agentePausadoAte?: Date | null
     ultimaInteracaoClienteEm: Date | null
@@ -76,7 +77,7 @@ const conversationSchema = new Schema<IConversation>(
         },
         agente: {
             type: new Schema(
-                { status: { type: String, enum: ["atendendo", "passada"], required: true }, sessionId: { type: Schema.Types.ObjectId, ref: "AgentSession", default: null }, motivo: { type: String, default: null }, desde: { type: Date, default: Date.now } },
+                { status: { type: String, enum: ["atendendo", "passada"], required: true }, sessionId: { type: Schema.Types.ObjectId, ref: "AgentSession", default: null }, motivo: { type: String, default: null }, desde: { type: Date, default: Date.now }, campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null } },
                 { _id: false },
             ),
             default: null,

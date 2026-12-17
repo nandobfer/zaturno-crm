@@ -14,10 +14,17 @@ const issuesOf = (value: unknown) => {
 }
 
 describe('schema da alocação', () => {
-  it('agente é aceito sem vendedores e sem validar o tempo de reserva', () => {
+  it('agente é aceito sem vendedores e sem validar o tempo de reserva (ausente, nulo, fracionário, fora da faixa)', () => {
     expect(issuesOf(alocacao({ modo: 'agente', vendedores: [] }))).toEqual([])
-    expect(issuesOf(alocacao({ modo: 'agente', reservaHoras: 500 }))).toEqual([])
+    for (const reservaHoras of [500, null, 1.5, 'x', undefined]) expect(issuesOf({ modo: 'agente', vendedores: [], reservaHoras }), String(reservaHoras)).toEqual([])
     expect(issuesOf({ modo: 'agente', vendedores: [] })).toEqual([])
+  })
+
+  it('saída: no modo agente o tempo inválido vira null (o servidor mantém o gravado); nos outros, ausente vira 24', () => {
+    const parse = (value: unknown) => campaignInputSchema.shape.alocacao.parse(value)
+    expect(parse({ modo: 'agente', vendedores: [], reservaHoras: 1.5 }).reservaHoras).toBeNull()
+    expect(parse({ modo: 'agente', vendedores: [], reservaHoras: 12 }).reservaHoras).toBe(12)
+    expect(parse({ modo: 'filial', vendedores: [] }).reservaHoras).toBe(24)
   })
 
   it('regressão: manual sem vendedores e reserva fora de 1–72 continuam recusados', () => {
@@ -25,6 +32,7 @@ describe('schema da alocação', () => {
     expect(issuesOf(alocacao({ modo: 'filial', reservaHoras: 0 }))).toEqual([['reservaHoras', 'Informe entre 1 e 72 horas.']])
     expect(issuesOf(alocacao({ modo: 'manual', vendedores: [SELLER], reservaHoras: 73 }))).toEqual([['reservaHoras', 'Informe entre 1 e 72 horas.']])
     expect(issuesOf(alocacao({ modo: 'filial', reservaHoras: 24 }))).toEqual([])
+    for (const reservaHoras of [null, 1.5, 'x']) expect(issuesOf({ modo: 'filial', vendedores: [], reservaHoras }), String(reservaHoras)).toEqual([['reservaHoras', 'Informe entre 1 e 72 horas.']])
   })
 
   it('modo desconhecido é recusado; a alteração aceita o modo agente', () => {

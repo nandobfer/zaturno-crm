@@ -27,7 +27,7 @@ export function SummaryAllocation({ alocacao }: { alocacao: CampaignInput["aloca
     )
 }
 
-function reservationLabel(horas: number | undefined): string {
+function reservationLabel(horas: number | null | undefined): string {
     const value = typeof horas === "number" && Number.isFinite(horas) ? horas : RESERVATION_HOURS_DEFAULT
     return value === 1 ? "1 hora" : `${value} horas`
 }

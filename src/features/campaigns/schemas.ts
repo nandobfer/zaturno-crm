@@ -242,14 +242,18 @@ const campaignFields = z.object({
             /** `agente` (ZC-90): só com o Agente Atendente ligado e a IA disponível (conferido no servidor). */
             modo: z.enum(ALLOCATION_MODES),
             vendedores: z.array(objectId).default([]),
-            /** Tempo de reserva da conversa (horas, issue #245). Fora do modo `agente`, inteiro de 1 a 72. */
-            reservaHoras: z.number({ error: RESERVATION_HOURS_MESSAGE }).int(RESERVATION_HOURS_MESSAGE).default(RESERVATION_HOURS_DEFAULT),
+            /**
+             * Tempo de reserva da conversa (horas, issue #245): fora do modo `agente`, inteiro de 1 a 72 (ausente = 24). No
+             * modo `agente` não se aplica (ZC-90): qualquer valor (ausente, nulo, fracionário) é aceito e sai `null` quando
+             * inválido — o servidor mantém o tempo gravado. Por isso o tipo não é validado aqui, só no `superRefine`.
+             */
+            reservaHoras: z.custom<number | null>(() => true).optional(),
         })
         .superRefine((alocacao, ctx) => {
             if (alocacao.modo === "manual" && alocacao.vendedores.length === 0) ctx.addIssue({ code: "custom", message: "Escolha ao menos um vendedor para o rateio manual", path: ["vendedores"] })
-            // No modo `agente` não há reserva: o tempo não se aplica nem é validado.
-            if (alocacao.modo !== "agente" && !isReservationHours(alocacao.reservaHoras)) ctx.addIssue({ code: "custom", message: RESERVATION_HOURS_MESSAGE, path: ["reservaHoras"] })
-        }),
+            if (alocacao.modo !== "agente" && alocacao.reservaHoras !== undefined && !isReservationHours(alocacao.reservaHoras)) ctx.addIssue({ code: "custom", message: RESERVATION_HOURS_MESSAGE, path: ["reservaHoras"] })
+        })
+        .transform((alocacao) => ({ ...alocacao, reservaHoras: isReservationHours(alocacao.reservaHoras) ? alocacao.reservaHoras : alocacao.modo === "agente" ? null : RESERVATION_HOURS_DEFAULT })),
 })
 
 /** Criação e formulário: regras, metas, oferta e período têm padrão (campanhas antigas não têm esses campos). */

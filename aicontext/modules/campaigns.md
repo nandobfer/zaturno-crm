@@ -382,7 +382,9 @@ lista e o detalhe usam o mesmo motor com o limite lido no servidor.
   destinatários congelam **sem responsável** (`freezeRecipients`; a alteração aprovada também zera os pendentes), o
   lead nasce sem responsável e a conversa fica com o agente esperando o cliente (`conversations.md`, "Bolsão";
   `sales-agent.md`, "Quando o agente atende"). Sem reserva: "Tempo de reserva da conversa" fica oculto, não é validado
-  nem aparece no resumo, e o valor guardado fica como estava. **Disponibilidade**: só com o agente ligado e a IA
+  nem aparece no resumo (o schema aceita qualquer valor nesse modo — ausente, nulo ou fracionário — e o servidor mantém o
+  tempo guardado). Na passagem do agente (ou quando a resposta cai na regra da carteira), o lead da campanha vai a quem
+  recebeu a conversa. **Disponibilidade**: só com o agente ligado e a IA
   disponível (`salesAgentAvailableFor`). Escolher o modo (criar, editar, enviar ou aprovar a alteração que passa a
   ele), submeter e aprovar recusam sem o agente: 422 `SALES_AGENT_UNAVAILABLE` ("O Agente Atendente não está
   disponível nesta empresa: ligue o agente (com o serviço de IA disponível) ou escolha outra forma de alocação.").

@@ -453,7 +453,9 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
   responsável ou com atendimento aberto do agente não muda. Agente indisponível no envio → regra da carteira sem
   candidato e sem reserva (vendedor do cliente elegível ou Bolsão). Na resposta, o agente atende; se não puder
   (desligado, IA fora, limite do plano, etapa fora das colunas dele), a marca sai e a regra da carteira roda. No
-  **descadastro** a marca também sai antes da regra (`inbound-service`), para a conversa não ficar sem destino.
+  **descadastro** e na **falha ao abrir o atendimento** a marca também sai antes da regra (`inbound-service`), para a
+  conversa não ficar sem destino; o lead da campanha vai a quem recebeu a conversa. A marca guarda a campanha
+  (`agente.campanhaId`): um envio seguinte "Por filial" ou "Manual" a tira antes da regra, e a reserva dessa campanha vale.
 - **Reserva da conversa da campanha** (`services/campaign-reservation.ts`, só em "Por filial" e "Manual"):
   `Conversation.reservaCampanha { userId, campanhaId, horas, ate }`, gravada no envio quando a conversa é
   atribuída ao responsável (`reserveForCampaign`; `horas` = "Tempo de reserva da conversa" da campanha, 24 nas

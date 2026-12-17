@@ -13,7 +13,7 @@ import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { campaignReservationHours } from "../utils/reservation"
 import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
 import { salesAgentAvailableFor } from "@/features/sales-agent/services/availability"
-import { handToAgentForCampaign } from "@/features/sales-agent/services/session-service"
+import { handToAgentForCampaign, releaseCampaignHandover } from "@/features/sales-agent/services/session-service"
 import type { CampaignTemplateValue } from "../utils/template-variables"
 
 /**
@@ -77,6 +77,7 @@ async function recordCampaignMessage({ campaign, recipient, providerMessageId, t
     } else if (!conversation.responsavelId) {
         const candidatoId = recipient.responsavelId ? String(recipient.responsavelId) : null
         const log = loggerFor({ companyId: String(campaign.companyId) })
+        await releasePreviousCampaignHandover(campaign, conversation)
         const outcome = await evaluateConversationOwner(conversation._id, { origem: "campanha", candidatoId }).catch((error: unknown) => {
             log.warn({ err: error, conversationId: String(conversation._id) }, "[campaigns] Falha ao aplicar a regra da carteira")
             return "inalterada" as const
@@ -104,14 +105,26 @@ async function handToAgent(campaign: ICampaign, conversation: IConversation, sen
     try {
         const availability = await salesAgentAvailableFor(companyId)
         if (availability.disponivel) {
-            if (await handToAgentForCampaign(companyId, conversation._id, sentAt)) return log.info(context, "[campaigns] Conversa com o Agente Atendente até o cliente responder")
+            if (await handToAgentForCampaign(companyId, conversation._id, campaign._id, sentAt)) return log.info(context, "[campaigns] Conversa com o Agente Atendente até o cliente responder")
             return log.info(context, "[campaigns] Conversa já tinha responsável ou atendimento aberto: nada muda")
         }
         log.info({ ...context, motivo: availability.motivo }, "[campaigns] Agente Atendente indisponível no envio: regra da carteira")
     } catch (error) {
         log.warn({ err: error, ...context }, "[campaigns] Falha ao entregar a conversa ao Agente Atendente: regra da carteira")
     }
+    await releasePreviousCampaignHandover(campaign, conversation)
     await evaluateConversationOwner(conversation._id, { origem: "campanha", candidatoId: null }).catch((error: unknown) => log.warn({ err: error, ...context }, "[campaigns] Falha ao aplicar a regra da carteira"))
+}
+
+/**
+ * A conversa ainda espera o cliente por uma campanha "Agente Atendente" anterior (ZC-90): a marca sai antes da regra da
+ * carteira deste envio, senão a regra não age e a reserva desta campanha não é gravada. Devolução manual não muda.
+ */
+async function releasePreviousCampaignHandover(campaign: ICampaign, conversation: IConversation): Promise<void> {
+    if (!conversation.agente?.campanhaId) return
+    await releaseCampaignHandover(String(campaign.companyId), conversation._id).catch((error: unknown) =>
+        loggerFor({ companyId: String(campaign.companyId) }).warn({ err: error, conversationId: String(conversation._id) }, "[campaigns] Falha ao tirar a conversa da espera da campanha anterior"),
+    )
 }
 
 export async function applyRecipientSent(input: SentRecipientInput): Promise<void> {

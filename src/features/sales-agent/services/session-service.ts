@@ -45,6 +45,7 @@ const END_LABELS: Record<SessionEndReason, string> = {
     inatividade: "inatividade (janela de 24 h)",
     desligado: "agente desligado",
     limite_plano: "limite do plano atingido",
+    falha: "falha ao abrir o atendimento",
 }
 
 export async function findActiveSession(companyId: string | Types.ObjectId, conversationId: string | Types.ObjectId): Promise<IAgentSession | null> {
@@ -251,16 +252,30 @@ export async function releaseReturnedConversation(companyId: string, conversatio
  * Campanha com alocação "Agente Atendente" (ZC-90): no envio, a conversa sem responsável fica com o agente como a
  * devolvida que espera o cliente ("Agente atendendo" sem atendimento aberto, fora do Bolsão e da carteira). Conversa
  * no Bolsão ou aguardando o vendedor (`passada`) também passa ao agente; com responsável ou atendimento aberto, nada
- * muda. Devolve `true` quando a conversa ficou (ou já estava) com o agente esperando o cliente.
+ * muda. A marca guarda a campanha (`agente.campanhaId`), o que a distingue da devolução manual. Devolve `true` quando a
+ * conversa ficou (ou já estava) com o agente esperando o cliente.
  */
-export async function handToAgentForCampaign(companyId: string, conversationId: Types.ObjectId | string, now = new Date()): Promise<boolean> {
+export async function handToAgentForCampaign(companyId: string, conversationId: Types.ObjectId | string, campanhaId: Types.ObjectId | string, now = new Date()): Promise<boolean> {
     const updated = await Conversation.findOneAndUpdate(
         { _id: conversationId, companyId, responsavelId: null, $or: [{ agente: null }, { "agente.status": "passada" }, { ...RETURNED_AWAITING_CLIENT_FILTER }] },
-        { $set: { agente: { status: "atendendo", sessionId: null, motivo: null, desde: now }, bolsaoDesde: null, bolsaoMotivo: null, updatedAt: now } },
+        { $set: { agente: { status: "atendendo", sessionId: null, motivo: null, desde: now, campanhaId: new Types.ObjectId(String(campanhaId)) }, bolsaoDesde: null, bolsaoMotivo: null, updatedAt: now } },
         { returnDocument: "after" },
     ).lean()
     if (!updated) return false
     await publishToConversation(updated as IConversation, AGENT_SESSION_EVENT, { conversationId: String(updated._id) })
+    return true
+}
+
+/**
+ * Envio seguinte de uma campanha com outra alocação ("Por filial" ou "Manual", ZC-90): a espera criada por uma campanha
+ * "Agente Atendente" sai, para a regra da carteira e a reserva da nova campanha valerem. A devolução manual (sem
+ * `agente.campanhaId`) e o atendimento aberto não mudam. Devolve `true` quando a marca saiu.
+ */
+export async function releaseCampaignHandover(companyId: string, conversationId: Types.ObjectId | string): Promise<boolean> {
+    const updated = await Conversation.findOneAndUpdate({ _id: conversationId, companyId, ...RETURNED_AWAITING_CLIENT_FILTER, "agente.campanhaId": { $ne: null } }, { $set: { agente: null } }, { returnDocument: "after" }).lean()
+    if (!updated) return false
+    loggerFor({ companyId }).info({ conversationId: String(conversationId) }, "[sales-agent] Espera da campanha \"Agente Atendente\" substituída pelo envio de outra campanha")
+    await publishSession({ _id: updated._id, companyId: updated.companyId })
     return true
 }
 

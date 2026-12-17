@@ -142,6 +142,14 @@ export async function handleInboundForAgent(conversationInput: IConversation, me
             await releaseQuota(reservation)
             throw error
         }
+    } else if (!session.campanhaId) {
+        // Resposta a uma campanha num atendimento já aberto sem campanha (ZC-90): o atendimento passa a contar para ela.
+        // Atendimento que já tinha outra campanha fica com a dele.
+        const campanhaId = await campaignOfMessage(companyId, message)
+        if (campanhaId) {
+            await AgentSession.updateOne({ _id: session._id, campanhaId: null }, { $set: { campanhaId } })
+            session = { ...session, campanhaId }
+        }
     }
     const token = randomUUID()
     await AgentSession.updateOne({ _id: session._id }, { $set: { "turno.token": token, "turno.desde": session.turno?.token ? session.turno.desde : new Date(), ultimaMensagemEm: new Date() } })

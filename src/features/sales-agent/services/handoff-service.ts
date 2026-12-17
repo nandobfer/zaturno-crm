@@ -11,6 +11,7 @@ import { decideConversationOwner, evaluateConversationOwner } from "@/features/c
 import { recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { userDisplayNames } from "@/features/users/services/user-display-names"
 import { summarizeLine } from "@/features/ai/server/summary"
+import { assignCampaignLeadsToConversationOwner } from "@/features/campaigns/services/campaign-lead-owner"
 import { AGENT_HANDOFF_EVENT, QUOTE_REASONS, SALES_AGENT_ACTOR, SALES_AGENT_AUDIT_ENTITY, handoffReasonLabel, type HandoffReason } from "../constants"
 import { firstName, handoffMessage, inAgentStage, quoteItemsFrom } from "../utils/rules"
 import { agentStages } from "@/features/funnel/board"
@@ -110,6 +111,10 @@ export async function handoffToSeller(input: HandoffInput): Promise<{ destino: "
         log.error({ err: error, conversationId: String(conversation._id) }, "[sales-agent] Falha ao aplicar o destino da passagem")
         return "inalterada" as const
     })
+    // Lead da campanha "Agente Atendente" (ZC-90): nasceu sem responsável e vai ao vendedor que recebeu a conversa.
+    await assignCampaignLeadsToConversationOwner(companyId, conversation._id, session.campanhaId).catch((error: unknown) =>
+        log.warn({ err: error, conversationId: String(conversation._id) }, "[sales-agent] Falha ao atribuir o lead da campanha na passagem"),
+    )
     await recordAudit({ companyId, userId: SALES_AGENT_ACTOR, entidade: SALES_AGENT_AUDIT_ENTITY, entidadeId: String(session._id), acao: "ATRIBUIR", depois: { conversationId: String(conversation._id), motivo: motivoTexto, destino: sellerId ? "vendedor" : "bolsao", vendedorId: sellerId, cotacao: quote?.codigo ?? null } })
 
     // 6. Aviso pessoal ao vendedor ("O agente passou {cliente} para você").

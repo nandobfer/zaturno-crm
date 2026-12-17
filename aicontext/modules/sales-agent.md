@@ -165,9 +165,16 @@ e do funil:
   sem responsável recebe a mesma marca da devolvida que espera o cliente (`handToAgentForCampaign`, em
   `session-service`), sem responsável, sem reserva e fora do Bolsão; o lead nasce sem responsável. Quando o cliente
   responde, o agente atende pelo fluxo normal, com `campanhaId` no atendimento, e a passagem segue a regra da carteira
-  (vendedor elegível ou Bolsão). Se ele não puder atender, os caminhos da devolvida valem: agente desligado
-  (`closeAllSessionsOnDisable`), inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda;
-  no descadastro, o inbound solta a marca (`opt_out`) antes da regra. Essas conversas entram na contagem de conversas
+  (vendedor elegível ou Bolsão). A marca guarda a campanha (`Conversation.agente.campanhaId`), o que a distingue da
+  devolução manual: o envio seguinte de uma campanha "Por filial" ou "Manual" tira essa espera
+  (`releaseCampaignHandover`) antes da regra da carteira, para a reserva da nova campanha valer (a devolução manual
+  fica). Na passagem, o lead da campanha (sem responsável) vai ao vendedor que recebeu a conversa
+  (`assignCampaignLeadsToConversationOwner`; responsável já definido fica; no Bolsão, quem assumir leva o lead). Resposta
+  à campanha num atendimento já aberto sem campanha grava a campanha nele (atendimento com outra campanha fica com a
+  dela). Se ele não puder atender, os caminhos da devolvida valem: agente desligado (`closeAllSessionsOnDisable`),
+  inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda; no descadastro (`opt_out`) e na
+  falha ao abrir o atendimento (`falha`), o inbound solta a marca antes da regra; quando a resposta cai na carteira, o
+  lead da campanha vai a quem recebeu a conversa (`assignCampaignLeadsOfReply`). Essas conversas entram na contagem de conversas
   com o agente e na lista "Agente atendendo" como as devolvidas; uma campanha grande deixa muitas delas, e desligar o
   agente reavalia uma a uma. A disponibilidade (ligado e IA disponível) é a de `services/availability.ts`
   (`salesAgentAvailableFor`).

@@ -41,6 +41,7 @@ vi.mock('@/features/conversations/services/conversation-assignment', () => ({ ev
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
 vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
 vi.mock('@/features/sales-agent/services/session-service', () => ({ releaseReturnedConversation: vi.fn(async () => true) }))
+vi.mock('@/features/campaigns/services/campaign-lead-owner', () => ({ assignCampaignLeadsOfReply: vi.fn(async () => 0) }))
 vi.mock('@/features/campaigns/dispatch/reply-attribution', () => ({ recordCampaignReply: vi.fn(async () => undefined) }))
 vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: vi.fn() }))
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ credentialsOf: () => null }))
@@ -163,6 +164,35 @@ describe('processInboundEvent', () => {
     expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'opt_out')
     expect(evaluateConversationOwner).toHaveBeenCalledWith(conversationId, { origem: 'inbound' })
     expect(vi.mocked(releaseReturnedConversation).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(evaluateConversationOwner).mock.invocationCallOrder[0]!)
+  })
+
+  it('ZC-90 F2: falha ao abrir o atendimento solta a espera do agente ANTES da regra da carteira; o lead da campanha vai a quem recebeu', async () => {
+    const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
+    const { evaluateConversationOwner } = await import('@/features/conversations/services/conversation-assignment')
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    const { assignCampaignLeadsOfReply } = await import('@/features/campaigns/services/campaign-lead-owner')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    const conversationId = new Types.ObjectId()
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: conversationId, companyId: input.companyId, responsavelId: null, agente: { status: 'atendendo', sessionId: null } }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    vi.mocked(handleInboundForAgent).mockRejectedValueOnce(new Error('IA fora'))
+    await processInboundEvent({ ...event, message: { id: 'wamid.8', from: '5541999999999', type: 'text', text: { body: 'Quero saber mais' } } })
+    expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'falha')
+    expect(vi.mocked(releaseReturnedConversation).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(evaluateConversationOwner).mock.invocationCallOrder[0]!)
+    expect(assignCampaignLeadsOfReply).toHaveBeenCalledWith(String(A), conversationId, expect.anything())
+  })
+
+  it('ZC-90: agente que assumiu a resposta não solta a espera nem roda a carteira', async () => {
+    const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
+    const { evaluateConversationOwner } = await import('@/features/conversations/services/conversation-assignment')
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, responsavelId: null, agente: { status: 'atendendo', sessionId: null } }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    vi.mocked(handleInboundForAgent).mockResolvedValueOnce('agente')
+    await processInboundEvent({ ...event, message: { id: 'wamid.9', from: '5541999999999', type: 'text', text: { body: 'Oi' } } })
+    expect(releaseReturnedConversation).not.toHaveBeenCalled()
+    expect(evaluateConversationOwner).not.toHaveBeenCalled()
   })
 
   it('ZC-90: descadastro sem a marca do agente não mexe no agente', async () => {

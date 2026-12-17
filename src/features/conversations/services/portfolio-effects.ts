@@ -72,18 +72,23 @@ export async function setClientSeller(
 /**
  * Responsável do lead em andamento (Prospecção, Lead, Venda quente) do cliente — ou, sem
  * cliente, do lead do contato. `onlyFrom`: só os leads que hoje são dessa pessoa (cobertura temporária,
- * issue #88). Devolve quantos leads mudaram.
+ * issue #88). `onlyUnassignedOfCampaign`: só os leads sem responsável criados por essa campanha (ZC-90). Devolve
+ * quantos leads mudaram.
  */
 export async function reassignOpenLeads(
     companyId: string,
     owner: { clientId: Types.ObjectId | string | null; contactId: Types.ObjectId | string | null },
     responsavelId: string | null,
     actor: Actor,
-    options: { onlyFrom?: string } = {},
+    options: { onlyFrom?: string; onlyUnassignedOfCampaign?: Types.ObjectId | string } = {},
 ): Promise<number> {
     const match = owner.clientId ? { clientId: owner.clientId } : owner.contactId ? { clientId: null, contactId: owner.contactId } : null
     if (!match) return 0
-    const from = options.onlyFrom ? { responsavelId: new Types.ObjectId(options.onlyFrom) } : {}
+    const from = options.onlyFrom
+        ? { responsavelId: new Types.ObjectId(options.onlyFrom) }
+        : options.onlyUnassignedOfCampaign
+          ? { responsavelId: null, campanhaOrigemId: new Types.ObjectId(String(options.onlyUnassignedOfCampaign)) }
+          : {}
     const leads = (await Lead.find({ companyId, ...match, ...from, ...OPEN_LEAD_FILTER }).lean()) as ILead[]
     let changed = 0
     for (const lead of leads) {

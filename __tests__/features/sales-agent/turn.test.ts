@@ -123,6 +123,22 @@ describe('conversa devolvida ao agente', () => {
     expect(await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date() } as never)).toBe('agente')
     expect(consumeQuota).not.toHaveBeenCalled()
   })
+
+  it('ZC-90 F4: resposta à campanha num atendimento já aberto sem campanha vincula a campanha à sessão', async () => {
+    vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
+    vi.mocked(findActiveSession).mockResolvedValue({ _id: 's1', turno: {}, ultimaMensagemEm: new Date(), campanhaId: null } as never)
+    expect(await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date(), campanhaId: 'cmp1' } as never)).toBe('agente')
+    expect(mocks.updateSession).toHaveBeenCalledWith({ _id: 's1', campanhaId: null }, { $set: { campanhaId: 'cmp1' } })
+  })
+
+  it('ZC-90 F4: atendimento que já tem outra campanha fica com a dele; mensagem sem campanha não grava nada', async () => {
+    vi.mocked(openLeadFor).mockResolvedValue({ _id: 'lead1', etapa: 'lead' } as never)
+    vi.mocked(findActiveSession).mockResolvedValue({ _id: 's1', turno: {}, ultimaMensagemEm: new Date(), campanhaId: 'outra' } as never)
+    await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date(), campanhaId: 'cmp1' } as never)
+    vi.mocked(findActiveSession).mockResolvedValue({ _id: 's1', turno: {}, ultimaMensagemEm: new Date(), campanhaId: null } as never)
+    await handleInboundForAgent(mocks.conversation as never, { ...TEXT_MESSAGE, enviadaEm: new Date(), campanhaId: null } as never)
+    expect(mocks.updateSession.mock.calls.some(([filter]) => 'campanhaId' in (filter as object))).toBe(false)
+  })
 })
 
 describe('turno do agente (atendimento real)', () => {
