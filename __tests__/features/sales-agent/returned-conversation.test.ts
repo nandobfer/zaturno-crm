@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   evaluate: vi.fn(),
   findScoped: vi.fn(),
   lead: { _id: 'lead1', etapa: 'lead' } as Record<string, unknown> | null,
+  findOne: vi.fn((): unknown => null),
 }))
 
 const chain = (value: () => unknown) => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/db/models/Conversation', () => ({
   Conversation: {
     findOneAndUpdate: (...args: unknown[]) => chain(() => mocks.findOneAndUpdate(...args)),
     findById: () => chain(() => mocks.conversation),
+    findOne: (filter: Record<string, unknown>) => chain(() => mocks.findOne(filter)),
     updateOne: mocks.updateOne,
     find: () => chain(() => mocks.returnedList),
   },
@@ -118,13 +120,22 @@ describe('"Devolver ao agente" (regressão DEF-01)', () => {
     const [filter, update] = mocks.findOneAndUpdate.mock.calls[0]!
     // Só sem responsável e sem atendimento aberto (sem marca, passada ou já devolvida).
     expect(filter).toMatchObject({ _id: CONV, companyId: IDS.companyA, responsavelId: null })
-    expect(filter.$or).toEqual([{ agente: null }, { 'agente.status': 'passada' }, { 'agente.status': 'atendendo', 'agente.sessionId': null }])
+    // A devolução manual (espera sem campanha) não é regravada: só a espera de outra campanha é trocada.
+    expect(filter.$or).toEqual([{ agente: null }, { 'agente.status': 'passada' }, { 'agente.status': 'atendendo', 'agente.sessionId': null, 'agente.campanhaId': { $ne: null } }])
     expect(update.$set).toMatchObject({ agente: { status: 'atendendo', sessionId: null, motivo: null, desde: now }, bolsaoDesde: null, bolsaoMotivo: null })
     expect(String(update.$set.agente.campanhaId)).toBe(CAMPAIGN)
     expect(mocks.publishToConversation).toHaveBeenCalled()
     mocks.findOneAndUpdate.mockReturnValue(null)
     vi.clearAllMocks()
     expect(await handToAgentForCampaign(IDS.companyA, CONV, CAMPAIGN, now)).toBe(false)
+    expect(mocks.publishToConversation).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90 F7: devolução manual esperando o cliente fica como está (sem campanha na marca) e segue com o agente', async () => {
+    mocks.findOneAndUpdate.mockReturnValue(null)
+    mocks.findOne.mockReturnValue({ _id: CONV })
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, CAMPAIGN)).toBe(true)
+    expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({ responsavelId: null, 'agente.status': 'atendendo', 'agente.sessionId': null, 'agente.campanhaId': null }))
     expect(mocks.publishToConversation).not.toHaveBeenCalled()
   })
 

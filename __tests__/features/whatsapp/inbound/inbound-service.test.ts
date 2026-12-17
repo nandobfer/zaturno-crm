@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   route: vi.fn(),
   optOut: vi.fn((): string | null => null),
   send: vi.fn(),
+  pending: null as Record<string, unknown> | null,
+  stored: {} as Record<string, unknown>,
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -25,8 +27,8 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: () => ({ lean: async () => null }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
-vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => ({}) }) } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamentoPendente' in filter ? mocks.pending : null) }), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => mocks.stored }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
 vi.mock('@/features/conversations/utils/message-text', () => ({ messagePreviewText: () => '', previewKind: () => 'text', reactionPreviewText: () => '' }))
@@ -60,6 +62,8 @@ const event = { wabaId: 'W1', phoneNumberId: 'P1', displayPhoneNumber: null, pro
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.optOut.mockReturnValue(null)
+  mocks.pending = null
+  mocks.stored = {}
   mocks.numbers = [
     { _id: NUMBER_A, companyId: A, phoneNumberId: 'P1', ativo: true, confirmacaoLeitura: 'nao_enviar' },
     { _id: NUMBER_B, companyId: B, phoneNumberId: 'P1', confirmacaoLeitura: 'nao_enviar' },
@@ -180,6 +184,41 @@ describe('processInboundEvent', () => {
     expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'falha')
     expect(vi.mocked(releaseReturnedConversation).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(evaluateConversationOwner).mock.invocationCallOrder[0]!)
     expect(assignCampaignLeadsOfReply).toHaveBeenCalledWith(String(A), conversationId, expect.anything())
+  })
+
+  it('ZC-90 F2: a espera não sai (escrita falha 3 vezes): sem regra da carteira, mensagem pendente; a reentrega retoma e entrega', async () => {
+    const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
+    const { evaluateConversationOwner } = await import('@/features/conversations/services/conversation-assignment')
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    const { Message } = await import('@/lib/db/models/Message')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    const conversationId = new Types.ObjectId()
+    const conversation = { _id: conversationId, companyId: A, responsavelId: null, clientId: null, agente: { status: 'atendendo', sessionId: null } }
+    mocks.route.mockImplementation(async () => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    vi.mocked(handleInboundForAgent).mockRejectedValue(new Error('IA fora'))
+    vi.mocked(releaseReturnedConversation).mockRejectedValue(new Error('escrita recusada'))
+    const text = { ...event, message: { id: 'wamid.10', from: '5541999999999', type: 'text', text: { body: 'Quero saber mais' } } }
+    await processInboundEvent(text)
+    expect(releaseReturnedConversation).toHaveBeenCalledTimes(3)
+    expect(evaluateConversationOwner).not.toHaveBeenCalled()
+    expect(vi.mocked(Message.create).mock.calls[0]![0]).toMatchObject({ encaminhamentoPendente: true })
+    expect(vi.mocked(Message.updateOne).mock.calls.some(([, update]) => JSON.stringify(update).includes('encaminhamentoPendente'))).toBe(false)
+
+    // Reentrega: a mensagem já existe e está pendente — o encaminhamento é retomado, sem gravar outra mensagem.
+    vi.clearAllMocks()
+    vi.mocked(handleInboundForAgent).mockRejectedValue(new Error('IA fora'))
+    vi.mocked(releaseReturnedConversation).mockResolvedValue(true)
+    mocks.exists.mockResolvedValue({ _id: 'm1' })
+    mocks.pending = { _id: 'm1', companyId: A, conversationId, encaminhamentoPendente: true }
+    mocks.stored = conversation
+    expect(await processInboundEvent(text)).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
+    expect(Message.create).not.toHaveBeenCalled()
+    expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'falha')
+    expect(evaluateConversationOwner).toHaveBeenCalledWith(conversationId, { origem: 'inbound' })
+    expect(Message.updateOne).toHaveBeenCalledWith({ _id: 'm1', companyId: String(A) }, { $set: { encaminhamentoPendente: false } })
+    vi.mocked(handleInboundForAgent).mockReset()
+    vi.mocked(releaseReturnedConversation).mockReset()
   })
 
   it('ZC-90: agente que assumiu a resposta não solta a espera nem roda a carteira', async () => {

@@ -252,16 +252,20 @@ export async function releaseReturnedConversation(companyId: string, conversatio
  * Campanha com alocação "Agente Atendente" (ZC-90): no envio, a conversa sem responsável fica com o agente como a
  * devolvida que espera o cliente ("Agente atendendo" sem atendimento aberto, fora do Bolsão e da carteira). Conversa
  * no Bolsão ou aguardando o vendedor (`passada`) também passa ao agente; com responsável ou atendimento aberto, nada
- * muda. A marca guarda a campanha (`agente.campanhaId`), o que a distingue da devolução manual. Devolve `true` quando a
- * conversa ficou (ou já estava) com o agente esperando o cliente.
+ * muda. A marca guarda a campanha (`agente.campanhaId`), o que a distingue da devolução manual. A devolução manual que
+ * ainda espera o cliente fica como está (sem campanha na marca), para um envio seguinte de outra campanha não a tirar.
+ * Devolve `true` quando a conversa ficou (ou já estava) com o agente esperando o cliente.
  */
 export async function handToAgentForCampaign(companyId: string, conversationId: Types.ObjectId | string, campanhaId: Types.ObjectId | string, now = new Date()): Promise<boolean> {
     const updated = await Conversation.findOneAndUpdate(
-        { _id: conversationId, companyId, responsavelId: null, $or: [{ agente: null }, { "agente.status": "passada" }, { ...RETURNED_AWAITING_CLIENT_FILTER }] },
+        { _id: conversationId, companyId, responsavelId: null, $or: [{ agente: null }, { "agente.status": "passada" }, { ...RETURNED_AWAITING_CLIENT_FILTER, "agente.campanhaId": { $ne: null } }] },
         { $set: { agente: { status: "atendendo", sessionId: null, motivo: null, desde: now, campanhaId: new Types.ObjectId(String(campanhaId)) }, bolsaoDesde: null, bolsaoMotivo: null, updatedAt: now } },
         { returnDocument: "after" },
     ).lean()
-    if (!updated) return false
+    if (!updated) {
+        const manual = await Conversation.findOne({ _id: conversationId, companyId, responsavelId: null, ...RETURNED_AWAITING_CLIENT_FILTER, "agente.campanhaId": null }).select("_id").lean()
+        return Boolean(manual)
+    }
     await publishToConversation(updated as IConversation, AGENT_SESSION_EVENT, { conversationId: String(updated._id) })
     return true
 }

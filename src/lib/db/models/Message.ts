@@ -181,6 +181,11 @@ export interface IMessage {
     transcricaoBusca?: string | null
     /** ZC-69: checagem de robô do Agente Atendente (só mensagens que passaram por ela). */
     agenteRobo?: MessageRobotCheck | null
+    /**
+     * ZC-90: mensagem recebida cujo encaminhamento (Agente Atendente, regra da carteira) ainda não terminou. Nasce `true`
+     * e vira `false` quando a conversa tem destino; a reentrega do mesmo evento retoma o encaminhamento. Ausente = feito.
+     */
+    encaminhamentoPendente?: boolean
     enviadaEm: Date
     recebidaEm: Date | null
 }
@@ -223,6 +228,7 @@ const messageSchema = new Schema<IMessage>(
         campanhaId: { type: Schema.Types.ObjectId, ref: "Campaign", default: null },
         transcricaoBusca: { type: String },
         agenteRobo: { type: Schema.Types.Mixed, default: undefined },
+        encaminhamentoPendente: { type: Boolean, default: undefined },
         enviadaEm: { type: Date, default: Date.now },
         recebidaEm: { type: Date, default: null },
     },
