@@ -2,7 +2,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import { MCP_TOOLS } from "@/features/mcp/tools"
 import type { McpToolDef } from "@/features/mcp/tools/define"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
-import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_RETIRED_TOOLS, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_SEARCH } from "../constants"
+import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_SEARCH } from "../constants"
 import type { AssistantToolMetaDto } from "../tool-tree"
 
 /**
@@ -63,19 +63,6 @@ export function assistantToolMetas(): AssistantToolMetaDto[] {
 }
 
 export const ASSISTANT_TOOL_NAMES: ReadonlySet<string> = new Set([...MCP_TOOLS.map((tool) => tool.name), ...ASSISTANT_OWN_TOOLS.map((tool) => tool.name)])
-
-/**
- * Tira os nomes aposentados (ZC-91: `ferramentas_carregar`, `tela_elementos_listar`) das desligadas e dos ajustes de
- * confirmação: a configuração gravada antes continua salvando.
- */
-export function withoutRetiredAssistantTools<T extends Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">>(settings: T): T {
-    const retired = new Set(ASSISTANT_RETIRED_TOOLS)
-    return {
-        ...settings,
-        disabledTools: settings.disabledTools.filter((name) => !retired.has(name)),
-        confirmationOverrides: Object.fromEntries(Object.entries(settings.confirmationOverrides).filter(([name]) => !retired.has(name))),
-    }
-}
 
 /** Ferramenta desconhecida nas desligadas ou nos ajustes de confirmação → 400 (como o `normalizeOpexSettings`). */
 export function assertKnownAssistantTools(settings: Pick<AssistantFeatureSettings, "disabledTools" | "confirmationOverrides">): void {

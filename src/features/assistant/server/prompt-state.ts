@@ -30,8 +30,22 @@ export function comparePromptState(previous: IAssistantPromptState | null | unde
     return { instrucoesMudaram: changed.some((key) => key !== "ferramentas"), ferramentasMudaram: changed.includes("ferramentas"), motivosMudanca: changed }
 }
 
-/** Relê as memórias? Só sem bloco congelado, na troca de empresa ou quando o histórico foi cortado neste turno. */
+/**
+ * Relê as memórias? Só sem bloco congelado, quando a última leitura falhou sem cache (`memoryOk: false`), na troca de
+ * empresa ou quando o histórico foi cortado neste turno.
+ */
 export function shouldReloadMemories(previous: IAssistantPromptState | null | undefined, companyId: string | null, historyCut: boolean): boolean {
-    if (!previous || typeof previous.memoryBlock !== "string") return true
+    if (!previous || typeof previous.memoryBlock !== "string" || previous.memoryOk === false) return true
     return historyCut || (previous.memoryCompanyId ?? null) !== companyId
+}
+
+/**
+ * Bloco de memórias a congelar a partir de uma leitura. Leitura boa (ao vivo ou do cache do Engramind) congela. Falha
+ * sem cache (`source: "none"`) não congela a ausência: mantém o bloco anterior da MESMA empresa (nunca o de outra) e
+ * marca `memoryOk: false` para o próximo turno tentar de novo.
+ */
+export function frozenMemoryOf(previous: IAssistantPromptState | null | undefined, companyId: string | null, read: { block: string; source: "live" | "cache" | "none" }): { memoryBlock: string; memoryOk: boolean } {
+    if (read.source !== "none") return { memoryBlock: read.block, memoryOk: true }
+    const sameCompany = previous && typeof previous.memoryBlock === "string" && (previous.memoryCompanyId ?? null) === companyId
+    return { memoryBlock: sameCompany ? previous.memoryBlock : "", memoryOk: false }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparePromptState, promptHashes, shouldReloadMemories } from '@/features/assistant/server/prompt-state'
+import { comparePromptState, frozenMemoryOf, promptHashes, shouldReloadMemories } from '@/features/assistant/server/prompt-state'
 import { createStepRecorder } from '@/features/assistant/server/turn-metrics'
 
 /** Estabilidade das instruções (hashes por componente) e medição por etapa do turno (ZC-91). */
@@ -23,6 +23,18 @@ describe('estado das instruções', () => {
     expect(shouldReloadMemories(previous, 'c1', false)).toBe(false)
     expect(shouldReloadMemories(previous, 'c2', false)).toBe(true)
     expect(shouldReloadMemories(previous, 'c1', true)).toBe(true)
+    // A última leitura falhou sem cache: tenta de novo.
+    expect(shouldReloadMemories({ ...previous, memoryOk: false }, 'c1', false)).toBe(true)
+  })
+
+  it('falha sem cache: mantém o bloco anterior só da MESMA empresa e marca para tentar de novo; leitura boa ou do cache congela', () => {
+    const previous = { hashes: {}, memoryBlock: 'Memória da Acme', memoryCompanyId: 'c1' }
+    const failed = { block: '', source: 'none' as const }
+    expect(frozenMemoryOf(previous, 'c1', failed)).toEqual({ memoryBlock: 'Memória da Acme', memoryOk: false })
+    expect(frozenMemoryOf(previous, 'c2', failed)).toEqual({ memoryBlock: '', memoryOk: false })
+    expect(frozenMemoryOf(null, 'c1', failed)).toEqual({ memoryBlock: '', memoryOk: false })
+    expect(frozenMemoryOf(previous, 'c1', { block: 'Nova', source: 'cache' })).toEqual({ memoryBlock: 'Nova', memoryOk: true })
+    expect(frozenMemoryOf(previous, 'c1', { block: '', source: 'live' })).toEqual({ memoryBlock: '', memoryOk: true })
   })
 })
 
@@ -30,15 +42,18 @@ describe('medição por etapa', () => {
   it('primeiro trecho, primeiro texto, duração e tokens (entrada, cache, raciocínio, saída) por etapa', () => {
     let now = 0
     const recorder = createStepRecorder(() => now)
-    recorder.onPart({ type: 'start-step' })
+    // Ordem real da SDK: a chamada começa, o provedor demora, e o start-step chega junto com o 1º trecho.
+    recorder.markCallStart()
     now = 800
+    recorder.onPart({ type: 'start-step' })
     recorder.onPart({ type: 'reasoning-delta' })
     now = 1_500
     recorder.onPart({ type: 'text-delta', text: 'Olá' })
     now = 2_000
     recorder.onPart({ type: 'finish-step', usage: { inputTokens: 100, inputTokenDetails: { cacheReadTokens: 95 }, outputTokens: 10, outputTokenDetails: { reasoningTokens: 4 } } })
-    recorder.onPart({ type: 'start-step' })
+    recorder.markCallStart()
     now = 2_300
+    recorder.onPart({ type: 'start-step' })
     recorder.onPart({ type: 'tool-input-start' })
     now = 2_600
     recorder.onPart({ type: 'finish-step', usage: { inputTokens: 120 } })

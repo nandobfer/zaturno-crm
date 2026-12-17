@@ -65,6 +65,11 @@ export interface IAssistantPromptState {
     /** Bloco de memórias congelado na conversa (relido no 1º turno, no corte e na troca de empresa). */
     memoryBlock: string
     memoryCompanyId: string | null
+    /**
+     * O bloco veio de uma leitura boa (ao vivo ou do cache do Engramind). `false`: a leitura falhou sem cache, o bloco é
+     * o anterior da mesma empresa (ou vazio) e o próximo turno tenta de novo. Registro sem o campo conta como `true`.
+     */
+    memoryOk?: boolean
 }
 
 const sessionSchema = new Schema<IAssistantSession>(

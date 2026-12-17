@@ -11,6 +11,7 @@ vi.mock('@/features/mcp/server/tool-executor', async (importOriginal) => {
 })
 
 import { appToolsFor, runAppTool, type TurnIdentity } from '@/features/assistant/server/turn-tools'
+import { createAssistantDynamicTurn } from '@/features/assistant/server/dynamic-tools'
 import { currentAuditOrigin } from '@/lib/auth/token-principal-store'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 
@@ -72,6 +73,17 @@ describe('ferramentas do assistente pelo perfil de quem conversa', () => {
     expect(result.ok).toBe(true)
     expect(mocks.executeTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'usuarios_excluir' }), { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', confirmar: true }, expect.anything(), expect.objectContaining({ defaultCompanySlug: null }))
     expect(mocks.origin).toEqual({ canal: 'assistente', sessaoId: identity.sessionId, ferramenta: 'usuarios_excluir' })
+  })
+
+  it('ZC-91: pela ferramenta-proxy, a escrita chega ao executor com a ferramenta REAL na origem da auditoria', async () => {
+    mocks.getAuthContext.mockResolvedValue(buildAuthContext(makeUser(['admin'])))
+    const turn = createAssistantDynamicTurn({ tools: appToolsFor(buildAuthContext(makeUser(['admin'])), policy, identity), servers: [], settings: policy })
+    const proxy = turn.metaTools.find((item) => item.name === 'ferramenta_executar')!
+    const result = await proxy.run({ nome: 'usuarios_excluir', entrada: { id: 'aaaaaaaaaaaaaaaaaaaaaaaa' } })
+    expect(result.ok).toBe(true)
+    expect(mocks.executeTool).toHaveBeenCalledWith(expect.objectContaining({ name: 'usuarios_excluir' }), { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', confirmar: true }, expect.anything(), expect.anything())
+    expect(mocks.origin).toEqual({ canal: 'assistente', sessaoId: identity.sessionId, ferramenta: 'usuarios_excluir' })
+    expect(JSON.stringify(mocks.origin)).not.toContain('ferramenta_executar')
   })
 
   it('o 403 da rota volta como recusa (a rota continua decidindo)', async () => {

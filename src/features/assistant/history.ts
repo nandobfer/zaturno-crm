@@ -14,6 +14,8 @@ export interface StoredTurnMessages {
     seq: number
     role: "user" | "assistant"
     modelMessages: unknown[]
+    /** Provedor que gerou a resposta (assistente), para a política de raciocínio dos turnos passados. */
+    provider?: string | null
 }
 
 export interface HistoryCut {
@@ -131,7 +133,21 @@ export function buildHistory(turns: readonly StoredTurnMessages[], cut: HistoryC
     return messages
 }
 
-/** Tira o raciocínio dos turnos já gravados (a Anthropic recusa o bloco assinado reenviado). */
+/**
+ * Política de raciocínio dos turnos passados (ZC-91, cache de prompt): dentro do turno a AI SDK reenvia os blocos de
+ * raciocínio nas etapas seguintes (no OpenAI compatível, como `reasoning_content`). Para o turno seguinte começar com o
+ * mesmo prefixo da última etapa do anterior, o raciocínio de um turno passado é reenviado IGUAL quando a chamada vai
+ * ao mesmo provedor que o gerou. Sai só na Anthropic (recusa o bloco assinado reenviado) e quando o provedor mudou
+ * (raciocínio e assinatura de outro provedor não valem).
+ */
+export const replaysPastReasoning = (provider: string | null | undefined) => Boolean(provider) && provider !== "anthropic"
+
+export function withReasoningPolicy(turns: readonly StoredTurnMessages[], provider: string | null | undefined): StoredTurnMessages[] {
+    const keep = replaysPastReasoning(provider)
+    return turns.map((turn) => (turn.role !== "assistant" || (keep && turn.provider === provider) ? turn : { ...turn, modelMessages: stripPastReasoning(turn.modelMessages) }))
+}
+
+/** Tira o raciocínio das mensagens (Anthropic e troca de provedor; ver `withReasoningPolicy`). */
 export function stripPastReasoning(messages: readonly unknown[]): unknown[] {
     return messages.flatMap((message) => {
         if (!message || typeof message !== "object") return [message]

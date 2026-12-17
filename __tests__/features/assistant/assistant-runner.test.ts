@@ -10,7 +10,7 @@ const USER = '999999999999999999999999'
 const SESSION = 'dddddddddddddddddddddddd'
 
 type Part = Record<string, unknown>
-type Script = (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }>; abortSignal: AbortSignal; model: string }) => AsyncGenerator<Part>
+type Script = (args: { tools: Record<string, { execute: (input: unknown, options: { toolCallId: string }) => Promise<unknown> }>; abortSignal: AbortSignal; model: string; callStart: () => void }) => AsyncGenerator<Part>
 
 const mocks = vi.hoisted(() => ({
   script: null as unknown as Script,
@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   toolNames: [] as string[],
   memoryCalls: 0,
   memoryBlock: '',
+  memorySource: 'live' as 'live' | 'cache' | 'none',
   segredos: undefined as string[] | undefined,
   logInfo: vi.fn(),
   brokenSchema: null as unknown,
@@ -64,12 +65,12 @@ vi.mock('ai', async (importOriginal) => {
   const original = await importOriginal<typeof import('ai')>()
   return {
     ...original,
-    streamText: (options: { tools: Record<string, unknown>; abortSignal: AbortSignal; model: string; messages: unknown[]; prepareStep?: unknown; instructions: string }) => {
+    streamText: (options: { tools: Record<string, unknown>; abortSignal: AbortSignal; model: string; messages: unknown[]; prepareStep?: unknown; instructions: string; onLanguageModelCallStart?: () => void }) => {
       mocks.messages = options.messages
       mocks.prepareStep = options.prepareStep
       mocks.instructions = options.instructions
       mocks.toolNames = Object.keys(options.tools)
-      const stream = mocks.script({ tools: options.tools as never, abortSignal: options.abortSignal, model: options.model })
+      const stream = mocks.script({ tools: options.tools as never, abortSignal: options.abortSignal, model: options.model, callStart: () => options.onLanguageModelCallStart?.() })
       return { fullStream: stream, responseMessages: Promise.resolve([{ role: 'assistant', content: 'ok' }]), steps: Promise.resolve([{ providerMetadata: { gateway: { cost: '0.0123' } } }]) }
     },
   }
@@ -107,7 +108,7 @@ vi.mock('@/features/assistant/server/confirmations', () => ({ requestConfirmatio
 vi.mock('@/features/assistant/server/memory', () => ({
   assistantMemoryContext: async () => {
     mocks.memoryCalls++
-    return { block: mocks.memoryBlock, source: 'none', cachedAt: null, reason: null }
+    return mocks.memorySource === 'none' ? { block: '', source: 'none', cachedAt: null, reason: 'fora do ar' } : { block: mocks.memoryBlock, source: mocks.memorySource, cachedAt: null, reason: null }
   },
 }))
 vi.mock('@/features/assistant/server/titler', () => ({ refreshSessionTitle: vi.fn(async () => undefined) }))
@@ -204,6 +205,7 @@ beforeEach(() => {
   mocks.toolNames = []
   mocks.memoryCalls = 0
   mocks.memoryBlock = ''
+  mocks.memorySource = 'live'
   mocks.segredos = undefined
   mocks.budget = 400_000
 })
@@ -531,7 +533,40 @@ describe('ZC-91: cache de prompt est\u00e1vel e ferramenta-proxy', () => {
     expect(JSON.stringify((mocks.session.promptState as { hashes: unknown }).hashes)).not.toContain('Empresa acme')
   })
 
-  it('m\u00e9tricas por etapa: primeiro trecho, primeiro texto, dura\u00e7\u00e3o e tokens (entrada, cache, racioc\u00ednio e sa\u00edda)', async () => {
+  it('memórias: falha sem cache não congela a ausência; o turno seguinte tenta de novo e congela a leitura boa', async () => {
+    mocks.script = answer
+    mocks.memorySource = 'none'
+    const first = await runTurn()
+    expect(mocks.memoryCalls).toBe(1)
+    expect((mocks.session.promptState as { memoryOk: boolean }).memoryOk).toBe(false)
+    mocks.memorySource = 'live'
+    mocks.memoryBlock = 'Prefere respostas curtas.'
+    await runTurn()
+    expect(mocks.memoryCalls).toBe(2)
+    expect(mocks.instructions).toContain('Prefere respostas curtas.')
+    await runTurn()
+    expect(mocks.memoryCalls).toBe(2)
+    expect(first.assistant.status).toBe('complete')
+  })
+
+  it('F1: o cronômetro da etapa começa antes da chamada ao provedor, não no start-step (que chega com o 1º trecho)', async () => {
+    mocks.script = async function* ({ callStart }) {
+      callStart()
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      // A SDK só emite o start-step junto com o primeiro trecho do provedor.
+      yield { type: 'start-step' }
+      yield { type: 'text-delta', text: 'Olá' }
+      yield { type: 'finish-step', usage: { inputTokens: 10 } }
+      yield { type: 'finish', totalUsage: {} }
+    }
+    const { assistant } = await runTurn()
+    const [step] = (assistant.toolStats as { etapasDetalhe: Array<{ primeiroTrechoMs: number; primeiroTextoMs: number; duracaoMs: number }> }).etapasDetalhe
+    expect(step!.primeiroTrechoMs).toBeGreaterThanOrEqual(35)
+    expect(step!.primeiroTextoMs).toBeGreaterThanOrEqual(35)
+    expect(step!.duracaoMs).toBeGreaterThanOrEqual(35)
+  })
+
+  it('métricas por etapa: primeiro trecho, primeiro texto, duração e tokens (entrada, cache, raciocínio e saída)', async () => {
     mocks.toolLoading = 'dynamic'
     mocks.script = answer
     const { assistant } = await runTurn()

@@ -135,6 +135,12 @@ confirmação, quando existe, é a da **ferramenta real** executada pela proxy.
 `esquema` é o JSON Schema de entrada pela regra única, **sem `confirmar`** (a confirmação é o botão do chat). Busca só
 entre as entradas do pool (as permitidas).
 
+**Orçamento da resposta** (`budgetedSearchResult`, 24 mil caracteres, abaixo do corte de 30 mil da saída das
+ferramentas): a resposta é montada dentro dele **antes** de serializar, para nunca cortar um esquema no meio (JSON
+inválido). Os resultados entram inteiros, na ordem, enquanto couberem; um esquema que sozinho não cabe (MCP externo com
+esquema sincronizado enorme) entra com `esquema: null` e o aviso "esquema grande demais…"; os que não cabem mais saem e
+a resposta avisa ("Mais ferramentas casaram, mas ficaram de fora…").
+
 ### `ferramenta_executar`
 
 | | |
@@ -182,7 +188,9 @@ existe para que o turno N+1 comece **exatamente** com o que o turno N enviou, in
    empresa aberta), memórias, skills e catálogo de domínios. Só mudam por um motivo real:
    - o **bloco de memórias fica congelado na conversa** (`assistant_sessions.promptState.memoryBlock`) e só é relido no
      1º turno, no **corte do histórico** ou na **troca de empresa**. A memória gravada no meio da conversa já está no
-     histórico, porque o modelo acabou de dizê-la;
+     histórico, porque o modelo acabou de dizê-la. Só congela uma leitura boa (ao vivo ou do cache do Engramind): falha
+     sem cache mantém o bloco anterior da **mesma** empresa (ou nenhum), grava `memoryOk: false` e o turno seguinte tenta
+     de novo;
    - a sessão guarda o **hash** de cada componente (`promptState.hashes`, nunca o texto); o que mudou vira motivo na
      métrica (`motivosMudanca`).
 3. **Histórico que só cresce no fim.** Nada é reescrito fora do corte.
@@ -205,10 +213,12 @@ existe para que o turno N+1 comece **exatamente** com o que o turno N enviou, in
    `ferramentas_buscar` (o esquema continua reaproveitável) e os menores que 300 caracteres. O banco não é alterado:
    o mesmo corte gera sempre o mesmo histórico.
 
-O raciocínio dos turnos passados sai do envio (`stripPastReasoning`; a Anthropic recusa o bloco assinado reenviado).
-Dentro do turno ele vai ao provedor, então a 1ª etapa do turno seguinte perde o cache a partir do primeiro raciocínio
-do turno anterior — em histórico longo isso é uma fração pequena; a métrica de cache da 1ª etapa mostra se precisa de
-ajuste.
+7. **Raciocínio dos turnos passados igual ao das etapas** (`withReasoningPolicy`): dentro do turno a AI SDK reenvia os
+   blocos de raciocínio nas etapas seguintes (no OpenAI compatível, como `reasoning_content`). Para a 1ª requisição do
+   turno N+1 começar exatamente com a última do turno N, o raciocínio de um turno passado é reenviado **igual** quando a
+   chamada vai ao **mesmo provedor** que o gerou (o provedor sai do `model` gravado na resposta). Sai só na Anthropic
+   (recusa o bloco assinado reenviado) e quando o provedor mudou (reserva ou troca na configuração). Conferido nas
+   requisições realmente serializadas pelo adaptador OpenAI compatível (`assistant-reasoning-replay.test.ts`).
 
 ---
 
@@ -279,7 +289,7 @@ Log Pino `[assistant] métricas do turno` e `assistant_messages.toolStats` (fora
 |---|---|
 | `modo` | `dynamic` ou `full` |
 | `etapas`, `ferramentasPorEtapa`, `tokensEntradaPorEtapa` | Etapas do laço, ferramentas enviadas e tokens de entrada em cada uma |
-| `etapasDetalhe[]` | Por etapa: `primeiroTrechoMs` (até o 1º trecho do provedor: raciocínio, texto ou ferramenta), `primeiroTextoMs`, `duracaoMs`, `entrada`, `cacheLido` (`inputTokenDetails.cacheReadTokens`), `raciocinio`, `saida`. `null` quando o provedor não informa |
+| `etapasDetalhe[]` | Por etapa, contando do **início da chamada ao provedor** (`onLanguageModelCallStart`; o `start-step` do stream só chega junto com o 1º trecho e esconderia a espera): `primeiroTrechoMs` (até o 1º trecho: raciocínio, texto ou ferramenta), `primeiroTextoMs`, `duracaoMs`, `entrada`, `cacheLido` (`inputTokenDetails.cacheReadTokens`), `raciocinio`, `saida`. `null` quando o provedor não informa |
 | `preparoMs` | Preparo do app antes da 1ª chamada ao provedor |
 | `corteHistorico` | Houve corte do histórico neste turno |
 | `instrucoesMudaram`, `ferramentasMudaram`, `motivosMudanca` | Comparação por hash com o turno anterior: `empresa`, `memorias`, `base`, `skills`, `catalogo`, `ferramentas` (`primeiro-turno` no 1º) |
@@ -294,7 +304,14 @@ Nunca grave nomes de ferramentas, entradas, saídas ou texto do prompt nas métr
 2. Gere a tabela: `npx tsx scripts/assistant-tool-loading-report.ts --sessoes <ids>` (ou `--desde`/`--ate`;
    `--mongohost 127.0.0.1` fora do Docker). As linhas saem por geração ("antes", "ZC-88 <modo>", "ZC-91 <modo>") com:
    etapas por turno, tokens de entrada por etapa, **primeiro trecho por etapa p50/p90**, **cache na 1ª etapa** e **nas
-   seguintes** (tokens lidos do cache ÷ entrada, só etapas em que o provedor informa cache), preparo do app e duração.
+   seguintes** (tokens lidos do cache ÷ entrada, só etapas em que o provedor informa cache), **cache por turno
+   (consumo)**, preparo do app e duração.
+   - A coluna "cache por turno (consumo)" vem de `ai_usage_logs` (tokens lidos do cache por chamada, gravados desde a
+     ZC-63), casada com cada resposta pelo provedor/modelo e pelo horário: é a **linha de base de cache** da ZC-88 e
+     anteriores, que não gravavam o detalhe por etapa. Compare "ZC-88 dynamic" e "ZC-91 dynamic" nessa coluna.
+   - O primeiro trecho por etapa não existe para a ZC-88 (não era medido). A referência de latência anterior é a do
+     diagnóstico (9.3); para um antes/depois por etapa no mesmo roteiro, rode o roteiro no modo `full` e no `dynamic`
+     depois do deploy (as duas gerações ZC-91 têm a instrumentação).
 3. Para os critérios de conversa longa, use uma conversa com histórico acima de 300 mil caracteres e 3 turnos seguidos
    sem corte (`corteHistorico: false`).
 

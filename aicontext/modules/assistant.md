@@ -41,7 +41,9 @@ tela e na API.
 
 Ferramenta desconhecida em `disabledTools` ou em `confirmationOverrides` → 400 `ASSISTANT_TOOL_NOT_FOUND`. Os nomes
 aposentados na ZC-91 (`ferramentas_carregar`, `tela_elementos_listar`) saem da configuração gravada antes de validar
-(`withoutRetiredAssistantTools`), então salvar continua funcionando.
+(`normalizeRetiredAssistantTools`, na leitura e na gravação): o nome trocado leva a política salva para o substituto
+(`tela_elementos_listar` desligada continua desligada como `tela_consultar`; um ajuste explícito com o nome novo
+prevalece) e o só retirado sai; salvar continua funcionando.
 
 ### Avatar das respostas (ZC-32)
 
@@ -148,7 +150,9 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
 - **`ferramentas_buscar`** `{ consulta, dominio? }` → `{ encontradas: [{ nome, titulo, resumo, risco, esquema }],
   aviso? }`: busca tolerante (fuse.js) só entre as ferramentas permitidas no turno, até 6 resultados, cada um com o JSON
   Schema de entrada pela regra única (`toolJsonSchema`, guardado por processo; sem `confirmar`). O domínio da tela aberta
-  (ex.: `/acme/clientes` → `clientes`) sobe na ordem, calculado no servidor e sem avisar o modelo.
+  (ex.: `/acme/clientes` → `clientes`) sobe na ordem, calculado no servidor e sem avisar o modelo. A resposta é montada
+  dentro de 24 mil caracteres antes de serializar (nunca corta um esquema no meio): esquema que sozinho não cabe vem
+  `null` com aviso, e o que não cabe mais sai com o aviso "ficaram de fora".
 - **`ferramenta_executar`** `{ nome, entrada }`: procura a ferramenta no conjunto permitido do turno (perfil com a
   empresa aberta, desligadas, MCP externo liberado). Inexistente, proibida, desligada ou com schema quebrado: **o mesmo
   erro** `TOOL_UNAVAILABLE: ferramenta não encontrada ou indisponível para você.` A entrada é validada pelo Zod da
@@ -161,11 +165,12 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
   que não resolve fica com "Procurando o recurso certo" e sem a entrada. A ação pendente e a auditoria usam o nome
   real, então a execução confirmada (`POST /api/assistant/actions/{id}`) não muda.
 - **Métricas** (só números e códigos): log `[assistant] métricas do turno` e `assistant_messages.toolStats`, fora do
-  DTO — por etapa (`etapasDetalhe`: primeiro trecho do provedor, primeiro texto, duração, tokens de entrada, lidos do
+  DTO — por etapa (`etapasDetalhe`, contado do início da chamada ao provedor: primeiro trecho do provedor, primeiro texto, duração, tokens de entrada, lidos do
   cache, de raciocínio e de saída) e por turno (`preparoMs`, `corteHistorico`, `instrucoesMudaram`,
   `ferramentasMudaram`, `motivosMudanca`, `buscas`, `execucoes`, `execucoesInvalidas`, `chamadasMcpExterno`). Vale nos
   dois modos. Relatório (p50/p90 do primeiro trecho, cache na 1ª etapa e nas seguintes, etapas e tokens por etapa,
-  antes/ZC-88/ZC-91): `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só
+  antes/ZC-88/ZC-91, e o cache por turno pelo consumo em `ai_usage_logs`, que serve de linha de base para a ZC-88):
+  `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só
   pelo canal e não mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros
   `--empresa <slug>` ou `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
 
@@ -301,12 +306,15 @@ conexão de quem pediu:
   - **Compactação no corte** (`compactToolResults`, aplicada na leitura): os resultados de ferramentas antes dos 2
     últimos turnos viram "resultado de <ferramenta> omitido; consulte de novo se precisar"; ficam inteiros os do turno
     atual e do anterior, os da busca de ferramentas e os pequenos (< 300 caracteres).
-  - Sem o raciocínio antigo (`stripPastReasoning`).
+  - **Raciocínio passado** (`withReasoningPolicy`): reenviado igual quando a chamada vai ao mesmo provedor que o gerou
+    (a última etapa do turno anterior já o levava, então o prefixo continua igual); tirado na Anthropic e quando o
+    provedor mudou.
 - **Instruções estáveis (ZC-91)**: nome, instruções do administrador, regras fixas (linguagem, tela e o ritmo da
   conversa — cumprimento em até 2 frases sem ferramenta, lista grande vira filtro ou relatório, documentação lida uma
   vez por turno), pessoa e empresa, memórias, skills e o catálogo de domínios. O bloco de memórias fica **congelado na
   conversa** e só é relido no 1º turno, no corte do histórico ou na troca de empresa (a memória gravada no meio da
-  conversa já está no histórico). Cada componente tem o hash gravado em `promptState`; o que mudou vai para
+  conversa já está no histórico). Só uma leitura boa (ao vivo ou do cache do Engramind) é congelada: falha sem cache
+  mantém o bloco anterior da mesma empresa (ou nenhum) e o turno seguinte tenta de novo (`memoryOk: false`). Cada componente tem o hash gravado em `promptState`; o que mudou vai para
   `motivosMudanca`.
 - **Título** automático a cada turno (`titler.ts`), com reserva "Conversa de dd/MM". A saída do modelo não é cortada:
   o tamanho pedido fica no prompt; passou do teto de proteção (200 no título, 2.000 no resumo), o título é recusado

@@ -4,7 +4,7 @@ import { MCP_DOMAINS, MCP_DOMAIN_LABELS, MCP_DOMAIN_SUMMARIES } from "@/features
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import type { IAssistantMcpServer } from "@/lib/db/models/Assistant"
-import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_DYNAMIC_SEARCH_LIMIT, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_SEARCH } from "../constants"
+import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_DYNAMIC_SEARCH_LIMIT, ASSISTANT_SEARCH_OUTPUT_BUDGET, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_SEARCH } from "../constants"
 import { json, ownTool, type ToolRunResult, type TurnTool } from "./turn-tools"
 
 /**
@@ -131,6 +131,36 @@ export interface AssistantDynamicTurnInput {
     execute?: (tool: TurnTool, args: Record<string, unknown>) => Promise<ToolRunResult>
 }
 
+type SearchHit = { nome: string; titulo: string; resumo: string; risco: string; esquema: Record<string, unknown> | null; aviso?: string }
+
+const SCHEMA_TOO_LARGE = "esquema grande demais para a busca: chame ferramenta_executar com a entrada que souber; o erro INVALID_INPUT traz o esquema."
+const OVER_BUDGET = "Mais ferramentas casaram, mas ficaram de fora pelo tamanho dos esquemas: refine a consulta ou informe o domínio."
+
+/**
+ * Monta a resposta da busca dentro do orçamento ANTES de serializar (o corte de saída das ferramentas quebraria o JSON
+ * no meio de um esquema): os resultados entram inteiros, na ordem, enquanto couberem. Esquema que sozinho não cabe
+ * entra sem o esquema, com o aviso; os que não cabem mais saem e a resposta avisa.
+ */
+export function budgetedSearchResult(hits: readonly SearchHit[], budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): { encontradas: SearchHit[]; aviso?: string } {
+    const encontradas: SearchHit[] = []
+    const reserve = JSON.stringify({ encontradas: [], aviso: OVER_BUDGET }).length
+    let used = reserve
+    let dropped = false
+    for (const hit of hits) {
+        const full = JSON.stringify(hit).length + 1
+        const entry = reserve + full <= budget ? hit : { ...hit, esquema: null, aviso: SCHEMA_TOO_LARGE }
+        const size = entry === hit ? full : JSON.stringify(entry).length + 1
+        if (used + size > budget) {
+            dropped = true
+            continue
+        }
+        encontradas.push(entry)
+        used += size
+    }
+    if (encontradas.length === 0 && !dropped) return { encontradas, aviso: "Nada encontrado com esses termos. Tente outras palavras ou outro domínio." }
+    return { encontradas, ...(dropped ? { aviso: OVER_BUDGET } : {}) }
+}
+
 const safeSchema = (tool: TurnTool): Record<string, unknown> | null => {
     try {
         return turnToolSchema(tool)
@@ -188,12 +218,12 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
             async (args) => {
                 buscas++
                 const hits = searchTools(entries, { consulta: String(args.consulta ?? ""), dominio: typeof args.dominio === "string" ? args.dominio : null, preferirDominio: preferred, limite: ASSISTANT_DYNAMIC_SEARCH_LIMIT * 2 })
-                const encontradas = hits
+                const found = hits
                     .map((hit) => ({ hit, esquema: resolve(hit.name) ? schemaOf(pool.get(hit.name)!) : null }))
                     .filter((item) => item.esquema)
                     .slice(0, ASSISTANT_DYNAMIC_SEARCH_LIMIT)
                     .map(({ hit, esquema }) => ({ nome: hit.name, titulo: hit.title, resumo: hit.summary, risco: hit.risk, esquema }))
-                return json({ encontradas, ...(encontradas.length === 0 ? { aviso: "Nada encontrado com esses termos. Tente outras palavras ou outro domínio." } : {}) })
+                return json(budgetedSearchResult(found))
             },
         ),
         ownTool(

@@ -22,7 +22,7 @@ vi.mock('@/lib/ai/catalog', () => ({ isAiProviderConfigured: vi.fn(async (id: st
 vi.mock('@/lib/db/models/AiFeatureSettings', () => ({ AiFeatureSettings: { findOne: (query: { feature: string }) => ({ lean: async () => mocks.docs[query.feature] ?? mocks.doc }), updateOne: mocks.updateOne } }))
 // O catálogo do assistente carrega todo o MCP no import dinâmico; aqui o foco é o evento de aparência (o
 // catálogo tem cobertura própria). Sem este mock o teste passa dos 5 s em runner de CI carregado.
-vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn(), withoutRetiredAssistantTools: <T,>(settings: T) => settings }))
+vi.mock('@/features/assistant/server/tool-catalog', () => ({ assertKnownAssistantTools: vi.fn() }))
 // ZC-85: a prontidão dos motores é a real (`@/lib/web-search/readiness`); só a chave do Exa.ai vem do mock.
 vi.mock('@/lib/integrations/config', async (importOriginal) => ({ ...(await importOriginal<object>()), getIntegration: vi.fn(async () => ({ values: mocks.exaConfigured ? { apiKey: 'exa-key' } : {} })) }))
 
@@ -307,5 +307,14 @@ describe('avatar das respostas do Agente Assistente (ZC-32)', () => {
     await saveAiFeature('assistant', { ...DEFAULT_ASSISTANT_FEATURE, avatar: { ...DEFAULT_ASSISTANT_AVATAR, size: 36 } }, actor)
     expect(mocks.publish).not.toHaveBeenCalledWith(['private-assistant'], 'assistant-appearance-updated', {})
     expect(mocks.trigger).toHaveBeenCalledWith(['private-integration-ai_providers', 'private-integration-ai'], 'ai-feature-updated', { feature: 'assistant' })
+  })
+
+  it('ZC-91: a leitura leva a política do nome aposentado para o substituto (a consulta da tela desligada continua desligada)', async () => {
+    mocks.docs['assistant'] = { settings: { ...DEFAULT_ASSISTANT_FEATURE, disabledTools: ['tela_elementos_listar', 'ferramentas_carregar'], confirmationOverrides: { tela_elementos_listar: true } }, updatedAt: new Date() }
+    clearAiFeatureCache()
+    const loaded = await loadAiFeature('assistant')
+    expect(loaded.isDefault).toBe(false)
+    expect(loaded.settings.disabledTools).toEqual(['tela_consultar'])
+    expect(loaded.settings.confirmationOverrides).toEqual({ tela_consultar: true })
   })
 })

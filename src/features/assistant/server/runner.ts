@@ -45,13 +45,13 @@ import type { ScreenContext } from "@/features/guides/types"
 import { screenToolsFor } from "./screen-tools"
 import { createAssistantDynamicTurn, turnToolSchema, type AssistantDynamicTurn } from "./dynamic-tools"
 import { errorCodeOfToolText, stepLabelOf } from "../friendly"
-import { buildHistory, planHistoryCut, stripPastReasoning, withTurnContext, type StoredTurnMessages } from "../history"
+import { buildHistory, planHistoryCut, withReasoningPolicy, withTurnContext, type StoredTurnMessages } from "../history"
 import { partsText } from "../live-message"
 import { skillsCatalogBlock } from "../skills"
 import type { AssistantConfirmationDto, AssistantFileRef, AssistantMessageStatus } from "../types"
 import { requestConfirmation } from "./confirmations"
 import { assistantMemoryContext } from "./memory"
-import { comparePromptState, promptHashes, shouldReloadMemories, type PromptChange } from "./prompt-state"
+import { comparePromptState, frozenMemoryOf, promptHashes, shouldReloadMemories, type PromptChange } from "./prompt-state"
 import { publishSessionUpdated, toMessageDto, toSessionDto } from "./sessions"
 import { refreshSessionTitle } from "./titler"
 import { createStepRecorder } from "./turn-metrics"
@@ -145,8 +145,14 @@ function parseModelMessages(json: string): unknown[] {
 }
 
 async function loadStoredTurns(sessionId: Types.ObjectId): Promise<StoredTurnMessages[]> {
-    const stored = await AssistantMessage.find({ sessionId }).sort({ seq: 1 }).select({ seq: 1, role: 1, modelMessages: 1 }).lean<Pick<IAssistantMessage, "seq" | "role" | "modelMessages">[]>()
-    return stored.map((item, index) => ({ seq: typeof item.seq === "number" ? item.seq : index, role: item.role, modelMessages: parseModelMessages(item.modelMessages) }))
+    const stored = await AssistantMessage.find({ sessionId }).sort({ seq: 1 }).select({ seq: 1, role: 1, modelMessages: 1, model: 1 }).lean<Pick<IAssistantMessage, "seq" | "role" | "modelMessages" | "model">[]>()
+    return stored.map((item, index) => ({
+        seq: typeof item.seq === "number" ? item.seq : index,
+        role: item.role,
+        modelMessages: parseModelMessages(item.modelMessages),
+        // `provedor/modelo` gravado na resposta: o provedor decide se o raciocínio dela é reenviado.
+        provider: typeof item.model === "string" && item.model ? item.model.split("/")[0]! : null,
+    }))
 }
 
 const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
@@ -305,10 +311,13 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         metrics.corteHistorico = planned.changed
         if (planned.changed) await AssistantSession.updateOne({ _id: state.sessionId }, { $set: { historyCut: planned.cut } })
         const reloadMemories = shouldReloadMemories(state.promptState, identity.companyId, planned.changed)
-        const [memoryBlock, skills] = await Promise.all([
-            reloadMemories ? assistantMemoryContext(identity.userId, identity.companyId).then((memory) => memory.block) : Promise.resolve(state.promptState!.memoryBlock),
+        const [memory, skills] = await Promise.all([
+            reloadMemories
+                ? assistantMemoryContext(identity.userId, identity.companyId).then((read) => frozenMemoryOf(state.promptState, identity.companyId, read))
+                : Promise.resolve({ memoryBlock: state.promptState!.memoryBlock, memoryOk: true }),
             skillToolsFor(settings),
         ])
+        const { memoryBlock } = memory
         // Sob demanda (ZC-88), o MCP externo só conecta quando uma ferramenta dele é chamada; no `full`, como antes.
         mcp = await mcpToolsFor(
             scoped.roles.map((role) => role.id),
@@ -392,8 +401,9 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
         const toolsSignature = exposed.map((tool) => JSON.stringify([tool.name, tool.description, turnToolSchema(tool)])).join("\n")
         const hashes = promptHashes({ ...parts0, catalogo: catalog, ferramentas: toolsSignature })
         metrics.change = comparePromptState(state.promptState, hashes)
-        nextPromptState = { hashes, memoryBlock, memoryCompanyId: identity.companyId }
-        const history = stripPastReasoning(buildHistory(stored, planned.cut)) as ModelMessage[]
+        nextPromptState = { hashes, memoryBlock, memoryCompanyId: identity.companyId, memoryOk: memory.memoryOk }
+        // Histórico por provedor da tentativa: o raciocínio passado só é reenviado ao mesmo provedor que o gerou.
+        const historyFor = (provider: string) => buildHistory(withReasoningPolicy(stored, provider), planned.cut) as ModelMessage[]
         const choices: AiModelChoice[] = [{ provider: settings.provider!, model: settings.model!, variant: settings.variant }]
         // Reservas na ordem da lista: só as que executam ferramentas, sem repetir o principal nem outro item.
         for (const candidate of fallbackChoices(settings.fallbacks)) {
@@ -418,7 +428,9 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
                 const result = streamText({
                     model: prepared.model,
                     instructions,
-                    messages: history,
+                    messages: historyFor(choice.provider),
+                    // Início da etapa: antes da chamada ao provedor (o `start-step` só chega com o 1º trecho).
+                    onLanguageModelCallStart: () => recorder.markCallStart(),
                     tools: toolSet,
                     stopWhen: isStepCount(MAX_STEPS),
                     abortSignal: signal,

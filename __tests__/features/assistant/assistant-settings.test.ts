@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { AI_FEATURE_IDS, AI_FEATURE_LABELS, AI_TABS } from '@/features/ai/constants'
 import { assistantFeatureSchema, DEFAULT_ASSISTANT_FEATURE } from '@/features/ai/schemas'
 import { ASSISTANT_DEFAULT_NAME, ASSISTANT_NAME_MAX } from '@/features/assistant/constants'
-import { ASSISTANT_TOOL_NAMES, assertKnownAssistantTools, assistantToolMetas, withoutRetiredAssistantTools } from '@/features/assistant/server/tool-catalog'
+import { ASSISTANT_TOOL_NAMES, assertKnownAssistantTools, assistantToolMetas } from '@/features/assistant/server/tool-catalog'
+import { normalizeRetiredAssistantTools } from '@/features/assistant/retired-tools'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import { ASSISTANT_DOMAIN_LABELS } from '@/features/assistant/constants'
 import { ASSISTANT_OWN_GROUP_LABELS, buildAssistantToolTree, confirmationLocked, enableLocked, nextConfirmationOverrides, toolConfirms } from '@/features/assistant/tool-tree'
@@ -106,12 +107,15 @@ describe('configuração do Agente Assistente (uso de IA "assistant")', () => {
     expect(nextConfirmationOverrides({ name: 'ferramentas_buscar', risk: 'read' }, {}, true)).toEqual({})
   })
 
-  it('ZC-91: nomes aposentados saem da configuração gravada antes de validar (salvar continua funcionando)', () => {
-    const legacy = { disabledTools: ['tela_elementos_listar', 'clientes_listar'], confirmationOverrides: { ferramentas_carregar: false, tarefas_criar: true } }
+  it('ZC-91: nomes aposentados — o trocado leva a política para o substituto, o retirado sai, e o nome novo explícito prevalece', () => {
+    const legacy = { disabledTools: ['tela_elementos_listar', 'clientes_listar', 'ferramentas_carregar'], confirmationOverrides: { ferramentas_carregar: false, tarefas_criar: true, tela_elementos_listar: true } }
     expect(() => assertKnownAssistantTools(legacy)).toThrow(expect.objectContaining({ status: 400, code: 'ASSISTANT_TOOL_NOT_FOUND' }))
-    const cleaned = withoutRetiredAssistantTools(legacy)
-    expect(cleaned).toEqual({ disabledTools: ['clientes_listar'], confirmationOverrides: { tarefas_criar: true } })
-    expect(() => assertKnownAssistantTools(cleaned)).not.toThrow()
+    const normalized = normalizeRetiredAssistantTools(legacy)
+    // Desligada antes continua desligada com o nome novo (não reativa a consulta da tela).
+    expect(normalized).toEqual({ disabledTools: ['tela_consultar', 'clientes_listar'], confirmationOverrides: { tarefas_criar: true, tela_consultar: true } })
+    expect(() => assertKnownAssistantTools(normalized)).not.toThrow()
+    expect(normalizeRetiredAssistantTools({ disabledTools: [], confirmationOverrides: { tela_elementos_listar: true, tela_consultar: false } }).confirmationOverrides).toEqual({ tela_consultar: false })
+    expect(normalizeRetiredAssistantTools({ disabledTools: ['tela_elementos_listar', 'tela_consultar'], confirmationOverrides: {} }).disabledTools).toEqual(['tela_consultar'])
     expect(ASSISTANT_TOOL_NAMES.has('ferramentas_carregar')).toBe(false)
     expect(ASSISTANT_TOOL_NAMES.has('tela_elementos_listar')).toBe(false)
   })

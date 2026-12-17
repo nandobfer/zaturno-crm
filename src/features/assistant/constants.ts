@@ -84,12 +84,18 @@ export const ASSISTANT_TOOL_SEARCH = "ferramentas_buscar"
 export const ASSISTANT_TOOL_EXECUTE = "ferramenta_executar"
 export const ASSISTANT_DISCOVERY_TOOLS: readonly string[] = [ASSISTANT_TOOL_SEARCH, ASSISTANT_TOOL_EXECUTE]
 /**
- * Nomes aposentados (ZC-91): saem das ferramentas desligadas e dos ajustes de confirmação gravados, para a configuração
- * antiga continuar salvando. Podem aparecer no histórico de conversas antigas.
+ * Nomes aposentados (ZC-91), tratados na leitura e na gravação da configuração (`retired-tools.ts`): o trocado leva a
+ * política salva para o substituto; o só retirado sai. Podem aparecer no histórico de conversas antigas.
  */
-export const ASSISTANT_RETIRED_TOOLS: readonly string[] = ["ferramentas_carregar", "tela_elementos_listar"]
+export const ASSISTANT_RENAMED_TOOLS = { tela_elementos_listar: "tela_consultar" } as const
+export const ASSISTANT_RETIRED_TOOLS: readonly string[] = ["ferramentas_carregar", ...Object.keys(ASSISTANT_RENAMED_TOOLS)]
 /** Resultados por busca, cada um com o esquema de entrada. */
 export const ASSISTANT_DYNAMIC_SEARCH_LIMIT = 6
+/**
+ * Orçamento (caracteres de JSON) da resposta da busca, abaixo do corte de saída das ferramentas
+ * (`ASSISTANT_TOOL_OUTPUT_MAX`): a resposta é montada dentro dele, sem cortar um esquema no meio.
+ */
+export const ASSISTANT_SEARCH_OUTPUT_BUDGET = 24_000
 
 /** Eventos no canal privado da pessoa (`private-user-{userId}`): `{ id }`, sem conteúdo. */
 export const ASSISTANT_SESSION_UPDATED_EVENT = "assistant-session-updated"

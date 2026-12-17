@@ -13,6 +13,11 @@
  * duração. Turnos antigos não têm contagem por etapa: o "por etapa" deles é estimado pelo total do turno dividido pelas
  * etapas com ferramenta + 1 (o mesmo critério dos números de produção da ZC-88).
  *
+ * Linha de base do cache para TODAS as gerações: a coluna "Cache por turno (consumo)" vem de `ai_usage_logs` (que grava
+ * os tokens lidos do cache de cada chamada desde a ZC-63), casando cada resposta com o registro de consumo do mesmo
+ * provedor/modelo iniciado dentro da duração dela. É a comparação de cache antes/depois disponível para a ZC-88 e
+ * anteriores, que não gravavam o detalhe por etapa; o primeiro trecho por etapa só existe a partir da ZC-91.
+ *
  * Requer MONGODB_URI (lido do .env). --mongohost troca só o host (rodar fora do Docker).
  */
 import "dotenv/config"
@@ -25,7 +30,17 @@ interface StepRow {
     cacheLido: number | null
 }
 
+interface UsageRow {
+    provider: string
+    model: string
+    startedAt: Date | null
+    tokenDetails: { noCache: number | null; cacheRead: number | null } | null
+}
+
 interface Row {
+    createdAt: Date
+    model: string | null
+    usageLogs?: UsageRow[]
     status: "complete" | "interrupted" | "error"
     durationMs: number | null
     usage: { inputTokens: number | null } | null
@@ -63,6 +78,23 @@ function cacheRatio(steps: StepRow[]): string {
     return fmt((reported.reduce((total, step) => total + (step.cacheLido ?? 0), 0) / input) * 100, "%")
 }
 
+/** Cache por turno a partir do consumo: lidos do cache ÷ (lidos + sem cache), só registros em que o provedor informa. */
+function usageCacheRatio(rows: Row[]): string {
+    const logs = rows.flatMap((row) => row.usageLogs ?? []).filter((log) => log.tokenDetails?.cacheRead != null)
+    const read = logs.reduce((total, log) => total + (log.tokenDetails?.cacheRead ?? 0), 0)
+    const input = read + logs.reduce((total, log) => total + (log.tokenDetails?.noCache ?? 0), 0)
+    return input ? fmt((read / input) * 100, "%") : "—"
+}
+
+/** Registros de consumo da resposta: mesmo provedor/modelo, iniciados dentro da duração dela (folga de 2 s). */
+function attachUsage(rows: Row[], usage: UsageRow[]): void {
+    for (const row of rows) {
+        const end = new Date(row.createdAt).getTime()
+        const start = end - (row.durationMs ?? 0) - 2_000
+        row.usageLogs = usage.filter((log) => `${log.provider}/${log.model}` === row.model && log.startedAt && new Date(log.startedAt).getTime() >= start && new Date(log.startedAt).getTime() <= end)
+    }
+}
+
 const generationOf = (row: Row) => (!row.toolStats ? "antes (sem contagem)" : row.toolStats.etapasDetalhe ? `ZC-91 ${row.toolStats.modo}` : `ZC-88 ${row.toolStats.modo}`)
 
 function summarize(label: string, rows: Row[]): string {
@@ -76,7 +108,7 @@ function summarize(label: string, rows: Row[]): string {
     const done = rows.filter((row) => row.status === "complete").length
     const firstSteps = detail.flatMap((items) => items.slice(0, 1))
     const laterSteps = detail.flatMap((items) => items.slice(1))
-    return `| ${label} | ${rows.length} | ${rows.length ? fmt((done / rows.length) * 100, "%") : "—"} | ${pair(steps)} | ${pair(perStep)} | ${pair(firstChunk, " ms")} | ${cacheRatio(firstSteps)} | ${cacheRatio(laterSteps)} | ${pair(prep, " ms")} | ${pair(duration, " s")} |`
+    return `| ${label} | ${rows.length} | ${rows.length ? fmt((done / rows.length) * 100, "%") : "—"} | ${pair(steps)} | ${pair(perStep)} | ${pair(firstChunk, " ms")} | ${cacheRatio(firstSteps)} | ${cacheRatio(laterSteps)} | ${usageCacheRatio(rows)} | ${pair(prep, " ms")} | ${pair(duration, " s")} |`
 }
 
 async function main() {
@@ -92,13 +124,22 @@ async function main() {
     if (args.sessoes) filter.sessionId = { $in: args.sessoes.split(",").map((id) => new mongoose.Types.ObjectId(id.trim())) }
     const rows = (await mongoose.connection
         .collection("assistant_messages")
-        .find(filter, { projection: { status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1 } })
+        .find(filter, { projection: { status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1, createdAt: 1, model: 1 } })
         .toArray()) as unknown as Row[]
+    if (rows.length) {
+        const times = rows.map((row) => new Date(row.createdAt).getTime())
+        const from = new Date(Math.min(...times) - Math.max(0, ...rows.map((row) => row.durationMs ?? 0)) - 2_000)
+        const usage = (await mongoose.connection
+            .collection("ai_usage_logs")
+            .find({ feature: "assistant", startedAt: { $gte: from, $lte: new Date(Math.max(...times)) } }, { projection: { provider: 1, model: 1, startedAt: 1, tokenDetails: 1 } })
+            .toArray()) as unknown as UsageRow[]
+        attachUsage(rows, usage)
+    }
     const groups = new Map<string, Row[]>()
     for (const row of rows) groups.set(generationOf(row), [...(groups.get(generationOf(row)) ?? []), row])
     const lines = [
-        "| Geração e modo | Turnos | Turnos encerrados | Etapas por turno p50/p90 | Tokens de entrada por etapa p50/p90 | Primeiro trecho por etapa p50/p90 | Cache na 1ª etapa | Cache nas seguintes | Preparo do app p50/p90 | Duração p50/p90 |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Geração e modo | Turnos | Turnos encerrados | Etapas por turno p50/p90 | Tokens de entrada por etapa p50/p90 | Primeiro trecho por etapa p50/p90 | Cache na 1ª etapa | Cache nas seguintes | Cache por turno (consumo) | Preparo do app p50/p90 | Duração p50/p90 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
         ...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, items]) => summarize(label, items)),
     ]
     process.stdout.write(`${lines.join("\n")}\n`)

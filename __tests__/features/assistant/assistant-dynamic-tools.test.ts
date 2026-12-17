@@ -29,7 +29,7 @@ import { toolJsonSchema } from '@/features/mcp/tool-json-schema'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import { appModelInput, appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
-import { createAssistantDynamicTurn, screenDomainOf } from '@/features/assistant/server/dynamic-tools'
+import { budgetedSearchResult, createAssistantDynamicTurn, screenDomainOf } from '@/features/assistant/server/dynamic-tools'
 
 const identity: TurnIdentity = { userId: '999999999999999999999999', authId: 'auth-1', sessionId: 'abcabcabcabcabcabcabcabc', displayName: 'Agente', companySlug: null, companyId: null }
 const policy = { disabledTools: [] as string[], confirmationOverrides: {} as Record<string, boolean> }
@@ -257,6 +257,39 @@ describe('MCP externo sob demanda', () => {
     expect(found.encontradas.map((hit) => hit.nome)).toContain('mcp_erp_pedidos')
     expect(turn.domains.at(-1)).toMatchObject({ id: 'mcp:erp', label: 'ERP', count: 2 })
     expect(mocks.connect).not.toHaveBeenCalled()
+  })
+
+  it('F3: esquema sincronizado enorme não corta o JSON da busca: a resposta cabe no orçamento e avisa o que ficou sem esquema', async () => {
+    const huge = server(['vendedor'])
+    const properties = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`campo_${index}`, { type: 'string', description: `Pedidos do ERP, campo ${index}. ${'detalhe '.repeat(100)}` }]))
+    huge.tools = [
+      { name: 'pedidos', title: 'Pedidos', description: 'Lista pedidos do ERP.', inputSchema: { type: 'object', properties }, annotations: { readOnlyHint: true } },
+      { name: 'clientes', title: 'Clientes do ERP', description: 'Lista pedidos e clientes do ERP.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
+    ]
+    // Outra sincronização: o esquema guardado por processo muda de chave (como numa ressincronização real).
+    huge.toolsSyncedAt = new Date('2026-12-17')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    expect(JSON.stringify(mcp.tools[0]!.modelInput).length).toBeGreaterThan(30_000)
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const result = await meta(turn, 'ferramentas_buscar').run({ consulta: 'pedidos do ERP', dominio: 'mcp:erp' })
+    expect(result.text.length).toBeLessThan(30_000)
+    expect(result.text).not.toContain('[resultado cortado')
+    const parsed = JSON.parse(result.text) as Found
+    const pedidos = parsed.encontradas.find((hit) => hit.nome === 'mcp_erp_pedidos')!
+    expect(pedidos).toMatchObject({ esquema: null, aviso: expect.stringContaining('esquema grande demais') })
+    expect(parsed.encontradas.find((hit) => hit.nome === 'mcp_erp_clientes')).toMatchObject({ esquema: { type: 'object' } })
+  })
+
+  it('F3: vários esquemas médios entram inteiros até o orçamento; os que não cabem saem com aviso', () => {
+    const esquema = { type: 'object', properties: { texto: { type: 'string', description: 'x'.repeat(7_000) } } }
+    const hits = Array.from({ length: 6 }, (_, index) => ({ nome: `t${index}`, titulo: 'T', resumo: 'R', risco: 'read', esquema }))
+    const result = budgetedSearchResult(hits)
+    expect(result.encontradas.length).toBeGreaterThan(0)
+    expect(result.encontradas.length).toBeLessThan(6)
+    for (const hit of result.encontradas) expect(hit.esquema).toEqual(esquema)
+    expect(result.aviso).toContain('ficaram de fora')
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(24_000)
   })
 
   it('executar pela proxy: o esquema vem da lista sincronizada e a conexão só abre na chamada', async () => {
