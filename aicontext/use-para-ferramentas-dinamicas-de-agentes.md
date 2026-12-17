@@ -34,7 +34,7 @@ de o turno começar.
 
 ### Depois
 
-Medição do roteiro da seção 9 nos modos `full` e `dynamic`: ver a tabela em 9.3.
+Medição do roteiro da seção 9 nos modos `full` e `dynamic`, em produção depois do deploy: ver 9.3.
 
 ---
 
@@ -257,7 +257,24 @@ instruções e das mensagens. Logo:
 
 ### 8.1 Matriz de provedores
 
-Ver a tabela em 9.3 (verificação junto com a medição).
+Como verificar um provedor: continue, no modo `dynamic`, uma conversa que já tem chamadas a ferramentas que não estão
+ativas no turno atual (por exemplo, uma conversa criada no modo `full` ou antes da mudança), com o provedor como
+principal e sem reservas. Aceitou se o turno conclui; recusou se volta erro do provedor (o detalhe fica no log
+`[assistant] falha no turno`).
+
+A verificação precisa das chaves reais da central de IA, que só abrem no ambiente do app (fora dele, a chave de
+criptografia local não abre as de produção). Por decisão do dono, ela roda **em produção, depois do deploy**, junto
+com a medição da seção 9, nos provedores com chave: DeepSeek pelo Command Code, OpenCode Go, Gemini e Kado (OpenAI
+compatível). Anthropic, DeepSeek direto, OpenAI e Vercel AI Gateway não têm chave ativa hoje e só entram quando
+forem cadastrados.
+
+| Provedor | Histórico com ferramenta inativa |
+|---|---|
+| Command Code (DeepSeek) | a verificar após o deploy |
+| OpenCode Go | a verificar após o deploy |
+| Gemini | a verificar após o deploy |
+| Kado (OpenAI compatível) | a verificar após o deploy |
+| Anthropic, DeepSeek, OpenAI, Vercel AI Gateway | sem chave ativa |
 
 ---
 
@@ -305,7 +322,17 @@ Roteiro (10 pedidos típicos):
 
 ### 9.3 Resultado
 
-<!-- MEDICAO_ZC88 -->
+A medição roda **em produção, depois do deploy** (decisão do dono): o ambiente local usa o mesmo banco de produção
+e não abre as chaves de IA, então rodar o roteiro daqui gravaria tarefas, campanhas e configurações reais sem
+conseguir chamar o modelo. Procedimento: numa empresa de teste, rodar o roteiro da seção 9.2 com o modo `full` e
+depois com o `dynamic`, cada um numa conversa nova, e colar aqui a saída de
+`npx tsx scripts/assistant-tool-loading-report.ts --sessoes <id-full>,<id-dynamic>`.
+
+Linha de base já disponível (mesma consulta, produção, 17/11 a 17/12/2026, turnos sem `toolStats`):
+
+| Modo | Turnos | Conclusão | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 |
+|---|---|---|---|---|---|---|
+| antes (sem contagem) | 349 | 86% | 4 / 16 | 144.902 / 218.717 | 485.613 / 1.470.283 | 31 s / 123 s |
 
 ---
 
