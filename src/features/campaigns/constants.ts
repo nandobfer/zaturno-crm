@@ -49,6 +49,31 @@ export const RESERVATION_HOURS_MIN = 1
 export const RESERVATION_HOURS_MAX = 72
 export const RESERVATION_HOURS_MESSAGE = `Informe entre ${RESERVATION_HOURS_MIN} e ${RESERVATION_HOURS_MAX} horas.`
 
+/**
+ * Responsáveis pelas respostas (ZC-90): `agente` = o Agente Atendente atende primeiro e passa ao vendedor pela regra
+ * da carteira (sem responsável nem reserva no envio). Só com o agente ligado e a IA disponível.
+ */
+export const ALLOCATION_MODES = ["filial", "manual", "agente"] as const
+export type AllocationMode = (typeof ALLOCATION_MODES)[number]
+
+export const ALLOCATION_MODE_LABEL: Record<AllocationMode, string> = {
+    filial: "Por filial (vendedor do cliente)",
+    manual: "Manual",
+    agente: "Agente Atendente",
+}
+
+export const ALLOCATION_MODE_HELP: Record<AllocationMode, string> = {
+    filial: "Cada resposta vai para o vendedor responsável pelo cliente.",
+    manual: "Os contatos são distribuídos em rodízio entre os vendedores escolhidos.",
+    agente: "As respostas são atendidas primeiro pelo Agente Atendente, que passa ao vendedor quando necessário.",
+}
+
+/** Tempo de reserva no modo `agente`: a conversa não é reservada. */
+export const RESERVATION_NOT_APPLICABLE = "Não se aplica (Agente Atendente)"
+
+export const SALES_AGENT_UNAVAILABLE = "SALES_AGENT_UNAVAILABLE"
+export const SALES_AGENT_UNAVAILABLE_MESSAGE = "O Agente Atendente não está disponível nesta empresa: ligue o agente (com o serviço de IA disponível) ou escolha outra forma de alocação."
+
 export const REGRAS_MAX = 2000
 
 /** O que a campanha divulga: uma oferta cadastrada, produtos avulsos (preço cheio) ou nada. */

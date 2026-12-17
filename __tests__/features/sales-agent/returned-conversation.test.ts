@@ -53,7 +53,7 @@ vi.mock('@/features/sales-agent/services/settings-service', () => ({
   salesAgentAiAvailability: vi.fn(async () => ({ available: true })),
 }))
 
-import { closeAllSessionsOnDisable, onConversationTaken, releaseReturnedConversation, returnToAgent } from '@/features/sales-agent/services/session-service'
+import { closeAllSessionsOnDisable, handToAgentForCampaign, onConversationTaken, releaseReturnedConversation, returnToAgent } from '@/features/sales-agent/services/session-service'
 import { DomainError } from '@/lib/auth/company-route'
 import { companyCtx, IDS } from '../../helpers/auth'
 
@@ -109,6 +109,21 @@ describe('"Devolver ao agente" (regressão DEF-01)', () => {
     vi.clearAllMocks()
     expect(await releaseReturnedConversation(IDS.companyA, CONV, 'etapa')).toBe(false)
     expect(mocks.recordConversationEvent).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90: envio de campanha "Agente Atendente" marca a conversa sem responsável como a devolvida, fora do Bolsão', async () => {
+    const now = new Date('2026-12-17T12:00:00Z')
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, now)).toBe(true)
+    const [filter, update] = mocks.findOneAndUpdate.mock.calls[0]!
+    // Só sem responsável e sem atendimento aberto (sem marca, passada ou já devolvida).
+    expect(filter).toMatchObject({ _id: CONV, companyId: IDS.companyA, responsavelId: null })
+    expect(filter.$or).toEqual([{ agente: null }, { 'agente.status': 'passada' }, { 'agente.status': 'atendendo', 'agente.sessionId': null }])
+    expect(update.$set).toMatchObject({ agente: { status: 'atendendo', sessionId: null, motivo: null, desde: now }, bolsaoDesde: null, bolsaoMotivo: null })
+    expect(mocks.publishToConversation).toHaveBeenCalled()
+    mocks.findOneAndUpdate.mockReturnValue(null)
+    vi.clearAllMocks()
+    expect(await handToAgentForCampaign(IDS.companyA, CONV, now)).toBe(false)
+    expect(mocks.publishToConversation).not.toHaveBeenCalled()
   })
 
   it('desligar o agente libera as devolvidas e aplica a regra da carteira', async () => {

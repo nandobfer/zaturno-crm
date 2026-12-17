@@ -40,6 +40,7 @@ vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage:
 vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn(async () => undefined) }))
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
 vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
+vi.mock('@/features/sales-agent/services/session-service', () => ({ releaseReturnedConversation: vi.fn(async () => true) }))
 vi.mock('@/features/campaigns/dispatch/reply-attribution', () => ({ recordCampaignReply: vi.fn(async () => undefined) }))
 vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: vi.fn() }))
 vi.mock('@/features/whatsapp/numbers/credentials', () => ({ credentialsOf: () => null }))
@@ -145,6 +146,34 @@ describe('processInboundEvent', () => {
     mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId() }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, responsavelId: new Types.ObjectId() }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
     await processInboundEvent({ ...unsupported, message: { ...unsupported.message, id: 'wamid.5' } })
     expect(handleInboundForAgent).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90: descadastro numa conversa com o agente esperando o cliente (campanha) tira a marca ANTES da regra da carteira', async () => {
+    const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
+    const { evaluateConversationOwner } = await import('@/features/conversations/services/conversation-assignment')
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    mocks.optOut.mockReturnValue('descadastro')
+    mocks.send.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.R' })
+    const conversationId = new Types.ObjectId()
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: conversationId, companyId: input.companyId, whatsappNumberId: NUMBER_A, responsavelId: null, agente: { status: 'atendendo', sessionId: null } }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    await processInboundEvent({ ...event, message: { id: 'wamid.6', from: '5541999999999', type: 'text', text: { body: 'SAIR' } } })
+    expect(handleInboundForAgent).not.toHaveBeenCalled()
+    expect(releaseReturnedConversation).toHaveBeenCalledWith(String(A), conversationId, 'opt_out')
+    expect(evaluateConversationOwner).toHaveBeenCalledWith(conversationId, { origem: 'inbound' })
+    expect(vi.mocked(releaseReturnedConversation).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(evaluateConversationOwner).mock.invocationCallOrder[0]!)
+  })
+
+  it('ZC-90: descadastro sem a marca do agente não mexe no agente', async () => {
+    const { releaseReturnedConversation } = await import('@/features/sales-agent/services/session-service')
+    mocks.numbers = [mocks.numbers[0]!]
+    mocks.companies = [{ _id: A }]
+    mocks.optOut.mockReturnValue('descadastro')
+    mocks.send.mockResolvedValue({ status: 'sent', providerMessageId: 'wamid.R' })
+    mocks.route.mockImplementation(async (input: { companyId: Types.ObjectId }) => ({ contact: { _id: new Types.ObjectId(), clientId: null }, conversation: { _id: new Types.ObjectId(), companyId: input.companyId, whatsappNumberId: NUMBER_A }, roteamento: { motivo: 'numero_da_empresa', phoneNumberId: 'P1' }, novoContato: false }))
+    await processInboundEvent({ ...event, message: { id: 'wamid.7', from: '5541999999999', type: 'text', text: { body: 'SAIR' } } })
+    expect(releaseReturnedConversation).not.toHaveBeenCalled()
   })
 
   it('mensagem já recebida nas duas empresas → duplicada', async () => {

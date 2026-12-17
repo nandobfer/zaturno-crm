@@ -2,18 +2,17 @@
 
 import { Controller, useFormContext } from "react-hook-form"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { UsersRound } from "lucide-react"
+import { AlertTriangle, UsersRound } from "lucide-react"
 import { MultiAutocomplete, type AutocompleteOption } from "@/components/crm/multi-autocomplete"
-import { OptionTabs, type OptionTabsOption } from "@/components/crm/option-tabs"
+import { OptionTabs } from "@/components/crm/option-tabs"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { useCompanyBranches, useCompanyMembers, type CompanyBranchOption, type CompanyMemberOption } from "@/features/companies/hooks/useCompanyDirectory"
-import type { CampaignData, CampaignInput } from "../../schemas"
+import { isReservationHours, type CampaignData, type CampaignInput } from "../../schemas"
+import { ALLOCATION_MODE_HELP, RESERVATION_HOURS_DEFAULT, type AllocationMode } from "../../constants"
+import { useAllocationOptions } from "../../hooks/useAllocationOptions"
+import { allocationModeOptions } from "../../utils/allocation-modes"
 import { FieldMessage } from "@/components/crm/field"
 
-const MODE_OPTIONS: readonly OptionTabsOption<"filial" | "manual">[] = [
-    { value: "filial", label: "Por filial (vendedor do cliente)" },
-    { value: "manual", label: "Manual" },
-]
 
 /** Opções da busca de vendedores: nome, com as filiais como descrição (distingue homônimos). */
 export function sellerOptions(members: readonly CompanyMemberOption[], branches: readonly CompanyBranchOption[] = []): AutocompleteOption[] {
@@ -27,8 +26,8 @@ export function sellerOptions(members: readonly CompanyMemberOption[], branches:
 }
 
 /**
- * Responsáveis pelas respostas: "por filial" (vendedor do cliente, padrão) ou rateio manual entre
- * vendedores. Mesmo padrão da escolha de filiais da etapa 1 (`OptionTabs` md + texto de apoio);
+ * Responsáveis pelas respostas: "por filial" (vendedor do cliente, padrão), rateio manual entre
+ * vendedores ou "Agente Atendente" (ZC-90, só com o agente ligado e a IA disponível). Mesmo padrão da escolha de filiais da etapa 1 (`OptionTabs` md + texto de apoio);
  * no manual, busca (`MultiAutocomplete`) e os escolhidos viram chips abaixo do campo.
  */
 export function AllocationField({ readOnly }: { readOnly: boolean }) {
@@ -37,6 +36,8 @@ export function AllocationField({ readOnly }: { readOnly: boolean }) {
     const branches = useCompanyBranches("campaigns")
     const options = sellerOptions(members.data ?? [], branches.data ?? [])
     const reduceMotion = useReducedMotion()
+    const allocation = useAllocationOptions()
+    const agente = allocation.data?.agente
     const error = (formState.errors.alocacao as { vendedores?: { message?: string } } | undefined)?.vendedores?.message
     return (
         <Controller
@@ -44,20 +45,36 @@ export function AllocationField({ readOnly }: { readOnly: boolean }) {
             name="alocacao"
             render={({ field }) => {
                 const chosen = field.value.vendedores ?? []
+                const modo = field.value.modo
+                const agenteBloqueado = modo === "agente" && Boolean(agente) && !agente?.disponivel
+                const change = (next: AllocationMode) => {
+                    if (next === "manual") return field.onChange({ ...field.value, modo: "manual" })
+                    // Agente Atendente: sem reserva (campo oculto); um tempo inválido volta ao padrão para não travar o formulário.
+                    const reservaHoras = next === "agente" && !isReservationHours(field.value.reservaHoras) ? RESERVATION_HOURS_DEFAULT : field.value.reservaHoras
+                    field.onChange({ ...field.value, modo: next, vendedores: [], reservaHoras })
+                }
                 return (
                     <div className="space-y-3">
                         <div className="space-y-1.5">
-                            <OptionTabs
-                                aria-label="Responsáveis pelas respostas"
-                                options={MODE_OPTIONS}
-                                value={field.value.modo}
-                                size="md"
-                                disabled={readOnly}
-                                onChange={(modo) => field.onChange(modo === "filial" ? { ...field.value, modo: "filial", vendedores: [] } : { ...field.value, modo: "manual" })}
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                {field.value.modo === "manual" ? "Os contatos são distribuídos em rodízio entre os vendedores escolhidos." : "Cada resposta vai para o vendedor responsável pelo cliente."}
-                            </p>
+                            {allocation.isLoading ? (
+                                <Skeleton shape="rect" className="h-11" />
+                            ) : (
+                                <OptionTabs
+                                    aria-label="Responsáveis pelas respostas"
+                                    options={allocationModeOptions(Boolean(agente?.disponivel), modo)}
+                                    value={modo}
+                                    size="md"
+                                    disabled={readOnly}
+                                    onChange={change}
+                                />
+                            )}
+                            {agenteBloqueado ? (
+                                <p role="alert" className="flex items-start gap-2 rounded-md border border-[color-mix(in_oklab,var(--sp-text-warning)_35%,transparent)] bg-warning p-2.5 text-xs text-warning">
+                                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {agente?.motivo ?? "O Agente Atendente está indisponível."} Ligue o agente ou escolha outra forma de alocação.
+                                </p>
+                            ) : (
+                                <p className="text-xs text-muted-foreground">{ALLOCATION_MODE_HELP[modo]}</p>
+                            )}
                         </div>
                         <AnimatePresence initial={false}>
                             {field.value.modo === "manual" && (

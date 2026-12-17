@@ -49,6 +49,7 @@ export function ScheduleStep({ readOnly, locked, total, issues = [] }: ScheduleS
     const agenda = useWatch({ control, name: "agenda" })
     const periodo = useWatch({ control, name: "periodo" })
     const numberId = useWatch({ control, name: "whatsappNumberId" })
+    const alocacaoModo = useWatch({ control, name: "alocacao.modo" })
     const [open, setOpen] = useState(false)
     const janela = agenda?.janela ?? DEFAULT_WINDOW
     const porMinuto = Number(agenda?.porMinuto ?? DEFAULT_RATE)
@@ -167,7 +168,14 @@ export function ScheduleStep({ readOnly, locked, total, issues = [] }: ScheduleS
             <StepSection icon={UserRoundCog} title="Responsáveis pelas respostas">
                 <div className="space-y-4">
                     <AllocationField readOnly={isLocked("alocacao.modo")} />
-                    <ReservationField readOnly={isLocked("alocacao.reservaHoras")} />
+                    {/* Agente Atendente (ZC-90): a conversa não é reservada, o tempo não se aplica. */}
+                    <AnimatePresence initial={false}>
+                        {alocacaoModo !== "agente" && (
+                            <motion.div key="reserva" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }}>
+                                <ReservationField readOnly={isLocked("alocacao.reservaHoras")} />
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
                 </div>
             </StepSection>
         </div>

@@ -112,6 +112,13 @@ describe('registro das ferramentas do MCP', () => {
     for (const slug of ['diretoria', 'gerente', 'supervisor', 'vendedor']) expect(personCanUse(tool!, buildAuthContext(makeUser([slug]))), slug).toBe(false)
   })
 
+  it('ZC-90: formas de alocação da campanha — leitura espelhando a rota (campaigns.view), sem entrada', () => {
+    const tool = MCP_TOOLS.find((item) => item.name === 'campanhas_alocacao_opcoes')
+    expect(tool).toMatchObject({ kind: 'route', dominio: 'campanhas', risco: 'read', permissoes: ['campaigns.view'], method: 'GET', path: '/[slug]/campaigns/allocation-options' })
+    expect(Object.keys(tool!.input.shape)).toEqual([])
+    expect(toolInputSchema(tool!).safeParse({}).success).toBe(true)
+  })
+
   it('ZC-42 v2: opções do reset por número — leitura com metadados fixos, sem confirmação', () => {
     const tool = MCP_TOOLS.find((item) => item.name === 'atendimento_conversa_reset_opcoes')
     expect(tool).toMatchObject({

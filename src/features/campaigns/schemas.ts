@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { PURCHASE_STATUSES } from "@/features/clients/constants"
 import { classificadorSegmentSchema } from "@/features/classificador/schemas"
-import { AUDIENCE_LIST_MAX, CAMPAIGN_OFFER_MODES, CAMPAIGN_STATUS_FILTERS, DEFAULT_RATE, DEFAULT_WINDOW, FREQUENCY_BANDS, MAX_RATE, MIN_RATE, REGRAS_MAX, RESERVATION_HOURS_DEFAULT, RESERVATION_HOURS_MAX, RESERVATION_HOURS_MESSAGE, RESERVATION_HOURS_MIN, SELF_APPROVAL_MIN } from "./constants"
+import { ALLOCATION_MODES, AUDIENCE_LIST_MAX, CAMPAIGN_OFFER_MODES, CAMPAIGN_STATUS_FILTERS, DEFAULT_RATE, DEFAULT_WINDOW, FREQUENCY_BANDS, MAX_RATE, MIN_RATE, REGRAS_MAX, RESERVATION_HOURS_DEFAULT, RESERVATION_HOURS_MAX, RESERVATION_HOURS_MESSAGE, RESERVATION_HOURS_MIN, SELF_APPROVAL_MIN } from "./constants"
 import { VARIABLE_SOURCE_TYPES } from "./utils/template-variables"
 import { PURCHASE_RULE_CATEGORIES_MAX, PURCHASE_RULE_PERIODS, PURCHASE_RULE_PRODUCTS_MAX, PURCHASE_RULE_TYPES, PURCHASE_RULES_MAX } from "@/features/purchase-history/utils/purchase-rules"
 import { unclosedQuoteFilterSchema } from "@/features/unclosed-quotes/schemas"
@@ -10,6 +10,9 @@ import { MAX_FUNNEL_COLUMNS } from "@/features/funnel/board"
 import { PURCHASE_PERIOD_MODES, PURCHASE_PERIOD_SHORTCUTS, purchasePeriodIssues, shortcutsFor, todayBrasilia } from "./utils/purchase-period"
 
 /** Schemas de campanha (API e assistente). O template é opcional no rascunho e exigido ao submeter. */
+
+/** Tempo de reserva válido (inteiro de 1 a 72 horas). */
+export const isReservationHours = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= RESERVATION_HOURS_MIN && value <= RESERVATION_HOURS_MAX
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Identificador inválido")
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o formato HH:MM")
@@ -236,17 +239,17 @@ const campaignFields = z.object({
         .refine((agenda) => agenda.janela.de < agenda.janela.ate, { message: "O fim da janela deve ser depois do início", path: ["janela", "ate"] }),
     alocacao: z
         .object({
-            modo: z.enum(["filial", "manual"]),
+            /** `agente` (ZC-90): só com o Agente Atendente ligado e a IA disponível (conferido no servidor). */
+            modo: z.enum(ALLOCATION_MODES),
             vendedores: z.array(objectId).default([]),
-            /** Tempo de reserva da conversa (horas, issue #245). */
-            reservaHoras: z
-                .number({ error: RESERVATION_HOURS_MESSAGE })
-                .int(RESERVATION_HOURS_MESSAGE)
-                .min(RESERVATION_HOURS_MIN, RESERVATION_HOURS_MESSAGE)
-                .max(RESERVATION_HOURS_MAX, RESERVATION_HOURS_MESSAGE)
-                .default(RESERVATION_HOURS_DEFAULT),
+            /** Tempo de reserva da conversa (horas, issue #245). Fora do modo `agente`, inteiro de 1 a 72. */
+            reservaHoras: z.number({ error: RESERVATION_HOURS_MESSAGE }).int(RESERVATION_HOURS_MESSAGE).default(RESERVATION_HOURS_DEFAULT),
         })
-        .refine((alocacao) => alocacao.modo === "filial" || alocacao.vendedores.length > 0, { message: "Escolha ao menos um vendedor para o rateio manual", path: ["vendedores"] }),
+        .superRefine((alocacao, ctx) => {
+            if (alocacao.modo === "manual" && alocacao.vendedores.length === 0) ctx.addIssue({ code: "custom", message: "Escolha ao menos um vendedor para o rateio manual", path: ["vendedores"] })
+            // No modo `agente` não há reserva: o tempo não se aplica nem é validado.
+            if (alocacao.modo !== "agente" && !isReservationHours(alocacao.reservaHoras)) ctx.addIssue({ code: "custom", message: RESERVATION_HOURS_MESSAGE, path: ["reservaHoras"] })
+        }),
 })
 
 /** Criação e formulário: regras, metas, oferta e período têm padrão (campanhas antigas não têm esses campos). */

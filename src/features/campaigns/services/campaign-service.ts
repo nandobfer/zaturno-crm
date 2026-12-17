@@ -19,7 +19,8 @@ import { goalTypesByIds } from "@/features/goal-types/services/goal-type-service
 import { assertStage, getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { OPT_OUT_STAGE } from "@/features/funnel/board"
 import type { CampaignStatusFilter } from "../constants"
-import type { CampaignData, CampaignProductsInput } from "../schemas"
+import { isReservationHours, type CampaignData, type CampaignProductsInput } from "../schemas"
+import { assertSalesAgentAvailable } from "@/features/sales-agent/services/availability"
 import type { CampaignDetailDto, CampaignListItemDto } from "../types"
 import { campaignEditMode, checkCampaignAction, editBlockedReason, isDispatchAction, type CampaignAction, type EditModeInput } from "../utils/lifecycle"
 import { campaignSituation, periodIssues, situationFilter } from "../utils/campaign-situation"
@@ -228,7 +229,7 @@ export async function toDocument(ctx: CompanyContext, input: Partial<CampaignDat
             publicoPronto: input.segmento.publicoPronto ?? null,
         }
     }
-    if (input.alocacao) doc.alocacao = { modo: input.alocacao.modo, vendedores: input.alocacao.vendedores.map((id) => new Types.ObjectId(id)), reservaHoras: input.alocacao.reservaHoras }
+    if (input.alocacao) doc.alocacao = await allocationDocument(ctx, input.alocacao, current)
     if (input.metas) doc.metas = await goalsDocument(ctx, input.metas, current?.metas)
     // Número de envio (ZC-37): só número ativo da empresa (de outra empresa = 404; desativado = 409).
     if (input.whatsappNumberId !== undefined) {
@@ -241,6 +242,18 @@ export async function toDocument(ctx: CompanyContext, input: Partial<CampaignDat
         if (modo !== "oferta") doc.offerId = null
     }
     return doc
+}
+
+/**
+ * Responsáveis pelas respostas. Escolher `agente` (ZC-90) exige o Agente Atendente disponível (422
+ * `SALES_AGENT_UNAVAILABLE`); campanha que já estava no modo não é travada aqui (submeter e aprovar conferem de novo, e o
+ * disparo em andamento cai na regra da carteira). Sem vendedores; a reserva não se aplica e o tempo gravado fica como
+ * estava (ou o enviado, se válido).
+ */
+async function allocationDocument(ctx: CompanyContext, alocacao: CampaignData["alocacao"], current?: ICampaign): Promise<ICampaign["alocacao"]> {
+    if (alocacao.modo !== "agente") return { modo: alocacao.modo, vendedores: alocacao.vendedores.map((id) => new Types.ObjectId(id)), reservaHoras: alocacao.reservaHoras }
+    if (current?.alocacao?.modo !== "agente") await assertSalesAgentAvailable(ctx.companyId)
+    return { modo: "agente", vendedores: [], reservaHoras: isReservationHours(alocacao.reservaHoras) ? alocacao.reservaHoras : (current?.alocacao?.reservaHoras ?? null) }
 }
 
 async function nextCode(companyId: string): Promise<string> {
@@ -382,6 +395,7 @@ export async function assertOfferAvailable(ctx: CompanyContext, campaign: Pick<I
  */
 async function assertSubmittable(ctx: CompanyContext, campaign: ICampaign) {
     await assertOfferAvailable(ctx, campaign)
+    if (campaign.alocacao?.modo === "agente") await assertSalesAgentAvailable(ctx.companyId)
     if (!campaign.agenda?.inicio) throw new DomainError(409, "Defina a data de início dos envios na etapa Agenda.", "NO_START_DATE")
     const issues = periodIssues({ periodo: campaign.periodo, agendaInicio: campaign.agenda.inicio })
     if (issues.length) throw new DomainError(422, issues[0]!, "INVALID_PERIOD")
@@ -456,6 +470,8 @@ async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promi
         }
     }
     const manual = campaign.alocacao?.modo === "manual" ? (campaign.alocacao.vendedores ?? []).map(String) : []
+    // Agente Atendente (ZC-90): sem responsável no destinatário — o vendedor vem da passagem do agente.
+    const agente = campaign.alocacao?.modo === "agente"
     // A regra da carteira decide no envio: inativo e sem compra vão ao Bolsão mesmo com responsável aqui.
     const docs = audience.incluidos.flatMap((client, index) =>
         client.contatos
@@ -465,7 +481,7 @@ async function freezeRecipients(ctx: CompanyContext, campaign: ICampaign): Promi
                 campaignId: campaign._id,
                 clientId: new Types.ObjectId(client.id),
                 contactId: new Types.ObjectId(contact.id),
-                responsavelId: manual.length ? new Types.ObjectId(manual[index % manual.length]) : sellers.get(client.id) ? new Types.ObjectId(sellers.get(client.id)!) : null,
+                responsavelId: agente ? null : manual.length ? new Types.ObjectId(manual[index % manual.length]) : sellers.get(client.id) ? new Types.ObjectId(sellers.get(client.id)!) : null,
                 status: "pendente",
                 classificador: frozen(client),
             })),
@@ -524,6 +540,8 @@ export async function runCampaignAction(ctx: CompanyContext, id: string, action:
     if (action === "approve") {
         // Aprovar = congelar o público; o motor de disparo envia a partir do início da agenda.
         const template = await assertCampaignTemplate(ctx, templateOf(campaign), numberId)
+        // Alocação "Agente Atendente" (ZC-90): o agente precisa estar disponível na aprovação.
+        if (campaign.alocacao?.modo === "agente") await assertSalesAgentAvailable(ctx.companyId)
         // Limites de gasto com WhatsApp (ZC-45): com o limite atingido e campanhas bloqueadas, não aprova (409).
         await assertSpendAllows({ companyId: String(ctx.companyId), whatsappNumberId: numberId ? String(numberId) : null, origem: "campanha", payload: "template" })
         recipients = await freezeRecipients(ctx, campaign)

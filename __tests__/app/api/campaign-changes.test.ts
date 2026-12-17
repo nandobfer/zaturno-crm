@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   channelLimit: vi.fn(),
   recipients: [] as Array<{ _id: string; clientId: string }>,
   bulkWrite: vi.fn(),
+  updateMany: vi.fn(),
+  agentOn: true,
 }))
 
 const chain = (value: unknown) => {
@@ -41,7 +43,8 @@ vi.mock('@/lib/db/models/Lead', () => ({ Lead: { aggregate: vi.fn(async () => []
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: () => chain([{ _id: 'b1b1b1b1b1b1b1b1b1b1b1b1', vendedorId: null }]) } }))
 vi.mock('@/lib/db/models/Offer', () => ({ Offer: { findOne: () => chain(() => mocks.offer), find: () => chain([]) } }))
 vi.mock('@/lib/db/models/Product', () => ({ Product: { find: () => chain([]) } }))
-vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: vi.fn(), find: () => chain(() => mocks.recipients), bulkWrite: mocks.bulkWrite, aggregate: vi.fn(async () => []) } }))
+vi.mock('@/lib/db/models/CampaignRecipient', () => ({ CampaignRecipient: { deleteMany: vi.fn(), insertMany: vi.fn(), find: () => chain(() => mocks.recipients), bulkWrite: mocks.bulkWrite, updateMany: mocks.updateMany, aggregate: vi.fn(async () => []) } }))
+vi.mock('@/features/sales-agent/services/settings-service', () => ({ loadSalesAgentSettings: async () => ({ ativo: mocks.agentOn }), salesAgentAiAvailability: async () => ({ available: true }) }))
 vi.mock('@/lib/db/models/Campaign', () => ({
   Campaign: {
     findOne: () => chain(() => mocks.campaign),
@@ -87,6 +90,7 @@ beforeEach(() => {
   mocks.campaign = campaign()
   mocks.offer = null
   mocks.recipients = []
+  mocks.agentOn = true
   mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
   mocks.assertTemplate.mockResolvedValue({})
   mocks.channelLimit.mockResolvedValue({ registrationId: 'reg', numero: 'Acme', tier: 'TIER_10K', limite: 10000 })
@@ -194,6 +198,35 @@ describe('aprovar, devolver e retirar a alteração (#293, seção 3.4)', () => 
     const [ops] = mocks.bulkWrite.mock.calls[0]!
     expect(ops[0].updateOne.filter).toMatchObject({ _id: 'r1', status: 'pendente' })
     expect(String(ops[0].updateOne.update.$set.responsavelId)).toBe(SELLER)
+  })
+
+  it('ZC-90: passar a "Agente Atendente" deixa os pendentes sem responsável e grava o modo na linha do que mudou', async () => {
+    mocks.campaign = campaign({ alteracaoPendente: pending({ campos: change({ alocacao: { modo: 'agente', vendedores: [], reservaHoras: 24 } }) }) })
+    mocks.recipients = [{ _id: 'r1', clientId: 'b1b1b1b1b1b1b1b1b1b1b1b1' }]
+    await approveChange(companyCtx(['gerente']), ID)
+    expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({ status: 'pendente' }), { $set: { responsavelId: null } })
+    expect(mocks.bulkWrite).not.toHaveBeenCalled()
+    const update = mocks.findOneAndUpdate.mock.calls[0]![1]
+    expect(update.$set.alocacao).toMatchObject({ modo: 'agente', vendedores: [] })
+    expect(update.$push.aprovacao.diff).toContainEqual({ campo: 'Responsáveis pelas respostas', antes: 'Por filial (vendedor do cliente)', depois: 'Agente Atendente' })
+  })
+
+  it('ZC-90: enviar ou aprovar a passagem a "Agente Atendente" com o agente desligado → 422, sem gravar', async () => {
+    mocks.agentOn = false
+    const { submitChange } = await import('@/features/campaigns/services/campaign-change-service')
+    await expect(submitChange(companyCtx(['gerente']), ID, change({ alocacao: { modo: 'agente', vendedores: [], reservaHoras: 24 } }) as never)).rejects.toMatchObject({ status: 422, code: 'SALES_AGENT_UNAVAILABLE' })
+    expect(mocks.updateOne).not.toHaveBeenCalled()
+    mocks.campaign = campaign({ alteracaoPendente: pending({ campos: change({ alocacao: { modo: 'agente', vendedores: [], reservaHoras: 24 } }) }) })
+    await expect(approveChange(companyCtx(['gerente']), ID)).rejects.toMatchObject({ status: 422, code: 'SALES_AGENT_UNAVAILABLE' })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('ZC-90: campanha já em "Agente Atendente" com o agente desligado aprova alteração de outro campo', async () => {
+    mocks.agentOn = false
+    const agente = { modo: 'agente', vendedores: [], reservaHoras: 24 }
+    mocks.campaign = campaign({ alocacao: agente, alteracaoPendente: pending({ campos: change({ nome: 'Outro', alocacao: agente }) }) })
+    await approveChange(companyCtx(['gerente']), ID)
+    expect(mocks.findOneAndUpdate.mock.calls[0]![1].$set.nome).toBe('Outro')
   })
 
   it('falha na reatribuição depois de aprovar: a aprovação vale e a auditoria registra a falha', async () => {

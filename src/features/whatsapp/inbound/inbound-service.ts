@@ -21,6 +21,8 @@ import { onInboundMessage } from "@/features/funnel/services/lead-automation"
 import { evaluateConversationOwner } from "@/features/conversations/services/conversation-assignment"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
 import { handleInboundForAgent } from "@/features/sales-agent/services/turn-service"
+import { releaseReturnedConversation } from "@/features/sales-agent/services/session-service"
+import { isReturnedAwaitingClient } from "@/features/sales-agent/utils/rules"
 import { recordCampaignReply } from "@/features/campaigns/dispatch/reply-attribution"
 import { applyOptOut, optOutOrigin, priceContextFor } from "../services/opt-out-service"
 import { credentialsOf } from "../numbers/credentials"
@@ -200,6 +202,11 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
               log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao encaminhar ao Agente Atendente")
               return "fora" as const
           })
+    // Descadastro numa conversa com o agente esperando o cliente (devolvida ou entregue pela campanha, ZC-90): a marca
+    // sai antes da regra da carteira, senão a regra a deixaria sem destino.
+    if (kind && !conversation.responsavelId && isReturnedAwaitingClient(conversation.agente)) {
+        await releaseReturnedConversation(companyId, conversation._id, "opt_out").catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao tirar a conversa do agente no descadastro"))
+    }
     // `ignorada` (ZC-69, remetente automático): a conversa fica como estava, sem vendedor nem Bolsão.
     if (!conversation.responsavelId && agentOutcome === "fora") {
         await evaluateConversationOwner(conversation._id, { origem: "inbound" }).catch((error: unknown) => log.warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao aplicar a regra da carteira"))

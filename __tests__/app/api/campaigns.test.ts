@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   requireNumber: vi.fn(),
   dispatchAction: vi.fn(),
   spendState: vi.fn(),
+  agentAvailability: vi.fn(),
   products: [] as Array<{ _id: string; precos?: Array<{ uf: string; vigenteDesde: Date; valores: Record<string, number> }> }>,
 }))
 
@@ -30,6 +31,7 @@ const chain = (value: unknown) => {
 
 vi.mock('@/lib/db/models/WhatsAppWebInstance', async () => (await import('../../helpers/whatsapp-web')).noWebInstancesMock())
 vi.mock('@/features/company-plan/services/plan-limits', () => planLimitsMock())
+vi.mock('@/features/sales-agent/services/settings-service', () => ({ loadSalesAgentSettings: async () => ({ ativo: mocks.agentAvailability() }), salesAgentAiAvailability: async () => ({ available: true }) }))
 vi.mock('@/features/whatsapp/costs/spend-status', () => ({ spendDecisionState: mocks.spendState }))
 vi.mock('@/features/campaigns/dispatch/plan-quota', () => campaignPlanQuotaMock())
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
@@ -88,6 +90,7 @@ const post = (body?: unknown) => new NextRequest('http://x', { method: 'POST', .
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.spendState.mockResolvedValue({ forNumber: () => ({ acaoEfetiva: 'so_avisar' }) })
+  mocks.agentAvailability.mockReturnValue(true)
   mocks.campaign = campaign()
   mocks.offer = offer()
   mocks.branches = []
@@ -101,6 +104,39 @@ beforeEach(() => {
   mocks.findOneAndUpdate.mockImplementation((_f: unknown, update: { $set: Record<string, unknown> }) => {
     mocks.campaign = { ...mocks.campaign!, ...update.$set }
     return mocks.campaign
+  })
+})
+
+describe('alocação "Agente Atendente" (ZC-90)', () => {
+  const agente = { modo: 'agente', vendedores: [], reservaHoras: 24 } as const
+  const approvable = (over: Record<string, unknown> = {}) => campaign({ status: 'aguardando_aprovacao', submetidaPor: OTHER, alocacao: agente, template: { templateId: 't1', nome: 'promo', idioma: 'pt_BR', categoria: 'MARKETING' }, ...over })
+
+  it('escolher o modo com o agente desligado → 422 SALES_AGENT_UNAVAILABLE, sem gravar', async () => {
+    mocks.agentAvailability.mockReturnValue(false)
+    await expect(updateCampaign(companyCtx(['gerente']), ID, { alocacao: agente })).rejects.toMatchObject({ status: 422, code: 'SALES_AGENT_UNAVAILABLE' })
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('com o agente ligado grava o modo sem vendedores', async () => {
+    await updateCampaign(companyCtx(['gerente']), ID, { alocacao: { ...agente, vendedores: [OTHER] } })
+    expect(mocks.findOneAndUpdate.mock.calls[0]![1].$set.alocacao).toEqual({ modo: 'agente', vendedores: [], reservaHoras: 24 })
+  })
+
+  it('submeter e aprovar com o agente desligado depois de salvo → 422, sem mudar o status', async () => {
+    mocks.agentAvailability.mockReturnValue(false)
+    mocks.campaign = campaign({ alocacao: agente })
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'submit')).rejects.toMatchObject({ status: 422, code: 'SALES_AGENT_UNAVAILABLE' })
+    mocks.campaign = approvable()
+    await expect(runCampaignAction(companyCtx(['gerente']), ID, 'approve')).rejects.toMatchObject({ status: 422, code: 'SALES_AGENT_UNAVAILABLE' })
+    expect(mocks.insertMany).not.toHaveBeenCalled()
+    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('aprovar congela os destinatários SEM responsável (o vendedor vem da passagem do agente)', async () => {
+    mocks.campaign = approvable()
+    mocks.audience.mockResolvedValue({ clientes: 1, contatos: 1, exclusoes: {}, incluidos: [{ id: 'a1a1a1a1a1a1a1a1a1a1a1a1', contatos: [{ id: 'b1b1b1b1b1b1b1b1b1b1b1b1', whatsappValido: true }] }] })
+    await runCampaignAction(companyCtx(['gerente']), ID, 'approve')
+    expect(mocks.insertMany.mock.calls[0]![0]).toEqual([expect.objectContaining({ responsavelId: null })])
   })
 })
 

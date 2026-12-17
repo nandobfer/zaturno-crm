@@ -141,7 +141,8 @@ export interface ICampaign {
     } | null
     agenda: { inicio: Date | null; janela: { de: string; ate: string }; porMinuto: number }
     /** `reservaHoras` (issue #245): ausente nas campanhas antigas = 24. */
-    alocacao: { modo: "filial" | "manual"; vendedores: Types.ObjectId[]; reservaHoras?: number | null }
+    /** `agente` (ZC-90): o Agente Atendente responde primeiro; sem responsável nem reserva no envio. */
+    alocacao: { modo: "filial" | "manual" | "agente"; vendedores: Types.ObjectId[]; reservaHoras?: number | null }
     publicoEstimado: {
         contatos: number
         clientes: number
@@ -227,7 +228,7 @@ const campaignSchema = new Schema<ICampaign>(
             porMinuto: { type: Number, min: 2, max: 20, default: 8 },
         },
         alocacao: {
-            modo: { type: String, enum: ["filial", "manual"], default: "filial" },
+            modo: { type: String, enum: ["filial", "manual", "agente"], default: "filial" },
             vendedores: { type: [Schema.Types.ObjectId], default: [] },
             reservaHoras: { type: Number, min: 1, max: 72, default: null },
         },

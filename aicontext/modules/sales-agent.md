@@ -161,6 +161,16 @@ e do funil:
 - 24 h sem mensagem encerram o atendimento (inatividade); a próxima mensagem abre outro. A conversa
   devolvida ao agente não tem atendimento aberto até o cliente escrever, então fica com o agente
   sem prazo (ver "Assumir, atribuir e devolver").
+- **Respostas de campanha com alocação "Agente Atendente" (ZC-90, `modules/campaigns.md`)**: no envio, a conversa
+  sem responsável recebe a mesma marca da devolvida que espera o cliente (`handToAgentForCampaign`, em
+  `session-service`), sem responsável, sem reserva e fora do Bolsão; o lead nasce sem responsável. Quando o cliente
+  responde, o agente atende pelo fluxo normal, com `campanhaId` no atendimento, e a passagem segue a regra da carteira
+  (vendedor elegível ou Bolsão). Se ele não puder atender, os caminhos da devolvida valem: agente desligado
+  (`closeAllSessionsOnDisable`), inelegível na resposta ou limite do plano soltam a marca e a regra da carteira roda;
+  no descadastro, o inbound solta a marca (`opt_out`) antes da regra. Essas conversas entram na contagem de conversas
+  com o agente e na lista "Agente atendendo" como as devolvidas; uma campanha grande deixa muitas delas, e desligar o
+  agente reavalia uma a uma. A disponibilidade (ligado e IA disponível) é a de `services/availability.ts`
+  (`salesAgentAvailableFor`).
 - **Sessão do contato persistente**: o atendimento novo herda do anterior do mesmo contato
   (`carryOverFrom`) a apresentação já feita, a qualificação, os produtos apresentados e as
   ferramentas usadas (`agent_sessions.ferramentas`, últimas 30). Escolhidos, jogadas, contadores e

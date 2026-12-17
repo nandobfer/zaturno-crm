@@ -12,13 +12,16 @@ import { createLead } from "@/features/funnel/services/lead-creation-service"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { campaignReservationHours } from "../utils/reservation"
 import { upsertWithRetry } from "@/features/whatsapp/inbound/routing"
+import { salesAgentAvailableFor } from "@/features/sales-agent/services/availability"
+import { handToAgentForCampaign } from "@/features/sales-agent/services/session-service"
 import type { CampaignTemplateValue } from "../utils/template-variables"
 
 /**
  * Destinatário enviado pelo motor de disparo (cópia do `applyCampaignRecipientEvent` `sent` do CRM
  * antigo): registra a mensagem de template na conversa do contato NO NÚMERO da campanha (criada se faltar,
  * ZC-37), aplica a regra
- * da carteira e a reserva da campanha, e cria o lead em Prospecção (origem `campanha`). Reentrega é
+ * da carteira e a reserva da campanha (no modo "Agente Atendente", ZC-90, a conversa fica com o agente), e cria o lead
+ * em Prospecção (origem `campanha`). Reentrega é
  * segura: `canalMessageId` único e lead em andamento reaproveitado.
  */
 
@@ -69,7 +72,9 @@ async function recordCampaignMessage({ campaign, recipient, providerMessageId, t
     )
     // Regra da carteira: só conversa sem responsável. Responsável do destinatário elegível recebe a
     // conversa reservada pela campanha; sem responsável ou inelegível, a regra decide (Bolsão).
-    if (!conversation.responsavelId) {
+    if (!conversation.responsavelId && campaign.alocacao?.modo === "agente") {
+        await handToAgent(campaign, conversation, sentAt)
+    } else if (!conversation.responsavelId) {
         const candidatoId = recipient.responsavelId ? String(recipient.responsavelId) : null
         const log = loggerFor({ companyId: String(campaign.companyId) })
         const outcome = await evaluateConversationOwner(conversation._id, { origem: "campanha", candidatoId }).catch((error: unknown) => {
@@ -85,6 +90,28 @@ async function recordCampaignMessage({ campaign, recipient, providerMessageId, t
     await publishToConversation(conversation, "message-created", { conversationId: String(conversation._id), messageId: String(messageId) })
     await publishConversationUpdated((await Conversation.findById(conversation._id).lean()) as IConversation)
     return messageId
+}
+
+/**
+ * Alocação "Agente Atendente" (ZC-90): a conversa fica com o agente esperando o cliente, sem responsável, sem reserva e
+ * fora do Bolsão. Agente indisponível no envio (desligado depois da aprovação ou IA fora): regra da carteira sem
+ * candidato e sem reserva (vendedor do cliente elegível ou Bolsão) — a conversa nunca fica sem destino.
+ */
+async function handToAgent(campaign: ICampaign, conversation: IConversation, sentAt: Date): Promise<void> {
+    const companyId = String(campaign.companyId)
+    const log = loggerFor({ companyId })
+    const context = { conversationId: String(conversation._id), campaignId: String(campaign._id) }
+    try {
+        const availability = await salesAgentAvailableFor(companyId)
+        if (availability.disponivel) {
+            if (await handToAgentForCampaign(companyId, conversation._id, sentAt)) return log.info(context, "[campaigns] Conversa com o Agente Atendente até o cliente responder")
+            return log.info(context, "[campaigns] Conversa já tinha responsável ou atendimento aberto: nada muda")
+        }
+        log.info({ ...context, motivo: availability.motivo }, "[campaigns] Agente Atendente indisponível no envio: regra da carteira")
+    } catch (error) {
+        log.warn({ err: error, ...context }, "[campaigns] Falha ao entregar a conversa ao Agente Atendente: regra da carteira")
+    }
+    await evaluateConversationOwner(conversation._id, { origem: "campanha", candidatoId: null }).catch((error: unknown) => log.warn({ err: error, ...context }, "[campaigns] Falha ao aplicar a regra da carteira"))
 }
 
 export async function applyRecipientSent(input: SentRecipientInput): Promise<void> {
@@ -109,7 +136,8 @@ export async function applyRecipientSent(input: SentRecipientInput): Promise<voi
         etapa: (await getFunnelBoard(String(campaign.companyId))).automacoes.entrada,
         clientId: client._id,
         filialId: client.filialId ?? null,
-        responsavelId: recipient.responsavelId ?? null,
+        // Agente Atendente (ZC-90): o lead nasce sem responsável — o vendedor vem da passagem do agente.
+        responsavelId: campaign.alocacao?.modo === "agente" ? null : (recipient.responsavelId ?? null),
         campanhaOrigemId: campaign._id,
         origem: "campanha",
         userId: null,

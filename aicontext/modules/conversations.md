@@ -447,7 +447,14 @@ atende. Regra pura em `utils/bolsao.ts` (`resolveConversationOwner`), aplicada p
   inclusive **Inativo** e **Sem compra registrada** — e fica reservada para ele (abaixo). Por filial com cliente
   sem vendedor, ou responsável indisponível → Bolsão. Conversas que já estavam no Bolsão por `sem_compra` (regra
   anterior) continuam lá até alguém assumir. Fora de campanha a regra não mudou (inativo → Bolsão).
-- **Reserva da conversa da campanha** (`services/campaign-reservation.ts`):
+- **Campanha com alocação "Agente Atendente" (ZC-90)**: no envio, a conversa sem responsável **não** recebe
+  responsável, reserva nem vai ao Bolsão: fica com o agente esperando o cliente, como a devolvida ao agente
+  (`handToAgentForCampaign`; uma conversa no Bolsão ou "aguardando vendedor" também passa ao agente). Conversa com
+  responsável ou com atendimento aberto do agente não muda. Agente indisponível no envio → regra da carteira sem
+  candidato e sem reserva (vendedor do cliente elegível ou Bolsão). Na resposta, o agente atende; se não puder
+  (desligado, IA fora, limite do plano, etapa fora das colunas dele), a marca sai e a regra da carteira roda. No
+  **descadastro** a marca também sai antes da regra (`inbound-service`), para a conversa não ficar sem destino.
+- **Reserva da conversa da campanha** (`services/campaign-reservation.ts`, só em "Por filial" e "Manual"):
   `Conversation.reservaCampanha { userId, campanhaId, horas, ate }`, gravada no envio quando a conversa é
   atribuída ao responsável (`reserveForCampaign`; `horas` = "Tempo de reserva da conversa" da campanha, 24 nas
   antigas). `ate` nasce nulo: o prazo começa na **primeira resposta do cliente** (`startCampaignReservation`, no
