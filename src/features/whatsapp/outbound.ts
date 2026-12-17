@@ -204,10 +204,11 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
             return { status: "failed", errorCode: guard.code, errorMessage: guard.message, retryable: guard.retryable }
         }
 
-        const chamadaEm = new Date()
         const result = await sendViaMeta(credentials, to, input.payload)
         const aceitoEm = new Date()
         if (result.status === "sent") {
+            // Saída do POST /messages (depois da mídia e da URL); sem ela, o envio vale só pelo aceite.
+            const chamadaEm = result.dispatchedAt ?? null
             if (result.providerMessageId) {
                 const payload = input.payload
                 await recordSentMessage({

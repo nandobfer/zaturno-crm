@@ -11,7 +11,8 @@ import type { OutboundInstruction } from "../outbound"
  */
 
 export type MetaSendResult =
-    | { status: "sent"; providerMessageId: string | null; messageType: string }
+    /** `dispatchedAt` (ZC-90): saída do `POST /messages`, depois da preparação da mídia e da resolução da URL. */
+    | { status: "sent"; providerMessageId: string | null; messageType: string; dispatchedAt: Date | null }
     | { status: "failed"; errorCode: string; errorMessage: string; retryable: boolean; failure: MetaFailure }
 
 interface MessagesResponse {
@@ -23,11 +24,15 @@ export async function sendViaMeta(credentials: NumberCredentials, to: string, in
     const media = await prepareOutboundMedia(instruction, credentials)
     if (!media.ok) return fail(classifyMetaFailure(media.error))
     const payload = buildMetaPayload(to, instruction, media.mediaIds)
+    let dispatchedAt: Date | null = null
     const response = await graphRequest<MessagesResponse>(`${credentials.phoneNumberId}/messages`, {
         method: "POST",
         token: credentials.accessToken,
         json: payload.body,
         label: `Enviar ${payload.messageType}`,
+        onDispatch: (at) => {
+            dispatchedAt = at
+        },
     })
     if (!response.ok) {
         // A Meta pode ter aceitado (tempo limite, conexão cortada no meio): resultado incerto e
@@ -37,5 +42,5 @@ export async function sendViaMeta(credentials: NumberCredentials, to: string, in
         }
         return fail(classifyMetaFailure(response.error))
     }
-    return { status: "sent", providerMessageId: response.data.messages?.[0]?.id ?? null, messageType: payload.messageType }
+    return { status: "sent", providerMessageId: response.data.messages?.[0]?.id ?? null, messageType: payload.messageType, dispatchedAt }
 }

@@ -35,6 +35,23 @@ describe('pickRepliedSend', () => {
     expect(pickRepliedSend([accepted], since, last)?.id).toBe('A')
   })
 
+  it('F25: B entregue antes da resposta, com o retorno HTTP do envio depois dela, ganha de A (enviada minutos antes)', () => {
+    const a = { id: 'A', envioIniciadoEm: at(-300_000), envioAceitoEm: at(-299_900), enviadoEm: at(-299_000) }
+    // Resposta às :01 (recebida às :01.300); B entregue às :00, retorno HTTP às :02.
+    const lastB = replyWindowLast(at(1_000), at(1_300))
+    const b = { id: 'B', envioIniciadoEm: at(-500), envioAceitoEm: at(2_000), enviadoEm: at(2_100), entregueEm: at(0) }
+    expect(pickRepliedSend([a, b], since, lastB)?.id).toBe('B')
+    // Sem a confirmação de entrega, B ainda não podia ser respondido e A fica.
+    expect(pickRepliedSend([a, { ...b, entregueEm: null }], since, lastB)?.id).toBe('A')
+  })
+
+  it('F25: leitura confirmada antes da resposta também conta; entrega depois dela, não', () => {
+    const a = { id: 'A', envioAceitoEm: at(-300_000), enviadoEm: at(-299_000) }
+    const lastB = replyWindowLast(at(1_000), at(1_300))
+    expect(pickRepliedSend([a, { id: 'B', envioAceitoEm: at(2_000), lidaEm: at(0) }], since, lastB)?.id).toBe('B')
+    expect(pickRepliedSend([a, { id: 'B', envioIniciadoEm: at(1_500), envioAceitoEm: at(2_000), entregueEm: at(3_000) }], since, lastB)?.id).toBe('A')
+  })
+
   it('fora das 72 h não conta', () => {
     expect(pickRepliedSend([{ id: 'velho', enviadoEm: at(-73 * 3_600_000) }], since, last)).toBeNull()
   })

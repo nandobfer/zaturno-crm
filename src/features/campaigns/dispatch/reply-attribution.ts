@@ -11,11 +11,13 @@ import { publishCompanyEvent } from "@/lib/pusher/channels"
  * Sem citação (ZC-90), "antes da resposta" é decidido por `pickRepliedSend`:
  * - limite: o fim do segundo da resposta (`at`, a Meta informa segundos inteiros), mas nunca depois da chegada dela ao
  *   CRM (`receivedAt`, relógio do servidor);
- * - horários do envio: os do canal guardados com o resultado idempotente — aceite (`envioAceitoEm`) e chamada
- *   (`envioIniciadoEm`); destinatário anterior aos campos usa `enviadoEm` nos dois (um só horário efetivo para filtrar e
- *   ordenar);
- * - vence o envio mais recente ACEITO até o limite; só sem nenhum, o mais recente cuja chamada começou até o limite e foi
- *   aceita depois (atravessou a chegada da resposta). Envio chamado depois do limite nunca conta.
+ * - horários do envio: os do canal guardados com o resultado idempotente — saída da requisição (`envioIniciadoEm`, o
+ *   `POST /messages`) e aceite (`envioAceitoEm`); destinatário anterior aos campos usa `enviadoEm` (um só horário efetivo
+ *   para filtrar e ordenar);
+ * - "já podia ser respondido" = a primeira evidência do canal: o aceite OU a confirmação de entrega/leitura da Meta
+ *   (`entregueEm`/`lidaEm`), o que vier antes — o retorno HTTP do envio pode chegar depois da entrega;
+ * - vence o envio mais recente com evidência até o limite; só sem nenhum, o mais recente cuja requisição saiu até o
+ *   limite e foi aceita depois (atravessou a chegada da resposta). Envio que saiu depois do limite nunca conta.
  */
 export const REPLY_ATTRIBUTION_HOURS = 72
 
@@ -32,14 +34,21 @@ export interface SendTimes {
     enviadoEm?: Date | null
     envioIniciadoEm?: Date | null
     envioAceitoEm?: Date | null
+    entregueEm?: Date | null
+    lidaEm?: Date | null
 }
 
 const time = (value: Date | null | undefined) => (value ? new Date(value).getTime() : null)
 
-/** Horários efetivos do envio: aceite e chamada do canal; sem eles (legado), `enviadoEm` nos dois. */
+/**
+ * Horários efetivos do envio: `aceito` = a primeira evidência do canal (aceite, entrega ou leitura; legado: `enviadoEm`);
+ * `chamada` = saída da requisição (sem ela, a própria evidência).
+ */
 export function effectiveSendTimes(send: SendTimes): { aceito: number | null; chamada: number | null } {
-    const aceito = time(send.envioAceitoEm) ?? time(send.enviadoEm)
-    return { aceito, chamada: time(send.envioIniciadoEm) ?? aceito }
+    const evidence = [time(send.envioAceitoEm) ?? time(send.enviadoEm), time(send.entregueEm), time(send.lidaEm)].filter((value): value is number => value !== null)
+    const aceito = evidence.length ? Math.min(...evidence) : null
+    const chamada = time(send.envioIniciadoEm)
+    return { aceito, chamada: chamada !== null && aceito !== null ? Math.min(chamada, aceito) : (chamada ?? aceito) }
 }
 
 /** Envio que a resposta respondeu (regra no comentário do módulo), entre os da janela de 72 h. */
@@ -64,7 +73,7 @@ export async function recordCampaignReply(input: { companyId: string; contactId:
             companyId,
             contactId: input.contactId,
             status: { $in: ["enviado", "entregue", "lida"] },
-            $or: [{ enviadoEm: { $gte: since } }, { envioIniciadoEm: { $gte: since } }, { envioAceitoEm: { $gte: since } }],
+            $or: [{ enviadoEm: { $gte: since } }, { envioIniciadoEm: { $gte: since } }, { envioAceitoEm: { $gte: since } }, { entregueEm: { $gte: since } }, { lidaEm: { $gte: since } }],
         }).lean()
         recipient = pickRepliedSend(candidates, since, replyWindowLast(input.at, input.receivedAt ?? null))
     }
