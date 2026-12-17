@@ -385,11 +385,14 @@ conexão de quem pediu:
       certo"); o rótulo animado é `aria-live="off"`, para o leitor de tela não anunciar cada ferramenta;
   - passo que **pede confirmação** nunca entra na linha: continua em card (`AssistantStepCard`) com o resumo e
     Confirmar/Cancelar, e quebra o bloco (os passos seguintes abrem outra linha);
-  - **arquivo gerado** (relatório em PDF, ZC-30): o passo continua na linha de atividade e, logo depois dela, aparece
-    o cartão `AssistantFileCard` (ícone, nome, tamanho, páginas e **Baixar**). O cartão vem de
+  - **arquivo gerado** (relatório em PDF, ZC-30; planilha XLSX ou CSV, ZC-89): o passo continua na linha de atividade
+    e, logo depois dela, aparece o cartão `AssistantFileCard` (ícone, nome, tamanho, páginas só no PDF, o tipo —
+    "PDF", "Planilha XLSX" ou "CSV", pela extensão do nome, com o ícone de planilha nos dois últimos — e **Baixar**). O cartão vem de
     `AssistantStepPart.arquivo` (`{ id, nome, tamanho, paginas, empresa }`, gravado na parte e enviado no `step-end`),
     nunca de link no texto: o modelo recebe o resultado sem a URL e com a instrução de não escrever link. Baixar pede a
-    URL assinada à rota autenticada da empresa na hora do clique (`useReportDownload`), então funciona ao reabrir a
+    URL assinada à rota autenticada da empresa na hora do clique (`useReportDownload`, `GET /{slug}/reports/{id}/download`,
+    comum aos formatos, uma URL nova a cada clique; recusa nunca reabre a anterior e 403 vira "Seu perfil não permite
+    mais baixar este arquivo."), então funciona ao reabrir a
     conversa; falha vira toast. Ver `reports.md`;
   - a mensagem enviada aparece **uma vez só**: o balão otimista sai quando chega a gravada com o mesmo
     `clientMessageId`, venha ela pelo tempo real (`assistant-session-updated` recarrega a conversa logo depois de

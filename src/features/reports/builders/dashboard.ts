@@ -225,8 +225,9 @@ export function buildCampaignReport(dto: CampaignReportDto, etapas?: StageLabelM
     ]
     const ranking = dto.ranking?.empresa
     if (ranking?.length) {
-        secoes.push(
-            tableSection(
+        // Só vem com `dashboard.ranking`: o arquivo que leva esta tabela passa a exigi-la no download (ZC-89).
+        secoes.push({
+            ...tableSection(
                 "Ranking de vendedores",
                 [
                     { rotulo: "Vendedor", formato: "texto" },
@@ -236,19 +237,21 @@ export function buildCampaignReport(dto: CampaignReportDto, etapas?: StageLabelM
                 ],
                 ranking.map((row) => [row.nome, row.vendas, row.oportunidades, row.valor]),
             ),
-        )
+            exige: "dashboard.ranking",
+        })
     }
     if (dto.metas?.length) {
-        secoes.push(
-            tableSection(
+        // Valor e realizado ficam crus (centavos inclusos), com o formato da meta em cada célula: o PDF apresenta como
+        // antes e a planilha grava números (ZC-89).
+        const goalFormat = (tipo: string): ReportFormat => (tipo === "moeda" ? "moeda" : tipo === "percentual" ? "percentual" : "numero")
+        secoes.push({
+            ...tableSection(
                 "Metas da campanha",
                 [{ rotulo: "Meta", formato: "texto" }, { rotulo: "Valor", formato: "texto" }, { rotulo: "Realizado", formato: "texto" }, { rotulo: "Atingido", formato: "percentual" }, { rotulo: "Situação", formato: "texto" }],
-                dto.metas.map((goal) => {
-                    const format = goal.tipoValor === "moeda" ? "brl" : goal.tipoValor === "percentual" ? "percent" : "number"
-                    return [goal.nome, formatValue(goal.valor, format), goal.realizado === null ? null : formatValue(goal.realizado, format), pct100(goal.progresso), goal.status ? GOAL_STATUS_LABEL[goal.status] : null]
-                }),
+                dto.metas.map((goal) => [goal.nome, goal.valor, goal.realizado, pct100(goal.progresso), goal.status ? GOAL_STATUS_LABEL[goal.status] : null]),
             ),
-        )
+            formatos: dto.metas.map((goal) => [null, goalFormat(goal.tipoValor), goalFormat(goal.tipoValor), null, null]),
+        })
     }
     if (dto.agente) {
         const agent = dto.agente

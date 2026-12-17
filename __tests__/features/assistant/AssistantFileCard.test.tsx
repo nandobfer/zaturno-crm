@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-/** Cartão do arquivo gerado na conversa (ZC-30): nome, tamanho e páginas; Baixar pede a URL à rota autenticada. */
+/** Cartão do arquivo gerado na conversa (ZC-30/ZC-89): nome, tamanho, páginas e tipo; Baixar pede a URL à rota autenticada. */
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), toastError: vi.fn(), assign: vi.fn(), reduced: false, card: [] as Array<Record<string, unknown>> }))
 
@@ -27,7 +27,7 @@ vi.mock('framer-motion', () => {
 vi.mock('@/lib/api', () => ({ api: { get: mocks.get } }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
-import { AssistantFileCard, fileSizeLabel } from '@/features/assistant/components/chat/AssistantFileCard'
+import { AssistantFileCard, fileKindOf, fileSizeLabel } from '@/features/assistant/components/chat/AssistantFileCard'
 import { ReportDownloadContext } from '@/features/assistant/hooks/useReportDownload'
 
 const file = { id: 'r1', nome: 'desempenho-do-time-2026-11-23.pdf', tamanho: 48_213, paginas: 2, empresa: 'acme' }
@@ -64,14 +64,38 @@ describe('AssistantFileCard', () => {
     renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith('https://s3.exemplo/a.pdf'))
-    expect(mocks.get).toHaveBeenCalledWith('/acme/reports/r1/pdf', { params: { download: 1 } })
+    expect(mocks.get).toHaveBeenCalledWith('/acme/reports/r1/download', { params: { download: 1 } })
   })
 
   it('arquivo sem empresa gravada usa a empresa aberta', async () => {
     mocks.get.mockResolvedValue({ data: { data: { url: 'https://s3.exemplo/a.pdf' } } })
     renderCard({ ...file, empresa: null } as never)
     fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
-    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/outra/reports/r1/pdf', { params: { download: 1 } }))
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/outra/reports/r1/download', { params: { download: 1 } }))
+  })
+
+  it('ZC-89: planilha XLSX e CSV aparecem com o ícone de planilha, sem páginas, e baixam pela mesma rota', async () => {
+    mocks.get.mockResolvedValue({ data: { data: { url: 'https://s3.exemplo/a.xlsx' } } })
+    renderCard({ id: 'r2', nome: 'resultados-da-empresa-2026-11.xlsx', tamanho: 12_000, paginas: null, empresa: 'acme' } as never)
+    expect(screen.getByText('12 KB · Planilha XLSX')).toBeTruthy()
+    expect(document.querySelector('[data-kind="spreadsheet"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/acme/reports/r2/download', { params: { download: 1 } }))
+    cleanup()
+    renderCard({ id: 'r3', nome: 'clientes-2026-12-17.csv', tamanho: 800, paginas: null, empresa: 'acme' } as never)
+    expect(screen.getByText('800 B · CSV')).toBeTruthy()
+    expect(fileKindOf('a.PDF')).toEqual({ label: 'PDF', spreadsheet: false })
+  })
+
+  it('F2: 403 depois de um download bem-sucedido não reabre a URL anterior e avisa a falta de permissão', async () => {
+    mocks.get.mockResolvedValueOnce({ data: { data: { url: 'https://s3.exemplo/a.xlsx' } } }).mockRejectedValueOnce(Object.assign(new Error('403'), { response: { status: 403 } }))
+    renderCard()
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar' }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Seu perfil não permite mais baixar este arquivo.'))
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    expect(mocks.assign).toHaveBeenCalledTimes(1)
   })
 
   it('falha no download vira toast em pt-BR', async () => {

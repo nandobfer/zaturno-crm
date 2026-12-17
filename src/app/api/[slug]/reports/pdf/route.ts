@@ -1,9 +1,8 @@
 import { ok } from "@/lib/api/responses"
 import { parseBody, withCompanyRoute } from "@/lib/auth/company-route"
-import { currentAuditOrigin } from "@/lib/auth/token-principal-store"
 import { reportPdfRequestSchema } from "@/features/reports/schemas"
 import { generateReportPdf } from "@/features/reports/services/report-pdf-service"
-import type { ReportOrigin } from "@/features/reports/constants"
+import { reportOriginOf } from "@/features/reports/services/report-file-service"
 
 export const runtime = "nodejs"
 
@@ -14,8 +13,5 @@ export const runtime = "nodejs"
 export const POST = withCompanyRoute(async ({ req, ctx }) => {
     const parsed = await parseBody(req, reportPdfRequestSchema)
     if (!parsed.ok) return parsed.response
-    // Origem do registro: MCP com token, assistente com o marcador do turno, ou a própria interface.
-    const origin = currentAuditOrigin()
-    const origem: ReportOrigin = origin?.canal === "mcp" ? "mcp" : origin?.canal === "assistente" ? "assistente" : "interface"
-    return ok(await generateReportPdf(ctx, parsed.data, { origem }))
+    return ok(await generateReportPdf(ctx, parsed.data, { origem: reportOriginOf() }))
 })
