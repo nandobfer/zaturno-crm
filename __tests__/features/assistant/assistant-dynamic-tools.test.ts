@@ -200,6 +200,21 @@ describe('MCP externo sob demanda', () => {
     expect(found.encontradas.map((hit) => hit.nome)).not.toContain('mcp_erp_pedidos')
   })
 
+  it('a busca indexa a descrição sincronizada inteira: termo depois do caractere 1.000 acha a ferramenta', async () => {
+    const longo = server(['vendedor'])
+    const description = `Lista os pedidos do ERP. ${'Detalhes gerais do pedido e do faturamento. '.repeat(30)}Operação interna: op_faturar_lote_zc88.`
+    expect(description.indexOf('op_faturar_lote_zc88')).toBeGreaterThan(1000)
+    longo.tools = [{ ...longo.tools[0]!, description }]
+    mocks.servers = [longo]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    expect(mcp.tools[0]!.description).not.toContain('op_faturar_lote_zc88')
+    const auth = buildAuthContext(makeUser(['vendedor']))
+    const turn = createAssistantDynamicTurn({ tools: [...appToolsFor(auth, policy, identity), ...mcp.tools], servers: mcp.servers, persisted: [], settings: policy })
+    const found = (await run(meta(turn, 'ferramentas_buscar'), { consulta: 'op_faturar_lote_zc88', dominio: 'mcp:erp' })) as { encontradas: Array<{ nome: string; resumo: string }> }
+    expect(found.encontradas.map((hit) => hit.nome)).toEqual(['mcp_erp_pedidos'])
+    expect(found.encontradas[0]!.resumo).toBe('Lista os pedidos do ERP.')
+  })
+
   it('liberado: entra na busca e no catálogo de domínios com o nome do servidor', async () => {
     mocks.servers = [server(['vendedor'])]
     const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })

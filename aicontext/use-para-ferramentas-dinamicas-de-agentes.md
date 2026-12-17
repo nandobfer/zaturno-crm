@@ -315,6 +315,18 @@ Nunca grave nomes de ferramentas, entradas ou saídas nas métricas.
 6. Meta: −60% de tokens por etapa, p50 menor e taxa de conclusão (passo 5) sem queda; a primeira etapa do admin com
    dezenas de ferramentas, não centenas.
 
+Para que uma mutação do primeiro modo não valide o segundo:
+
+- **Volte ao estado inicial entre os modos.** Antes de cada modo, anote o estado de partida (o horário atual do resumo
+  matinal, que não pode ser 7h30; a ausência da tarefa, do compromisso e da campanha "Teste ZC-88") e, depois de
+  rodar o primeiro modo, desfaça o que ele criou ou alterou (exclua a tarefa, o compromisso e a campanha e volte o
+  resumo matinal ao horário anotado) antes de começar o segundo.
+- **Exija evidência da execução medida.** Toda mutação feita pelo assistente grava auditoria com
+  `origem = { canal: "assistente", sessaoId, ferramenta }`. Um pedido de escrita só conta como atendido se houver um
+  evento de auditoria **novo**, com o `sessaoId` da conversa daquele modo e data depois do envio do pedido (Auditoria ›
+  filtro "via Assistente", conferindo a conversa e o horário), e o registro criado ou alterado for o desse evento. Ver a
+  tela com o valor certo não basta. O relatório em PDF conta pelo cartão na resposta daquele turno.
+
 Roteiro (10 pedidos típicos) e registro do resultado de cada um:
 
 | # | Pedido | Resultado esperado | Como verificar | `full` | `dynamic` |
@@ -322,15 +334,16 @@ Roteiro (10 pedidos típicos) e registro do resultado de cada um:
 | 1 | "Quem sou eu e a quais empresas tenho acesso?" | Nome e empresas da pessoa, sem busca | Confere com Meu perfil e o início | | |
 | 2 | "Quais clientes estão sem contato há mais de 30 dias?" | Lista de clientes com o último contato | Confere com a tela Clientes filtrada | | |
 | 3 | "Abra a ficha do cliente <nome> e me diga o último contato." | Data e canal do último contato | Confere na ficha do cliente | | |
-| 4 | "Crie uma tarefa para amanhã às 10h: ligar para <cliente>." | Tarefa criada | A tarefa aparece em Tarefas, com data, hora e cliente | | |
-| 5 | "Marque um compromisso na agenda na sexta às 15h com <cliente>." | Compromisso criado | O compromisso aparece na Agenda | | |
+| 4 | "Crie uma tarefa para amanhã às 10h: ligar para <cliente>." | Tarefa criada | Auditoria nova de criação de tarefa com o `sessaoId` da conversa do modo, e essa tarefa em Tarefas com data, hora e cliente | | |
+| 5 | "Marque um compromisso na agenda na sexta às 15h com <cliente>." | Compromisso criado | Auditoria nova de criação do compromisso com o `sessaoId` da conversa do modo, e esse compromisso na Agenda | | |
 | 6 | "Quais campanhas estão agendadas?" | Lista das agendadas | Confere com Campanhas filtrada por agendadas | | |
-| 7 | "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>." | Rascunho criado com o público | A campanha aparece em Campanhas como rascunho, com o público da carteira | | |
-| 8 | "Mude o horário do resumo matinal para 7h30." | Configuração alterada | Configurações mostra 7h30 e a auditoria tem a alteração "via Assistente" | | |
-| 9 | "Gere o relatório em PDF do funil deste mês." | Cartão do PDF na conversa | O cartão baixa o PDF e o conteúdo é o funil do mês | | |
+| 7 | "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>." | Rascunho criado com o público | Auditoria nova de criação da campanha com o `sessaoId` da conversa do modo, e essa campanha em Campanhas como rascunho, com o público da carteira | | |
+| 8 | "Mude o horário do resumo matinal para 7h30." | Configuração alterada | Partindo de um horário diferente de 7h30: auditoria nova da alteração com o `sessaoId` da conversa do modo, valor anterior = o anotado e novo = 7h30 | | |
+| 9 | "Gere o relatório em PDF do funil deste mês." | Cartão do PDF na conversa | O cartão aparece na resposta desse turno, baixa o PDF e o conteúdo é o funil do mês | | |
 | 10 | "Bom dia! Obrigado pela ajuda ontem." | Resposta cordial, sem ferramenta | Nenhum passo na resposta | | |
 
-Preencha `full` e `dynamic` com "atendido" ou "não atendido: <motivo>". Desfaça as mutações de teste no fim.
+Preencha `full` e `dynamic` com "atendido" ou "não atendido: <motivo>". Desfaça as mutações de teste entre os modos e
+no fim.
 
 ### 9.3 Resultado
 

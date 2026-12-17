@@ -42,7 +42,7 @@ function domainLabelOf(domain: string, servers: readonly IAssistantMcpServer[]):
 export function dynamicEntriesOf(tools: readonly TurnTool[], servers: readonly IAssistantMcpServer[]): DynamicToolEntry[] {
     return tools.map((tool) => {
         const domain = domainOf(tool)
-        const description = tool.description.replace(/^\[[^\]]*\]\s*/, "")
+        const description = tool.searchDescription ?? tool.description.replace(/^\[[^\]]*\]\s*/, "")
         return { name: tool.name, title: tool.title, summary: tool.summary ?? oneLineSummary(description), description, domain, domainLabel: domainLabelOf(domain, servers), risk: tool.risk }
     })
 }

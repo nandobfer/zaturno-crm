@@ -79,6 +79,11 @@ export interface TurnTool {
     summary?: string
     /** Domínio na busca sob demanda (padrão: `group`); as de MCP externo usam `mcp:<slug>`. */
     domain?: string
+    /**
+     * Descrição inteira para o índice da busca sob demanda, quando `description` (enviada ao modelo) é cortada — as de
+     * MCP externo guardam até 4.000 caracteres sincronizados e mandam só 1.000 ao modelo. Nunca volta ao modelo.
+     */
+    searchDescription?: string
     /** Campos da entrada que são segredo: nunca vão para o passo gravado nem para o resumo da confirmação. */
     segredos?: readonly string[]
     run: (input: Record<string, unknown>) => Promise<ToolRunResult>
@@ -320,6 +325,7 @@ function mcpTurnTools(server: IAssistantMcpServer, call: (original: string, inpu
                 domain: mcpDomainOf(server),
                 risk,
                 description: `[${server.name}] ${info.description || info.title}`.slice(0, 1000),
+                searchDescription: info.description || info.title,
                 confirms: mcpToolConfirms(info, server.confirmations ?? {}),
                 modelInput: { jsonSchema: cleanMcpInputSchema(info.inputSchema) },
                 schemaKey: `mcp:${String(server._id)}:${synced}:${info.name}`,
