@@ -50,7 +50,7 @@ vi.mock('@/lib/auth/server', async () => {
 vi.mock('@/lib/ai/usage', () => ({ recordAiUsage: mocks.usage }))
 vi.mock('@/lib/ai/pricing/record', () => ({ callCostFields: vi.fn(async () => ({})) }))
 vi.mock('@/features/ai/server/settings', () => ({
-  loadAiFeature: async () => ({ settings: { enabled: true, provider: 'custom-kado', model: 'kado-1', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: [], disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x' } }),
+  loadAiFeature: async () => ({ settings: { enabled: true, provider: 'custom-kado', model: 'kado-1', variant: null, temperature: null, maxOutputTokens: null, instructions: 'x', displayName: 'Agente Titania', fallbacks: [], disabledTools: [], confirmationOverrides: {}, title: { provider: null, model: null, variant: null }, titleInstructions: 'x', toolLoading: 'full' } }),
   availabilityOf: async () => ({ available: true, reason: null }),
 }))
 vi.mock('@/features/assistant/server/confirmations', () => ({ requestConfirmation: vi.fn() }))
