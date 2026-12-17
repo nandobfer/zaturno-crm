@@ -414,7 +414,14 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     const second = Math.floor(Date.now() / 1000) * 1000
     await dispatch(earlier, 'wamid.old', null, new Date(second - 3_600_000))
     await dispatch(same, 'wamid.same', null, new Date(second + 250))
-    await reply(null, 'wamid.r', 'Quero saber mais', new Date(second))
+    // O CRM recebe a resposta às :00.900 (depois do envio); a Meta informa :00.000.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(second + 900)
+    try {
+      await reply(null, 'wamid.r', 'Quero saber mais', new Date(second))
+    } finally {
+      vi.useRealTimers()
+    }
     expect(String(inboundMessage().campanhaId)).toBe(String(same._id))
     expect(String(db().sessions.docs[0]!.campanhaId)).toBe(String(same._id))
   })
@@ -431,6 +438,62 @@ describe('campanha "Agente Atendente": disparo → resposta → agente', () => {
     const outs = db().messages.docs.filter((item) => item.autor === 'sistema' && item.tipo === 'text')
     expect(outs).toHaveLength(1)
     expect(outs[0]).toMatchObject({ status: 'enviada', idempotencyKey: `optout-confirm:${String(inboundMessage()._id)}` })
+  })
+
+  it('F18: no mesmo segundo, envio depois de o CRM receber a resposta não entra na atribuição retomada', async () => {
+    const before = agentCampaign()
+    const after = agentCampaign()
+    const second = Math.floor(Date.now() / 1000) * 1000
+    await dispatch(before, 'wamid.before', null, new Date(second + 100))
+    mocks.summaryWriteFails = 1
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(second + 300)
+    try {
+      await expect(reply(null, 'wamid.r', 'Quero saber mais', new Date(second))).rejects.toThrow('banco instável')
+    } finally {
+      vi.useRealTimers()
+    }
+    await dispatch(after, 'wamid.after', null, new Date(second + 700))
+    await runPendingInboundRouting(later())
+    expect(String(inboundMessage().campanhaId)).toBe(String(before._id))
+    expect(db().recipients.docs.find((item) => String(item.campaignId) === String(after._id))!.respondeuEm).toBeNull()
+  })
+
+  it('F16: a confirmação foi lida antes da retomada: o status "lida" fica e nada é reenviado', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.replySummaryFails = 1
+    await expect(reply('wamid.tpl', 'wamid.sair', 'SAIR')).rejects.toThrow('banco instável')
+    const confirmation = () => db().messages.docs.find((item) => item.autor === 'sistema' && item.tipo === 'text')!
+    confirmation().status = 'lida'
+    expect(await runPendingInboundRouting(later())).toBe('Mensagens encaminhadas: 1; ainda pendentes: 0')
+    expect(confirmation().status).toBe('lida')
+    expect(sendOutbound).toHaveBeenCalledTimes(1)
+  })
+
+  it('F16: a tentativa que falhou (status "falha") é refeita com a mesma chave e passa a "enviada"', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    vi.mocked(sendOutbound).mockResolvedValueOnce({ status: 'failed', errorCode: 'X', errorMessage: 'falhou', retryable: true } as never)
+    mocks.replySummaryFails = 1
+    await expect(reply('wamid.tpl', 'wamid.sair', 'SAIR')).rejects.toThrow('banco instável')
+    const confirmation = () => db().messages.docs.find((item) => item.autor === 'sistema' && item.tipo === 'text')!
+    expect(confirmation().status).toBe('falha')
+    await runPendingInboundRouting(later())
+    expect(confirmation().status).toBe('enviada')
+    expect(vi.mocked(sendOutbound).mock.calls.map(([input]) => input.idempotencyKey)).toEqual([confirmation().idempotencyKey, confirmation().idempotencyKey])
+  })
+
+  it('F17: retomada depois de uma mensagem nova não volta o resumo nem o último envio da conversa', async () => {
+    await dispatch(agentCampaign(), 'wamid.tpl')
+    mocks.replySummaryFails = 1
+    await expect(reply('wamid.tpl', 'wamid.sair', 'SAIR')).rejects.toThrow('banco instável')
+    const newer = new Date(Date.now() + 60_000)
+    await reply(null, 'wamid.oi', 'Oi, tudo bem?', newer)
+    const outbound = new Date(Date.now() + 120_000)
+    conversationDoc().ultimoOutboundEm = outbound
+    await runPendingInboundRouting(later())
+    expect(conversationDoc()).toMatchObject({ ultimaMensagemPrevia: 'Oi, tudo bem?', vez: 'nos' })
+    expect((conversationDoc().ultimaMensagemEm as Date).getTime()).toBe(newer.getTime())
+    expect((conversationDoc().ultimoOutboundEm as Date).getTime()).toBe(outbound.getTime())
   })
 
   it('F13: reserva vencida de um executor que caiu: a rotina retoma', async () => {

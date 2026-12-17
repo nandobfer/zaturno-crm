@@ -27,6 +27,11 @@ import { sendOutbound } from "../outbound"
 
 export type OptOutKind = ReturnType<typeof detectOptOut>
 
+/** Saída já aceita pelo canal (o webhook de status só avança: enviada → entregue → lida). */
+const SENT_STATUSES: readonly string[] = ["enviada", "entregue", "lida"]
+/** Estados anteriores ao aceite do canal: os únicos que o resultado da tentativa pode atualizar. */
+const UNSENT_STATUSES = ["enviando", "falha"] as const
+
 /** Etapas que ainda pedem retomada. */
 export const PENDING_ROUTING_STAGES: readonly InboundRoutingStage[] = ["descadastro", "atribuir_campanha", "encaminhar"]
 
@@ -86,16 +91,24 @@ export async function sendSystemReply(conversation: IConversation, celular: stri
         { upsert: true, returnDocument: "after" },
     ).lean()) as IMessage
     const text = reply.conteudo?.texto ?? texto
-    if (reply.status !== "enviada") {
+    // Já aceita pelo canal (enviada, entregue ou lida): não envia de novo. O resultado da tentativa só atualiza estados
+    // anteriores ao aceite (`enviando`, `falha`) — o status vindo do webhook nunca é rebaixado.
+    if (!SENT_STATUSES.includes(reply.status)) {
         const result = await sendOutbound({ to: celular, payload: { type: "text", text }, idempotencyKey, messageId: String(reply._id), correlationId: String(conversation._id), companyId: String(conversation.companyId), whatsappNumberId: conversation.whatsappNumberId ? String(conversation.whatsappNumberId) : null, origem: "automatico" })
         await Message.updateOne(
-            { _id: reply._id, status: { $ne: "enviada" } },
+            { _id: reply._id, status: { $in: [...UNSENT_STATUSES] } },
             result.status === "sent"
                 ? { $set: { status: "enviada", canalMessageId: result.providerMessageId, erro: null } }
                 : { $set: { status: "falha", erro: { code: result.errorCode, message: result.errorMessage, retryable: result.retryable } } },
         )
     }
-    await Conversation.updateOne({ _id: conversation._id }, { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: text.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente", ultimoOutboundEm: reply.enviadaEm } })
+    // Resumo só se a confirmação ainda for a última mensagem (na retomada, outra pode ter chegado depois);
+    // `ultimoOutboundEm` nunca volta no tempo.
+    await Conversation.updateOne(
+        { _id: conversation._id, $or: [{ ultimaMensagemEm: null }, { ultimaMensagemEm: { $lte: reply.enviadaEm } }] },
+        { $set: { ultimaMensagemEm: reply.enviadaEm, ultimaMensagemPrevia: text.slice(0, 140), ultimaMensagemTipo: "text", vez: "cliente" } },
+    )
+    await Conversation.updateOne({ _id: conversation._id, $or: [{ ultimoOutboundEm: null }, { ultimoOutboundEm: { $lt: reply.enviadaEm } }] }, { $set: { ultimoOutboundEm: reply.enviadaEm } })
 }
 
 /** Descadastro/consentimento da mensagem: grava o opt-out e envia a confirmação (a mesma regra da entrega). */
@@ -109,9 +122,9 @@ export async function applyInboundOptOut(companyId: string, conversation: IConve
  * Liga a resposta à campanha (`recordCampaignReply`) e avança a etapa para `encaminhar`. Falha = a etapa fica e nada é
  * encaminhado: o agente nunca abre o atendimento sem a campanha da resposta.
  */
-export async function attributeInboundReply(companyId: string, conversation: Pick<IConversation, "_id" | "contactId">, message: Pick<IMessage, "_id" | "companyId" | "conteudo" | "enviadaEm">, token: string): Promise<boolean> {
+export async function attributeInboundReply(companyId: string, conversation: Pick<IConversation, "_id" | "contactId">, message: Pick<IMessage, "_id" | "companyId" | "conteudo" | "enviadaEm" | "recebidaEm">, token: string): Promise<boolean> {
     try {
-        await recordCampaignReply({ companyId, contactId: conversation.contactId, quotedMessageId: message.conteudo?.citacao?.canalMessageId ?? null, messageId: message._id, at: message.enviadaEm })
+        await recordCampaignReply({ companyId, contactId: conversation.contactId, quotedMessageId: message.conteudo?.citacao?.canalMessageId ?? null, messageId: message._id, at: message.enviadaEm, receivedAt: message.recebidaEm ?? null })
     } catch (error) {
         loggerFor({ companyId }).warn({ err: error, conversationId: String(conversation._id) }, "[whatsapp] Falha ao atribuir a resposta à campanha: encaminhamento pendente")
         await releaseRoutingClaim(message, token)
