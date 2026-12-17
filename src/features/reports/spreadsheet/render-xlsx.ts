@@ -16,11 +16,13 @@ export const XLSX_NUMBER_FORMATS: Partial<Record<ReportFormat, string>> = {
     data: "dd/mm/yyyy",
 }
 
-/** Quantidade com até 2 casas, como o painel (`maximumFractionDigits: 2`): 3 → `#,##0`; 1,5 → `#,##0.0`; 1,25 → `#,##0.00`. */
+/**
+ * Quantidade com até 2 casas, pelo MESMO arredondamento do painel (`toLocaleString` com `maximumFractionDigits: 2`):
+ * 3 → `#,##0`; 1,5 → `#,##0.0`; 1,25 e 1,005 (o painel mostra 1,01) → `#,##0.00`.
+ */
 export function quantityFormat(value: number): string {
-    const cents = Math.round(value * 100)
-    if (cents % 100 === 0) return "#,##0"
-    return cents % 10 === 0 ? "#,##0.0" : "#,##0.00"
+    const decimals = value.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }).split(".")[1]?.length ?? 0
+    return decimals === 0 ? "#,##0" : decimals === 1 ? "#,##0.0" : "#,##0.00"
 }
 const COLUMN_WIDTH = { min: 10, max: 60 }
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30)

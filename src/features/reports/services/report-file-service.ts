@@ -60,6 +60,9 @@ export function periodFileKey(intervalo: ReportModel["intervalo"], now: Date): s
     return `${de}-a-${ate}`
 }
 
+/** Permissões extras (sem repetir) das seções que entram no arquivo. */
+export const requiredPermissions = (sections: ReadonlyArray<{ exige?: PermissionKey | null }>): PermissionKey[] => [...new Set(sections.flatMap((section) => (section.exige ? [section.exige] : [])))]
+
 /** Origem do registro: MCP com token, assistente com o marcador do turno, ou a própria interface. */
 export function reportOriginOf(): ReportOrigin {
     const origin = currentAuditOrigin()
@@ -69,7 +72,12 @@ export function reportOriginOf(): ReportOrigin {
 export interface StoreReportFileInput {
     tipo: ReportType
     formato: ReportFileFormat
-    model: Pick<ReportModel, "titulo" | "filtros" | "periodo" | "permissoesExtras">
+    model: Pick<ReportModel, "titulo" | "filtros" | "periodo">
+    /**
+     * Permissões além da do tipo que as seções QUE ENTRARAM no arquivo exigem (ex.: ranking), gravadas no registro e
+     * conferidas a cada download. Um CSV de outra tabela não as herda.
+     */
+    permissoes: PermissionKey[]
     nome: string
     buffer: Buffer
     paginas?: number | null
@@ -108,7 +116,7 @@ export async function storeReportFile(ctx: CompanyContext, input: StoreReportFil
             titulo: input.model.titulo,
             filtros: input.model.filtros,
             periodo: input.model.periodo,
-            permissoes: input.model.permissoesExtras ?? [],
+            permissoes: input.permissoes,
             arquivo: { key, nome: input.nome, size, sha256, contentType, paginas: input.paginas ?? null, linhas: input.linhas ?? null },
             origem: input.origem,
         })

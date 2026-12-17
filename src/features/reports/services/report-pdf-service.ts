@@ -6,7 +6,7 @@ import type { ReportFileDto } from "../types"
 import { renderReportPdf } from "../pdf/render-report-pdf"
 import { resolveReportBranding } from "./report-branding"
 import { buildReportModel } from "./report-data"
-import { assertReportPermission, reportFileName, storeReportFile } from "./report-file-service"
+import { assertReportPermission, reportFileName, requiredPermissions, storeReportFile } from "./report-file-service"
 
 /**
  * Geração do relatório em PDF (ZC-30): modelo pelos serviços do dashboard → identidade do tema → render em memória →
@@ -39,6 +39,7 @@ export async function generateReportPdf(ctx: CompanyContext, request: ReportPdfR
         tipo: request.relatorio,
         formato: "pdf",
         model,
+        permissoes: requiredPermissions(model.secoes.map((section) => (section.tipo === "tabela" ? section : {}))),
         nome: reportFileName(model.titulo, now),
         buffer: pdf.buffer,
         paginas: pdf.paginas,

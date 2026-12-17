@@ -75,6 +75,8 @@ describe('XLSX', () => {
     expect(quantityFormat(1.25)).toBe('#,##0.00')
     expect(XLSX.SSF.format(quantityFormat(1.25), 1.25)).toBe('1.25')
     expect(XLSX.SSF.format(quantityFormat(1.001), 1.001)).toBe('1')
+    // Mesmo arredondamento do painel: 1,005 aparece 1,01 lá, então a célula ganha 2 casas.
+    expect(quantityFormat(1.005)).toBe('#,##0.00')
   })
 
   it('formato por célula (metas mistas) vale na planilha', () => {
@@ -82,6 +84,8 @@ describe('XLSX', () => {
     const sheet = readBook(renderXlsx(buildSpreadsheetPlan(model([metas]), meta))).Sheets.Metas!
     expect(sheet.B2).toMatchObject({ t: 'n', v: 1234.56, z: '"R$" #,##0.00' })
     expect(sheet.B3).toMatchObject({ t: 'n', v: 0.125, z: '0.0%' })
+    expect(sheet.C1!.v).toBe('Tipo de valor')
+    expect([sheet.C2!.v, sheet.C3!.v]).toEqual(['Reais (R$)', 'Percentual (%)'])
   })
 
   it('célula sem dado fica vazia (nunca zero) e texto continua texto', () => {

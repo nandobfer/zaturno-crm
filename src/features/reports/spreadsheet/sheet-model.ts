@@ -1,5 +1,6 @@
 import { DomainError } from "@/lib/auth/company-route"
 import { PLANILHA_LIMITS, type ReportFormat } from "../constants"
+import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { ReportCell, ReportMeta, ReportModel, ReportSection, SpreadsheetSheetInfo } from "../types"
 import { formatDateTimeBr, tableSection } from "../utils/format"
 
@@ -23,6 +24,8 @@ export interface SheetTable {
     /** Linha de total calculada pelo servidor (só no XLSX). */
     total: SheetCell[] | null
     tipo: "tabela" | "indicadores"
+    /** Permissão além da do tipo que os dados desta aba exigem (ex.: ranking); vai para o registro só se a aba entra no arquivo. */
+    exige?: PermissionKey | null
 }
 
 export interface SpreadsheetPlan {
@@ -74,7 +77,7 @@ function filterColumns(secoes: ReportSection[], colunas: readonly string[] | und
         keep.forEach(({ column }) => found.add(normalize(column.rotulo)))
         if (!keep.length) continue
         const kept = tableSection(section.titulo, keep.map(({ column }) => column), section.linhas.map((row) => keep.map(({ index }) => row[index] ?? null)), section.observacao ?? null)
-        out.push(section.formatos ? { ...kept, formatos: section.formatos.map((row) => keep.map(({ index }) => row[index] ?? null)) } : kept)
+        out.push({ ...kept, formatos: section.formatos ? section.formatos.map((row) => keep.map(({ index }) => row[index] ?? null)) : null, exige: section.exige ?? null })
     }
     const missing = colunas.filter((name) => !found.has(normalize(name)))
     return { secoes: out, avisos: missing.length ? [`Não encontrei estas colunas no relatório: ${missing.join(", ")}.`] : [] }
@@ -86,19 +89,38 @@ function cutRows(section: TableSectionT, limit: number): TableSectionT {
     const total = section.linhas.length
     const observacao = `Mostrando ${limit.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")} linhas.`
     const cut = tableSection(section.titulo, section.colunas, section.linhas.slice(0, limit), observacao)
-    return section.formatos ? { ...cut, formatos: section.formatos.slice(0, limit) } : cut
+    return { ...cut, formatos: section.formatos ? section.formatos.slice(0, limit) : null, exige: section.exige ?? null }
+}
+
+/** Unidade de cada linha quando a coluna mistura formatos (ex.: metas em reais, percentual ou contagem). */
+export const VALUE_KIND_HEADER = "Tipo de valor"
+const VALUE_KIND_LABEL: Record<ReportFormat, string> = {
+    moeda: "Reais (R$)",
+    percentual: "Percentual (%)",
+    numero: "Número",
+    quantidade: "Quantidade",
+    minutos: "Minutos",
+    data: "Data",
+    texto: "Texto",
 }
 
 function tableSheet(section: TableSectionT, used: Set<string>): SheetTable {
     // Formato da célula quando a coluna mistura formatos (metas da campanha); senão, o da coluna.
     const cell = (row: ReportCell[], r: number | null) => row.map((valor, index): SheetCell => ({ valor: valor ?? null, formato: (r === null ? null : section.formatos?.[r]?.[index]) ?? section.colunas[index]?.formato ?? "texto" }))
+    // Com formatos por célula, o cabeçalho não diz a unidade: a coluna "Tipo de valor" diz em cada linha (CSV e XLSX).
+    const mixed = Boolean(section.formatos)
+    const kindOf = (r: number): SheetCell => {
+        const formato = section.formatos?.[r]?.find((item): item is ReportFormat => Boolean(item))
+        return { valor: formato ? VALUE_KIND_LABEL[formato] : null, formato: "texto" }
+    }
     return {
         nome: safeSheetName(section.titulo, used),
         titulo: section.titulo,
         tipo: "tabela",
-        cabecalho: section.colunas.map((column) => ({ rotulo: column.rotulo, formato: column.formato })),
-        linhas: section.linhas.map((row, r) => cell(row, r)),
-        total: section.total ? cell(section.total, null) : null,
+        cabecalho: [...section.colunas.map((column) => ({ rotulo: column.rotulo, formato: column.formato })), ...(mixed ? [{ rotulo: VALUE_KIND_HEADER, formato: "texto" as const }] : [])],
+        linhas: section.linhas.map((row, r) => [...cell(row, r), ...(mixed ? [kindOf(r)] : [])]),
+        total: section.total ? [...cell(section.total, null), ...(mixed ? [{ valor: null, formato: "texto" as const }] : [])] : null,
+        exige: section.exige ?? null,
     }
 }
 

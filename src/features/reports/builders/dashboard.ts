@@ -225,8 +225,9 @@ export function buildCampaignReport(dto: CampaignReportDto, etapas?: StageLabelM
     ]
     const ranking = dto.ranking?.empresa
     if (ranking?.length) {
-        secoes.push(
-            tableSection(
+        // Só vem com `dashboard.ranking`: o arquivo que leva esta tabela passa a exigi-la no download (ZC-89).
+        secoes.push({
+            ...tableSection(
                 "Ranking de vendedores",
                 [
                     { rotulo: "Vendedor", formato: "texto" },
@@ -236,7 +237,8 @@ export function buildCampaignReport(dto: CampaignReportDto, etapas?: StageLabelM
                 ],
                 ranking.map((row) => [row.nome, row.vendas, row.oportunidades, row.valor]),
             ),
-        )
+            exige: "dashboard.ranking",
+        })
     }
     if (dto.metas?.length) {
         // Valor e realizado ficam crus (centavos inclusos), com o formato da meta em cada célula: o PDF apresenta como

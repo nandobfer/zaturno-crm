@@ -7,7 +7,8 @@ import { renderCsv } from "../spreadsheet/render-csv"
 import { renderXlsx } from "../spreadsheet/render-xlsx"
 import { buildSpreadsheetPlan, pickCsvTable, sheetInfo } from "../spreadsheet/sheet-model"
 import { buildReportModel } from "./report-data"
-import { assertReportPermission, periodFileKey, reportFileName, storeReportFile } from "./report-file-service"
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import { assertReportPermission, periodFileKey, reportFileName, requiredPermissions, storeReportFile } from "./report-file-service"
 
 /**
  * Planilha do relatório (ZC-89): o mesmo modelo do PDF (mesmos serviços da tela, mesmos números) → abas → XLSX ou CSV
@@ -32,14 +33,18 @@ export async function generateReportSpreadsheet(ctx: CompanyContext, request: Re
     let buffer: Buffer
     let abas: SpreadsheetSheetInfo[]
     let avisos = plan.avisos
+    // Permissões extras só das abas que entram no arquivo (o CSV leva uma tabela só).
+    let permissoes: PermissionKey[]
     if (request.formato === "csv") {
         const picked = pickCsvTable(plan, request.secao)
         buffer = renderCsv(picked.tabela)
         abas = [sheetInfo(picked.tabela)]
         avisos = [...avisos, ...picked.avisos]
+        permissoes = requiredPermissions([picked.tabela])
     } else {
         buffer = renderXlsx(plan)
         abas = plan.abas.map(sheetInfo)
+        permissoes = requiredPermissions(plan.abas)
     }
     const linhas = abas.reduce((sum, sheet) => sum + sheet.linhas, 0)
 
@@ -47,6 +52,7 @@ export async function generateReportSpreadsheet(ctx: CompanyContext, request: Re
         tipo: request.relatorio,
         formato: request.formato,
         model,
+        permissoes,
         nome: reportFileName(model.titulo, periodFileKey(model.intervalo, now), request.formato),
         buffer,
         linhas,

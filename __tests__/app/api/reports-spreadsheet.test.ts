@@ -172,6 +172,52 @@ describe('POST /api/{slug}/reports/spreadsheet', () => {
     expect((await denied.json()).error).toBe('Seu perfil não permite mais baixar esse relatório.')
   }, 30_000)
 
+  it('F7: CSV do ranking exige dashboard.ranking; CSV de outra tabela não (e baixa depois da revogação)', async () => {
+    await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', secao: 4 }), params)
+    expect((mocks.created[0]!.arquivo as { nome: string }).nome).toMatch(/\.csv$/)
+    expect(mocks.created[0]).toMatchObject({ permissoes: ['dashboard.ranking'] })
+    expect(uploaded().buffer.toString('utf8')).toContain('Ana;2;4;3000,50')
+    mocks.stored = { tipo: 'relatorio_campanha', permissoes: mocks.created[0]!.permissoes, arquivo: { key: 'k', nome: 'a.csv' } }
+    mocks.requireCompany.mockResolvedValue(withoutRanking())
+    expect((await download()).status).toBe(403)
+
+    mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
+    mocks.created = []
+    await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', secao: 1 }), params)
+    expect(mocks.created[0]).toMatchObject({ permissoes: [] })
+    mocks.stored = { tipo: 'relatorio_campanha', permissoes: mocks.created[0]!.permissoes, arquivo: { key: 'k', nome: 'b.csv' } }
+    mocks.requireCompany.mockResolvedValue(withoutRanking())
+    expect((await download()).status).toBe(200)
+  }, 30_000)
+
+  it('F8: CSV de metas mistas leva a unidade de cada linha em "Tipo de valor"', async () => {
+    await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', secao: 5 }), params)
+    const lines = uploaded().buffer.toString('utf8').slice(1).split('\r\n')
+    expect(lines[0]).toBe('Meta;Valor;Realizado;Atingido;Situação;Tipo de valor')
+    expect(lines[1]).toMatch(/^Faturamento;5000,00;1234,56;24,7%;.*;Reais \(R\$\)$/)
+    expect(lines[2]).toMatch(/^Conversão;30%;12,5%;41,7%;;Percentual \(%\)$/)
+  }, 30_000)
+
+  it('F5: quantidade 1,005 sai com 2 casas no XLSX, como o painel (1,01)', async () => {
+    const dto = campaignDto()
+    mocks.campaignReport.mockResolvedValue({ ...dto, relatorio: { ...dto.relatorio, kpis: { ...dto.relatorio.kpis, volumes: { v1: 1.005 } } } })
+    await POST(post({ relatorio: 'relatorio_campanha' }), params)
+    const sheet = XLSX.read(uploaded().buffer, { type: 'buffer', cellNF: true }).Sheets['Indicadores da campanha']!
+    const oleo = Object.values(sheet).find((cell) => (cell as XLSX.CellObject).v === 1.005) as XLSX.CellObject
+    expect(oleo.z).toBe('#,##0.00')
+    expect((1.005).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).toBe('1,01')
+  }, 30_000)
+
+  it('F9: datas invertidas no personalizado viram o mesmo intervalo na ordem certa (nome, resposta, registro e Sobre)', async () => {
+    const res = await POST(post({ relatorio: 'personalizado', titulo: 'Clientes', de: '2026-11-30', ate: '2026-11-01', secoes: [{ tipo: 'tabela', titulo: 'Clientes', colunas: [{ rotulo: 'Cliente', formato: 'texto' }], linhas: [['A']] }] }), params)
+    const { data } = await res.json()
+    expect(data.arquivo.nome).toBe('clientes-2026-11.xlsx')
+    expect(data.relatorio.periodo).toBe('01/11/2026 a 30/11/2026')
+    expect(mocks.created[0]).toMatchObject({ periodo: '01/11/2026 a 30/11/2026' })
+    const sobre = XLSX.utils.sheet_to_json<string[]>(XLSX.read(uploaded().buffer, { type: 'buffer' }).Sheets['Sobre o relatório']!, { header: 1 })
+    expect(sobre).toContainEqual(['Período', '01/11/2026 a 30/11/2026'])
+  }, 30_000)
+
   it('F1: sem ranking no relatório, nenhuma permissão extra é exigida', async () => {
     mocks.campaignReport.mockResolvedValue(campaignDto({ ranking: null }))
     await POST(post({ relatorio: 'relatorio_campanha' }), params)
