@@ -17,19 +17,7 @@ import "dotenv/config"
 import mongoose from "mongoose"
 import { replaceMongoHost } from "../src/features/users/services/bootstrap-admin"
 import { auditCompanyId } from "./lib/audit-company-filter"
-
-function parseArgs(argv: string[]): Record<string, string> {
-    const args: Record<string, string> = {}
-    for (let i = 0; i < argv.length; i++) {
-        const match = argv[i]?.match(/^--([\w-]+)$/)
-        const value = argv[i + 1]
-        if (match && value !== undefined && !value.startsWith("--")) {
-            args[match[1]!.toLowerCase()] = value
-            i++
-        }
-    }
-    return args
-}
+import { parseArgs } from "./lib/parse-args"
 
 const isObjectId = (value: string) => /^[a-f0-9]{24}$/i.test(value)
 
@@ -58,19 +46,22 @@ async function main() {
     const args = parseArgs(process.argv.slice(2))
     const uri = process.env.MONGODB_URI
     if (!uri) throw new Error("Defina MONGODB_URI no .env")
-    if (!args.sessao && !args.conversas) throw new Error("Informe --sessao <id da conversa> ou --conversas <quantidade>")
+    // Filtro pedido e vazio é erro, nunca consulta sem o filtro (a empresa é conferida em `auditCompanyId`).
+    for (const name of ["sessao", "entidade", "desde", "email"]) if (args[name] !== undefined && !args[name]!.trim()) throw new Error(`--${name} foi informado sem valor.`)
+    if (args.sessao === undefined && args.conversas === undefined) throw new Error("Informe --sessao <id da conversa> ou --conversas <quantidade>")
     await mongoose.connect(args.mongohost ? replaceMongoHost(uri, args.mongohost) : uri)
-    if (!args.sessao) {
+    if (args.sessao === undefined) {
         await listSessions(Number(args.conversas) || 10, args.email)
         await mongoose.disconnect()
         return
     }
     const sessao = args.sessao.trim()
+    // Valida a empresa antes de consultar: opção de empresa vazia aborta aqui, sem listar nada.
+    const companyId = await auditCompanyId(args, companyIdBySlug)
     const filter: Record<string, unknown> = {
         "origem.canal": "assistente",
         "origem.sessaoId": { $in: [sessao, ...(isObjectId(sessao) ? [new mongoose.Types.ObjectId(sessao)] : [])] },
     }
-    const companyId = await auditCompanyId(args, companyIdBySlug)
     if (companyId) filter.companyId = new mongoose.Types.ObjectId(companyId)
     if (args.entidade) filter.entidade = args.entidade.trim()
     if (args.desde) {
