@@ -17,7 +17,7 @@ import type { AudienceClientRowDto, AudienceClientsDto, AudienceSampleDto, Reven
 import type { CompanyContext } from "@/lib/auth/context"
 import type { CampaignProductsInput, SegmentInput } from "../schemas"
 import { evaluateAudience, type AudienceClient, type AudienceResult } from "../utils/audience"
-import { clientFieldMatches } from "./segment-client-fields"
+import { clientFieldMatches, loadClientFieldValues } from "./segment-client-fields"
 import { purchaseDay, purchaseMonths, todayBrasilia } from "../utils/purchase-period"
 import { loadUnclosedQuotes, type UnclosedQuotesData } from "@/features/unclosed-quotes/services/unclosed-quotes-service"
 import { clientsMatching, resolveUnclosedFilter } from "@/features/unclosed-quotes/utils/unclosed-quotes"
@@ -72,6 +72,8 @@ export interface PreparedAudience {
     now: Date
     /** Cotações não fechadas da empresa: lidas uma vez só e reaproveitadas pelos públicos prontos. */
     unclosedQuotes?: () => Promise<UnclosedQuotesData>
+    /** Valores de um campo do cliente na base do escopo (ZC-87): lidos uma vez por campo e reaproveitados pelos públicos prontos. */
+    clientFieldValues?: (chave: string) => Promise<Map<string, unknown>>
 }
 
 /**
@@ -167,7 +169,12 @@ export async function prepareAudience(ctx: CompanyContext, products?: CampaignPr
     })
     let unclosed: Promise<UnclosedQuotesData> | null = null
     const unclosedQuotes = () => (unclosed ??= loadUnclosedQuotes(ctx.companyId, { now, historico }))
-    return { clients: result, classificador, historico, escopo, carteiraRestrita: escopo.vendedores !== null, now, unclosedQuotes }
+    const fieldValues = new Map<string, Promise<Map<string, unknown>>>()
+    const clientFieldValues = (chave: string) => {
+        if (!fieldValues.has(chave)) fieldValues.set(chave, loadClientFieldValues(filter, chave))
+        return fieldValues.get(chave)!
+    }
+    return { clients: result, classificador, historico, escopo, carteiraRestrita: escopo.vendedores !== null, now, unclosedQuotes, clientFieldValues }
 }
 
 /**
@@ -280,7 +287,8 @@ export async function evaluatePrepared(ctx: CompanyContext, prepared: PreparedAu
     const unclosed = unclosedData ? clientsMatching(unclosedData.porCliente, resolveUnclosedFilter(unclosedFilter, todayBrasilia(prepared.now))) : null
     // Campos do cliente (ZC-87): só consulta quando o segmento os usa; a base do público não carrega `campos`.
     const fieldFilters = effective.filtros.camposCliente?.filter((campo) => campo.valores.length)
-    const fields = fieldFilters?.length ? await clientFieldMatches(ctx.companyId, fieldFilters) : null
+    const loadFieldValues = prepared.clientFieldValues ?? ((chave: string) => loadClientFieldValues(audienceBaseFilter(ctx.companyId, prepared.escopo), chave))
+    const fields = fieldFilters?.length ? await clientFieldMatches(fieldFilters, loadFieldValues) : null
     const clients =
         regras || periodo || bought || unclosed || fields
             ? prepared.clients.map((client) => ({

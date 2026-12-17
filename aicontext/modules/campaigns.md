@@ -232,8 +232,9 @@ Contatos = contatos com WhatsApp válido dos clientes incluídos.
     10 campos atingido", com o aviso "Até 10 campos do cliente por público. Tire as opções de um campo para escolher
     outro." (campanha e público pronto).
   - **Cálculo** (`evaluatePrepared` → `clientFieldMatches`): `prepareAudience` não lê `campos`; só com o filtro, **uma
-    leitura por campo** traz o valor do campo dos clientes da empresa que o têm preenchido (`campos.{chave} $exists`,
-    só esse caminho no `select`), e a correspondência é decidida sobre esses mesmos registros pela **mesma regra das
+    leitura por campo** traz o valor do campo dos clientes da **base do escopo** (`audienceBaseFilter`: empresa, filiais e
+    carteira) que o têm preenchido (`campos.{chave} $exists`, só esse caminho no `select`; `loadClientFieldValues`,
+    memorizada em `PreparedAudience.clientFieldValues` — os cartões de públicos prontos reaproveitam a mesma leitura), e a correspondência é decidida sobre esses mesmos registros pela **mesma regra das
     opções da definição** (`normalizeText`: sem acento e sem caixa, nada além — "Straße" e "Strasse" seguem distintas;
     em lista múltipla, basta um item). Assim a opção que mudou só de grafia na definição (sem regravar clientes nem
     segmentos) acha os mesmos clientes na prévia, na lista e na aprovação, inclusive o cliente salvo com a grafia nova

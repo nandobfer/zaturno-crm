@@ -49,7 +49,7 @@ vi.mock('@/features/purchase-history/services/purchase-history-service', () => (
 vi.mock('@/features/classificador/services/audience-classificador', () => ({ loadClassificadorAudience: async () => null, clientsWhoBought: vi.fn() }))
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ loadUnclosedQuotes: vi.fn() }))
 
-import { computeAudience } from '@/features/campaigns/services/audience-service'
+import { computeAudience, evaluatePrepared, prepareAudience } from '@/features/campaigns/services/audience-service'
 import { segmentOf } from '@/features/campaigns/services/campaign-dto'
 import { Campaign } from '@/lib/db/models/Campaign'
 import { normalizeSegmentClientFields, withValidClientFields } from '@/features/campaigns/services/segment-client-fields'
@@ -154,6 +154,22 @@ describe('filtro "Dados do cliente" calculado pelo serviço', () => {
     const [fromPreview, fromApproval] = [await computeAudience(companyCtx(['admin']), preview), await computeAudience(companyCtx(['admin']), stored)]
     expect(fromPreview.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
     expect(fromApproval.incluidos.map((item) => item.id).sort()).toEqual(['a', 'c'])
+  })
+
+  it('públicos prontos: a leitura do campo fica no escopo (filial e carteira) e é feita uma vez por campo para todos os cartões', async () => {
+    const ctx = companyCtx(['admin'])
+    const prepared = await prepareAudience(ctx, null, { filiais: [IDS.branch1], vendedores: [IDS.user] })
+    mocks.clientFind.mockClear()
+    const presets = [[categoria('Varejo')], [categoria('Atacado')], [categoria('Varejo'), { chave: 'porte', valores: ['Grande'] }]]
+    const counts = []
+    for (const camposCliente of presets) counts.push((await evaluatePrepared(ctx, prepared, { filiais: 'todas', filtros: { camposCliente } })).clientes)
+    expect(counts).toEqual([2, 1, 1])
+    // Categoria e Porte: uma leitura cada, reaproveitada pelos três cartões.
+    expect(fieldQueries()).toHaveLength(2)
+    const [filter] = fieldQueries()[0]! as [Record<string, { $in: unknown[] }>]
+    expect(filter['campos.categoria']).toEqual({ $exists: true })
+    expect(filter.filialId!.$in.map(String)).toEqual([IDS.branch1])
+    expect(filter.vendedorId!.$in.map(String)).toEqual([IDS.user])
   })
 
   it('cliente salvo com a grafia atual durante a aprovação entra: a correspondência é decidida sobre a mesma leitura', async () => {

@@ -99,22 +99,31 @@ export async function withValidClientFields<T extends { filtros: SegmentInput["f
  * caixa — nada além disso, ex.: "Straße" ≠ "Strasse"). Uma leitura por campo filtrado traz o valor do campo de cada
  * cliente que o tem preenchido, e a correspondência é decidida sobre esses mesmos registros — sem um inventário de
  * grafias lido antes, que deixaria de fora um cliente salvo com outra grafia entre as duas leituras.
+ *
+ * `loadValues` dá os valores do campo por cliente: a base do público (`prepareAudience`) lê uma vez por campo, já no
+ * escopo de filial e carteira, e os públicos prontos reaproveitam a mesma leitura em todos os cartões.
  */
-export async function clientFieldMatches(companyId: string, campos: ClientFields): Promise<Map<string, Set<string>>> {
+export async function clientFieldMatches(campos: ClientFields, loadValues: (chave: string) => Promise<Map<string, unknown>>): Promise<Map<string, Set<string>>> {
     const entries = await Promise.all(
         campos.map(async (campo) => {
             const wanted = new Set(campo.valores.map(normalizeText))
-            const path = `campos.${campo.chave}`
-            const rows = (await Client.find({ companyId, [path]: { $exists: true } })
-                .select(path)
-                .lean()) as Array<{ _id: unknown; campos?: Record<string, unknown> }>
             const matches = (value: unknown) => typeof value === "string" && wanted.has(normalizeText(value))
-            const found = rows.filter((row) => {
-                const value = row.campos?.[campo.chave]
-                return Array.isArray(value) ? value.some(matches) : matches(value)
-            })
-            return [campo.chave, new Set(found.map((client) => String(client._id)))] as const
+            const found = new Set<string>()
+            for (const [clientId, value] of await loadValues(campo.chave)) if (Array.isArray(value) ? value.some(matches) : matches(value)) found.add(clientId)
+            return [campo.chave, found] as const
         }),
     )
     return new Map(entries)
+}
+
+/**
+ * Valor do campo dos clientes da base autorizada (`baseFilter`: empresa, filiais e carteira do escopo —
+ * `audienceBaseFilter`) que o têm preenchido; só esse caminho no `select`.
+ */
+export async function loadClientFieldValues(baseFilter: Record<string, unknown>, chave: string): Promise<Map<string, unknown>> {
+    const path = `campos.${chave}`
+    const rows = (await Client.find({ ...baseFilter, [path]: { $exists: true } })
+        .select(path)
+        .lean()) as Array<{ _id: unknown; campos?: Record<string, unknown> }>
+    return new Map(rows.map((row) => [String(row._id), row.campos?.[chave]]))
 }
