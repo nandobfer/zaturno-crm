@@ -4,7 +4,7 @@ import { MCP_DOMAINS, MCP_DOMAIN_LABELS, MCP_DOMAIN_SUMMARIES } from "@/features
 import { toolJsonSchema } from "@/features/mcp/tool-json-schema"
 import type { AssistantFeatureSettings } from "@/features/ai/schemas"
 import type { IAssistantMcpServer } from "@/lib/db/models/Assistant"
-import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_DYNAMIC_SEARCH_LIMIT, ASSISTANT_SEARCH_OUTPUT_BUDGET, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_SEARCH } from "../constants"
+import { ASSISTANT_DISCOVERY_TOOLS, ASSISTANT_DYNAMIC_SEARCH_LIMIT, ASSISTANT_SEARCH_OUTPUT_BUDGET, ASSISTANT_TOOL_EXECUTE, ASSISTANT_TOOL_OUTPUT_MAX, ASSISTANT_TOOL_SEARCH } from "../constants"
 import { json, ownTool, type ToolRunResult, type TurnTool } from "./turn-tools"
 
 /**
@@ -131,34 +131,70 @@ export interface AssistantDynamicTurnInput {
     execute?: (tool: TurnTool, args: Record<string, unknown>) => Promise<ToolRunResult>
 }
 
-type SearchHit = { nome: string; titulo: string; resumo: string; risco: string; esquema: Record<string, unknown> | null; aviso?: string }
+type SearchHit = { nome: string; titulo: string; resumo: string; risco: string; esquema: Record<string, unknown> | null; aviso?: string; parte?: number; totalPartes?: number }
 
-const SCHEMA_TOO_LARGE = "esquema grande demais para a busca: chame ferramenta_executar com a entrada que souber; o erro INVALID_INPUT traz o esquema."
-const OVER_BUDGET = "Mais ferramentas casaram, mas ficaram de fora pelo tamanho dos esquemas: refine a consulta ou informe o domínio."
+/** Teto real da resposta: abaixo do corte de saída das ferramentas (`ASSISTANT_TOOL_OUTPUT_MAX`), com folga. */
+export const SEARCH_OUTPUT_HARD_LIMIT = ASSISTANT_TOOL_OUTPUT_MAX - 1_000
+
+const SCHEMA_IN_PARTS = "esquema grande demais para vir junto: chame ferramentas_buscar com { nome } (e depois { nome, parte }) para ler o esquema por partes."
+const OVER_BUDGET = "Mais ferramentas casaram, mas ficaram de fora pelo tamanho dos esquemas: refine a consulta, informe o domínio ou busque pelo nome."
+const NOTHING_FOUND = "Nada encontrado com esses termos. Tente outras palavras ou outro domínio."
 
 /**
  * Monta a resposta da busca dentro do orçamento ANTES de serializar (o corte de saída das ferramentas quebraria o JSON
- * no meio de um esquema): os resultados entram inteiros, na ordem, enquanto couberem. Esquema que sozinho não cabe
- * entra sem o esquema, com o aviso; os que não cabem mais saem e a resposta avisa.
+ * no meio de um esquema). O 1º resultado vem inteiro sempre que couber no teto real (`hard`); os seguintes entram
+ * inteiros, na ordem, enquanto couberem no orçamento da lista (`soft`). Esquema que nem sozinho cabe no teto entra sem o
+ * esquema, com o aviso de ler por partes (`ferramentas_buscar` com `nome`/`parte`); os que não cabem mais saem e a
+ * resposta avisa.
  */
-export function budgetedSearchResult(hits: readonly SearchHit[], budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): { encontradas: SearchHit[]; aviso?: string } {
+export function budgetedSearchResult(hits: readonly SearchHit[], soft = ASSISTANT_SEARCH_OUTPUT_BUDGET, hard = SEARCH_OUTPUT_HARD_LIMIT): { encontradas: SearchHit[]; aviso?: string } {
     const encontradas: SearchHit[] = []
     const reserve = JSON.stringify({ encontradas: [], aviso: OVER_BUDGET }).length
     let used = reserve
     let dropped = false
     for (const hit of hits) {
+        const limit = encontradas.length === 0 ? hard : soft
         const full = JSON.stringify(hit).length + 1
-        const entry = reserve + full <= budget ? hit : { ...hit, esquema: null, aviso: SCHEMA_TOO_LARGE }
+        const entry = reserve + full <= hard ? hit : { ...hit, esquema: null, aviso: SCHEMA_IN_PARTS }
         const size = entry === hit ? full : JSON.stringify(entry).length + 1
-        if (used + size > budget) {
+        if (used + size > limit) {
             dropped = true
             continue
         }
         encontradas.push(entry)
         used += size
     }
-    if (encontradas.length === 0 && !dropped) return { encontradas, aviso: "Nada encontrado com esses termos. Tente outras palavras ou outro domínio." }
+    if (encontradas.length === 0 && !dropped) return { encontradas, aviso: NOTHING_FOUND }
     return { encontradas, ...(dropped ? { aviso: OVER_BUDGET } : {}) }
+}
+
+/**
+ * Esquema em partes, cada uma um JSON Schema válido: as propriedades divididas em ordem para caber em `budget`, com o
+ * `required` de cada parte restrito às suas propriedades. Esquema sem `properties` vira trechos do texto JSON, na ordem.
+ */
+export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): Array<Record<string, unknown>> {
+    const properties = schema.properties && typeof schema.properties === "object" ? (schema.properties as Record<string, unknown>) : null
+    if (!properties) {
+        const text = JSON.stringify(schema)
+        const size = Math.max(1_000, budget - 500)
+        return Array.from({ length: Math.ceil(text.length / size) }, (_, index) => ({ trecho: text.slice(index * size, (index + 1) * size) }))
+    }
+    const required = Array.isArray(schema.required) ? (schema.required as string[]) : []
+    const { properties: _all, required: _required, ...rest } = schema
+    void _all
+    void _required
+    const pageOf = (names: string[]) => ({ ...rest, properties: Object.fromEntries(names.map((name) => [name, properties[name]])), ...(required.some((name) => names.includes(name)) ? { required: required.filter((name) => names.includes(name)) } : {}) })
+    const pages: string[][] = []
+    let current: string[] = []
+    for (const name of Object.keys(properties)) {
+        if (current.length && JSON.stringify(pageOf([...current, name])).length > budget - 500) {
+            pages.push(current)
+            current = []
+        }
+        current.push(name)
+    }
+    if (current.length) pages.push(current)
+    return pages.map(pageOf)
 }
 
 const safeSchema = (tool: TurnTool): Record<string, unknown> | null => {
@@ -207,16 +243,37 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
         return { ok: true, tool, args: entrada as Record<string, unknown> }
     }
 
+    /** Esquema de uma ferramenta pelo nome: inteiro se couber no teto real, senão a parte pedida. */
+    const schemaByName = (name: string, part: number): { encontradas: SearchHit[]; aviso?: string } => {
+        const tool = resolve(name)
+        const esquema = tool ? schemaOf(tool) : null
+        if (!tool || !esquema) return { encontradas: [], aviso: NOTHING_FOUND }
+        const entry = (() => {
+            const hit = entries.find((item) => item.name === tool.name)!
+            return { nome: tool.name, titulo: hit.title, resumo: hit.summary, risco: hit.risk }
+        })()
+        const whole = budgetedSearchResult([{ ...entry, esquema }])
+        if (whole.encontradas[0]?.esquema) return whole
+        const parts = schemaParts(esquema)
+        const index = Math.min(Math.max(part, 1), parts.length)
+        const aviso = index < parts.length ? `Esquema em ${parts.length} partes: esta é a ${index}. Leia as outras com { nome, parte } antes de executar; os obrigatórios de cada parte estão em required.` : `Esquema em ${parts.length} partes: esta é a última.`
+        return { encontradas: [{ ...entry, esquema: parts[index - 1]!, parte: index, totalPartes: parts.length }], aviso }
+    }
+
     const metaTools = [
         ownTool(
             ASSISTANT_TOOL_SEARCH,
             {},
             z.object({
-                consulta: z.string().trim().min(2).max(200).describe("O que a pessoa pediu, em poucas palavras (ex.: \"criar tarefa\", \"campanhas agendadas\")"),
+                consulta: z.string().trim().min(2).max(200).optional().describe("O que a pessoa pediu, em poucas palavras (ex.: \"criar tarefa\", \"campanhas agendadas\")"),
                 dominio: z.string().trim().min(2).max(80).optional().describe("Domínio do catálogo para restringir a busca (opcional)"),
+                nome: z.string().trim().min(1).max(200).optional().describe("Nome exato de uma ferramenta, para ler o esquema dela (inteiro ou por partes)"),
+                parte: z.number().int().min(1).max(100).optional().describe("Parte do esquema a ler, quando a busca pelo nome avisar que ele vem em partes"),
             }),
             async (args) => {
                 buscas++
+                if (typeof args.nome === "string" && args.nome.trim()) return json(schemaByName(args.nome.trim(), typeof args.parte === "number" ? args.parte : 1))
+                if (typeof args.consulta !== "string" || !args.consulta.trim()) return json({ encontradas: [], aviso: "Informe a consulta (o que a pessoa pediu) ou o nome exato da ferramenta." })
                 const hits = searchTools(entries, { consulta: String(args.consulta ?? ""), dominio: typeof args.dominio === "string" ? args.dominio : null, preferirDominio: preferred, limite: ASSISTANT_DYNAMIC_SEARCH_LIMIT * 2 })
                 const found = hits
                     .map((hit) => ({ hit, esquema: resolve(hit.name) ? schemaOf(pool.get(hit.name)!) : null }))

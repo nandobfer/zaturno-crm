@@ -127,7 +127,7 @@ confirmação, quando existe, é a da **ferramenta real** executada pela proxy.
 
 | | |
 |---|---|
-| Entrada | `{ consulta: string (2–200), dominio?: string (2–80) }` |
+| Entrada | `{ consulta?: string (2–200), dominio?: string (2–80), nome?: string, parte?: number }` — `consulta` busca; `nome` lê o esquema de uma ferramenta (inteiro ou por partes, com `parte`) |
 | Saída | `{ encontradas: [{ nome, titulo, resumo, risco, esquema }], aviso?: string }` (até 6) |
 | Ordem | Relevância; o domínio da **tela aberta** ganha bônus entre os que casaram, calculado no servidor e sem avisar o modelo |
 | Erros | Nenhum específico. Domínio desconhecido ou fora do perfil devolve lista vazia com o aviso "Nada encontrado…" |
@@ -135,11 +135,14 @@ confirmação, quando existe, é a da **ferramenta real** executada pela proxy.
 `esquema` é o JSON Schema de entrada pela regra única, **sem `confirmar`** (a confirmação é o botão do chat). Busca só
 entre as entradas do pool (as permitidas).
 
-**Orçamento da resposta** (`budgetedSearchResult`, 24 mil caracteres, abaixo do corte de 30 mil da saída das
-ferramentas): a resposta é montada dentro dele **antes** de serializar, para nunca cortar um esquema no meio (JSON
-inválido). Os resultados entram inteiros, na ordem, enquanto couberem; um esquema que sozinho não cabe (MCP externo com
-esquema sincronizado enorme) entra com `esquema: null` e o aviso "esquema grande demais…"; os que não cabem mais saem e
-a resposta avisa ("Mais ferramentas casaram, mas ficaram de fora…").
+**Orçamento da resposta** (`budgetedSearchResult`): a resposta é montada **antes** de serializar, para nunca cortar
+um esquema no meio (JSON inválido). O 1º resultado vem inteiro sempre que couber no teto real (`SEARCH_OUTPUT_HARD_LIMIT`,
+mil caracteres abaixo do corte de 30 mil da saída das ferramentas); os seguintes entram inteiros, na ordem, enquanto
+couberem no orçamento da lista (24 mil). Os que não cabem mais saem e a resposta avisa ("Mais ferramentas casaram, mas
+ficaram de fora…"). Um esquema que nem sozinho cabe no teto (MCP externo com esquema sincronizado enorme) vem com
+`esquema: null` e o aviso de ler **por partes**: `ferramentas_buscar({ nome })` devolve a parte 1 com `parte` e
+`totalPartes`, e `{ nome, parte }` as demais (`schemaParts`: cada parte é um JSON Schema válido, com as propriedades em
+ordem e o `required` de cada parte). Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
 
 ### `ferramenta_executar`
 
@@ -306,9 +309,15 @@ Nunca grave nomes de ferramentas, entradas, saídas ou texto do prompt nas métr
    etapas por turno, tokens de entrada por etapa, **primeiro trecho por etapa p50/p90**, **cache na 1ª etapa** e **nas
    seguintes** (tokens lidos do cache ÷ entrada, só etapas em que o provedor informa cache), **cache por turno
    (consumo)**, preparo do app e duração.
-   - A coluna "cache por turno (consumo)" vem de `ai_usage_logs` (tokens lidos do cache por chamada, gravados desde a
-     ZC-63), casada com cada resposta pelo provedor/modelo e pelo horário: é a **linha de base de cache** da ZC-88 e
-     anteriores, que não gravavam o detalhe por etapa. Compare "ZC-88 dynamic" e "ZC-91 dynamic" nessa coluna.
+   - **Cache por turno (medido, ZC-91)**: do próprio turno (`etapasDetalhe`), a referência inequívoca entre consumo e
+     turno.
+   - **Cache por turno (estimativa pelo consumo)**: de `ai_usage_logs` (tokens lidos do cache por chamada, gravados desde
+     a ZC-63), a **linha de base** da ZC-88 e anteriores. O registro não guarda a conversa, então só valem
+     correspondências inequívocas: exatamente um registro do mesmo provedor/modelo iniciado dentro da duração da
+     resposta, e que não seja candidato de outra. Turnos simultâneos com o mesmo modelo (de qualquer pessoa) ficam fora
+     e são contados ("N ambíguos fora"); rode o roteiro num horário sem outros usos. A proporção é lidos do cache ÷
+     **total de entrada** do registro (`inputTokens`, que inclui os gravados no cache); sem o total, só reconstrói com os
+     três componentes, senão o registro fica fora. Regras em `src/features/assistant/tool-loading-report.ts`.
    - O primeiro trecho por etapa não existe para a ZC-88 (não era medido). A referência de latência anterior é a do
      diagnóstico (9.3); para um antes/depois por etapa no mesmo roteiro, rode o roteiro no modo `full` e no `dynamic`
      depois do deploy (as duas gerações ZC-91 têm a instrumentação).

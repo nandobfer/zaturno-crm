@@ -277,8 +277,44 @@ describe('MCP externo sob demanda', () => {
     expect(result.text).not.toContain('[resultado cortado')
     const parsed = JSON.parse(result.text) as Found
     const pedidos = parsed.encontradas.find((hit) => hit.nome === 'mcp_erp_pedidos')!
-    expect(pedidos).toMatchObject({ esquema: null, aviso: expect.stringContaining('esquema grande demais') })
+    expect(pedidos).toMatchObject({ esquema: null, aviso: expect.stringContaining('por partes') })
     expect(parsed.encontradas.find((hit) => hit.nome === 'mcp_erp_clientes')).toMatchObject({ esquema: { type: 'object' } })
+  })
+
+  it('F8: esquema maior que o teto é lido por partes pela própria busca (pelo nome), cada parte válida e somando o esquema inteiro', async () => {
+    const huge = server(['vendedor'])
+    const properties = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [`campo_${index}`, { type: 'string', description: `Campo ${index}. ${'detalhe '.repeat(100)}` }]))
+    huge.tools = [{ name: 'pedidos', title: 'Pedidos', description: 'Lista pedidos do ERP.', inputSchema: { type: 'object', properties, required: ['campo_0', 'campo_59'] }, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-18')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const search = meta(turn, 'ferramentas_buscar')
+    const first = JSON.parse((await search.run({ nome: 'mcp_erp_pedidos' })).text) as Found & { aviso: string }
+    const total = first.encontradas[0]!.totalPartes as number
+    expect(total).toBeGreaterThan(1)
+    const seen: Record<string, unknown> = {}
+    const required: string[] = []
+    for (let parte = 1; parte <= total; parte++) {
+      const result = await search.run({ nome: 'mcp_erp_pedidos', parte })
+      expect(result.text.length).toBeLessThan(30_000)
+      const page = (JSON.parse(result.text) as Found).encontradas[0]!
+      expect(page).toMatchObject({ nome: 'mcp_erp_pedidos', parte, totalPartes: total, esquema: { type: 'object' } })
+      Object.assign(seen, (page.esquema as { properties: Record<string, unknown> }).properties)
+      required.push(...((page.esquema as { required?: string[] }).required ?? []))
+    }
+    expect(seen).toEqual(properties)
+    expect(required.sort()).toEqual(['campo_0', 'campo_59'])
+    // Nome proibido ou inexistente: o mesmo vazio, sem revelar nada.
+    expect(JSON.parse((await search.run({ nome: 'usuarios_excluir' })).text)).toEqual(JSON.parse((await search.run({ nome: 'nao_existe' })).text))
+  })
+
+  it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {
+    const esquema = { type: 'object', properties: { texto: { type: 'string', description: 'x'.repeat(25_000) } } }
+    const result = budgetedSearchResult([{ nome: 'grande', titulo: 'T', resumo: 'R', risco: 'read', esquema }, { nome: 'outra', titulo: 'T', resumo: 'R', risco: 'read', esquema: { type: 'object' } }])
+    expect(result.encontradas[0]!.esquema).toEqual(esquema)
+    expect(JSON.stringify(result).length).toBeLessThan(30_000)
+    expect(result.aviso).toContain('ficaram de fora')
   })
 
   it('F3: vários esquemas médios entram inteiros até o orçamento; os que não cabem saem com aviso', () => {

@@ -151,8 +151,10 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
   aviso? }`: busca tolerante (fuse.js) só entre as ferramentas permitidas no turno, até 6 resultados, cada um com o JSON
   Schema de entrada pela regra única (`toolJsonSchema`, guardado por processo; sem `confirmar`). O domínio da tela aberta
   (ex.: `/acme/clientes` → `clientes`) sobe na ordem, calculado no servidor e sem avisar o modelo. A resposta é montada
-  dentro de 24 mil caracteres antes de serializar (nunca corta um esquema no meio): esquema que sozinho não cabe vem
-  `null` com aviso, e o que não cabe mais sai com o aviso "ficaram de fora".
+  antes de serializar (nunca corta um esquema no meio): o 1º resultado vem inteiro se couber no teto real (~29 mil
+  caracteres), os seguintes até 24 mil; o que não cabe mais sai com o aviso "ficaram de fora". Esquema que nem sozinho
+  cabe vem `null` com o aviso de ler por partes: `ferramentas_buscar({ nome, parte? })` devolve o esquema daquela
+  ferramenta inteiro ou em partes válidas (`parte`/`totalPartes`).
 - **`ferramenta_executar`** `{ nome, entrada }`: procura a ferramenta no conjunto permitido do turno (perfil com a
   empresa aberta, desligadas, MCP externo liberado). Inexistente, proibida, desligada ou com schema quebrado: **o mesmo
   erro** `TOOL_UNAVAILABLE: ferramenta não encontrada ou indisponível para você.` A entrada é validada pelo Zod da
@@ -169,7 +171,8 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
   cache, de raciocínio e de saída) e por turno (`preparoMs`, `corteHistorico`, `instrucoesMudaram`,
   `ferramentasMudaram`, `motivosMudanca`, `buscas`, `execucoes`, `execucoesInvalidas`, `chamadasMcpExterno`). Vale nos
   dois modos. Relatório (p50/p90 do primeiro trecho, cache na 1ª etapa e nas seguintes, etapas e tokens por etapa,
-  antes/ZC-88/ZC-91, e o cache por turno pelo consumo em `ai_usage_logs`, que serve de linha de base para a ZC-88):
+  antes/ZC-88/ZC-91, o cache por turno medido na ZC-91 e a estimativa pelo consumo em `ai_usage_logs` como linha de base,
+  só com correspondências inequívocas e sobre o total de entrada):
   `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só
   pelo canal e não mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros
   `--empresa <slug>` ou `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
