@@ -335,6 +335,31 @@ describe('MCP externo sob demanda', () => {
     expect(JSON.parse(text)).toEqual(turnToolSchema(mcp.tools[0]!))
   })
 
+  it('F10: esquema grande sem propriedades fixas (só additionalProperties) é lido pelo nome em trechos que reconstituem o original', async () => {
+    const huge = server(['vendedor'])
+    const opcoes = Array.from({ length: 900 }, (_, index) => `valor ${index} ${'longo '.repeat(6)}`)
+    // Sem `properties`: o normalizador do MCP preenche `properties: {}`.
+    const inputSchema = { type: 'object', additionalProperties: { type: 'string', enum: opcoes } }
+    huge.tools = [{ name: 'atributos', title: 'Atributos', description: 'Grava atributos livres do ERP.', inputSchema, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-20')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const original = turnToolSchema(mcp.tools[0]!)
+    expect(JSON.stringify(original).length).toBeGreaterThan(30_000)
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const search = meta(turn, 'ferramentas_buscar')
+    const first = JSON.parse((await search.run({ nome: 'mcp_erp_atributos' })).text) as Found
+    const total = first.encontradas[0]!.totalPartes as number
+    expect(total).toBeGreaterThan(1)
+    let text = ''
+    for (let parte = 1; parte <= total; parte++) {
+      const result = await search.run({ nome: 'mcp_erp_atributos', parte })
+      expect(result.text.length).toBeLessThan(30_000)
+      text += ((JSON.parse(result.text) as Found).encontradas[0]!.esquema as { trecho: string }).trecho
+    }
+    expect(JSON.parse(text)).toEqual(original)
+  })
+
   it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {
     const esquema = { type: 'object', properties: { texto: { type: 'string', description: 'x'.repeat(25_000) } } }
     const result = budgetedSearchResult([{ nome: 'grande', titulo: 'T', resumo: 'R', risco: 'read', esquema }, { nome: 'outra', titulo: 'T', resumo: 'R', risco: 'read', esquema: { type: 'object' } }])

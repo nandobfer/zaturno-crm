@@ -175,7 +175,8 @@ export function budgetedSearchResult(hits: readonly SearchHit[], soft = ASSISTAN
 export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): Array<Record<string, unknown>> {
     const limit = budget - 500
     const properties = schema.properties && typeof schema.properties === "object" ? (schema.properties as Record<string, unknown>) : null
-    if (!properties) return textParts(schema, limit)
+    // Sem propriedades fixas (ex.: só `additionalProperties`): não há o que paginar, vai em trechos do texto JSON.
+    if (!properties || Object.keys(properties).length === 0) return textParts(schema, limit)
     const required = Array.isArray(schema.required) ? (schema.required as string[]) : []
     const { properties: _all, required: _required, ...rest } = schema
     void _all
@@ -271,6 +272,7 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
         const whole = budgetedSearchResult([{ ...entry, esquema }])
         if (whole.encontradas[0]?.esquema) return whole
         const parts = schemaParts(esquema)
+        if (parts.length === 0) return { encontradas: [], aviso: "O esquema desta ferramenta não pôde ser lido agora." }
         const index = Math.min(Math.max(part, 1), parts.length)
         const inText = "trecho" in parts[0]!
         const how = inText ? "junte os trechos de todas as partes, na ordem, para ter o JSON do esquema" : "os obrigatórios de cada parte estão em required"

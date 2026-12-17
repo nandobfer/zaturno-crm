@@ -171,8 +171,8 @@ núcleo genérico fica em `src/lib/ai/dynamic-tools` e a ponte do assistente em 
   cache, de raciocínio e de saída) e por turno (`preparoMs`, `corteHistorico`, `instrucoesMudaram`,
   `ferramentasMudaram`, `motivosMudanca`, `buscas`, `execucoes`, `execucoesInvalidas`, `chamadasMcpExterno`). Vale nos
   dois modos. Relatório (p50/p90 do primeiro trecho, cache na 1ª etapa e nas seguintes, etapas e tokens por etapa,
-  antes/ZC-88/ZC-91, o cache por turno medido na ZC-91 e a estimativa pelo consumo em `ai_usage_logs` como linha de base,
-  só com correspondências inequívocas e sobre o total de entrada):
+  antes/ZC-88/ZC-91, o cache por turno medido na ZC-91, o consumo casado pela referência do turno (`turnRef`) e a linha de
+  base sem referência só como agregado da janela, sem atribuição a sessão):
   `npx tsx scripts/assistant-tool-loading-report.ts`. Auditoria de uma conversa (a tela filtra só
   pelo canal e não mostra a conversa): `npx tsx scripts/assistant-audit-by-session.ts --sessao <id>` (filtros
   `--empresa <slug>` ou `--empresa-id <id>`, `--entidade`, `--desde`; `--conversas N` lista os ids das conversas recentes).
