@@ -1,22 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parseTitleOutput, selectHistory, stripPastReasoning, withTurnContext } from '@/features/assistant/history'
+import { parseTitleOutput, stripPastReasoning, withTurnContext } from '@/features/assistant/history'
 import { parseGithubSource, parseSkillMarkdown, skillsCatalogBlock, skillWindow } from '@/features/assistant/skills'
 
+// Corte em blocos e compactação (ZC-91): assistant-history-window.test.ts.
 describe('histórico do turno', () => {
-  const turn = (role: 'user' | 'assistant', size: number) => ({ role, modelMessages: [{ role, content: 'x'.repeat(size) }] })
-
-  it('corta por turno inteiro dentro do orçamento, começa pela pessoa e põe o resumo no lugar', () => {
-    const stored = [turn('user', 50), turn('assistant', 50), turn('user', 50), turn('assistant', 50)]
-    const { messages, omitted } = selectHistory(stored, 'Falamos de produtos.', 200)
-    expect(omitted).toBe(2)
-    expect(messages[0]).toMatchObject({ role: 'user', content: expect.stringContaining('Falamos de produtos.') })
-    expect(messages.slice(2)).toEqual([...stored[2]!.modelMessages, ...stored[3]!.modelMessages])
-  })
-
-  it('o turno mais novo sempre entra, mesmo maior que o orçamento', () => {
-    expect(selectHistory([turn('user', 500)], '', 10).messages).toHaveLength(1)
-  })
-
   it('tira o raciocínio dos turnos passados e remove a mensagem que fica vazia', () => {
     const result = stripPastReasoning([
       { role: 'assistant', content: [{ type: 'reasoning', text: 'a' }, { type: 'text', text: 'oi' }] },
@@ -25,7 +12,7 @@ describe('histórico do turno', () => {
     expect(result).toEqual([{ role: 'assistant', content: [{ type: 'text', text: 'oi' }] }])
   })
 
-  it('a data do turno vai só no fim da última mensagem da pessoa', () => {
+  it('a nota do turno vai só no fim da última mensagem da pessoa (aplicada na gravação desde a ZC-91)', () => {
     const result = withTurnContext([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }], 'agora') as Array<{ content: unknown }>
     expect(result[0]!.content).toBe('a')
     expect(result[2]!.content).toEqual([{ type: 'text', text: 'c' }, { type: 'text', text: '(agora)' }])

@@ -1,28 +1,29 @@
 /**
- * Relatório da entrega das ferramentas do Agente Assistente (ZC-88): compara os turnos por modo (`dynamic`, `full` e os
- * antigos, sem `toolStats`, como "antes") a partir de `assistant_messages`. Só lê o banco.
+ * Relatório da entrega das ferramentas e do cache de prompt do Agente Assistente (ZC-88/ZC-91): compara os turnos de
+ * `assistant_messages` em três gerações — "antes" (sem `toolStats`), "ZC-88" (`toolStats` sem detalhe por etapa) e
+ * "ZC-91" (`toolStats.etapasDetalhe`) — separadas pelo modo (`dynamic`/`full`). Só lê o banco.
  *
  *   npx tsx scripts/assistant-tool-loading-report.ts [--desde 2026-12-01] [--ate 2026-12-31] [--sessoes id1,id2] \
  *     [--mongohost 127.0.0.1]
  *
- * Métricas por modo: turnos, turnos encerrados sem erro nem interrupção (NÃO é taxa de pedidos atendidos: um turno que
- * termina dizendo "não consegui" também conta; o resultado de cada pedido é conferido à parte, ver o guia), etapas, tokens de entrada por etapa e por turno, duração (p50/p90) e
- * ferramentas enviadas na primeira etapa. Turnos antigos não têm contagem por etapa: o "por etapa" deles é estimado
- * pelo total do turno dividido pelas etapas com ferramenta + 1 (o mesmo critério dos números de produção da issue).
+ * Métricas: turnos, turnos encerrados sem erro nem interrupção (NÃO é taxa de pedidos atendidos: um turno que termina
+ * dizendo "não consegui" também conta; o resultado de cada pedido é conferido à parte, ver o guia), etapas por turno,
+ * tokens de entrada por etapa, primeiro trecho do provedor por etapa (p50/p90), proporção de cache na 1ª etapa e nas
+ * seguintes (tokens lidos do cache ÷ tokens de entrada, só etapas em que o provedor informa cache), preparo do app e
+ * duração. Turnos antigos não têm contagem por etapa: o "por etapa" deles é estimado pelo total do turno dividido pelas
+ * etapas com ferramenta + 1 (o mesmo critério dos números de produção da ZC-88).
+ *
+ * Cache por turno: "medido" nos turnos da ZC-91 (detalhe por etapa do próprio turno) e "consumo com referência" pelos
+ * registros de `ai_usage_logs` com `turnRef`. O consumo sem referência (linha de base, ZC-88 e anteriores) sai numa
+ * tabela à parte, agregado da janela por provedor/modelo, sem atribuição a sessão ou turno. Regras em
+ * `src/features/assistant/tool-loading-report.ts`. O primeiro trecho por etapa só existe a partir da ZC-91.
  *
  * Requer MONGODB_URI (lido do .env). --mongohost troca só o host (rodar fora do Docker).
  */
 import "dotenv/config"
 import mongoose from "mongoose"
 import { replaceMongoHost } from "../src/features/users/services/bootstrap-admin"
-
-interface Row {
-    status: "complete" | "interrupted" | "error"
-    durationMs: number | null
-    usage: { inputTokens: number | null } | null
-    parts: Array<{ type: string }>
-    toolStats?: { modo: string; etapas: number; ferramentasPorEtapa: number[]; tokensEntradaPorEtapa: number[]; buscas: number; carregadasNoTurno: number } | null
-}
+import { generationOf, legacyWindowLines, matchUsage, REPORT_HEADER, summarizeRows, type ReportRow, type ReportUsage } from "../src/features/assistant/tool-loading-report"
 
 function parseArgs(argv: string[]): Record<string, string> {
     const args: Record<string, string> = {}
@@ -37,27 +38,6 @@ function parseArgs(argv: string[]): Record<string, string> {
     return args
 }
 
-function percentile(values: number[], p: number): number | null {
-    const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b)
-    if (sorted.length === 0) return null
-    return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))]!
-}
-
-const fmt = (value: number | null, unit = "") => (value == null ? "—" : `${Math.round(value).toLocaleString("pt-BR")}${unit}`)
-const pair = (values: number[], unit = "") => `${fmt(percentile(values, 50), unit)} / ${fmt(percentile(values, 90), unit)}`
-
-function summarize(label: string, rows: Row[]): string[] {
-    const steps = rows.map((row) => row.toolStats?.etapas ?? row.parts.filter((part) => part.type === "tool").length + 1)
-    const perStep = rows.flatMap((row) => (row.toolStats ? row.toolStats.tokensEntradaPorEtapa : row.usage?.inputTokens != null ? [row.usage.inputTokens / (row.parts.filter((part) => part.type === "tool").length + 1)] : []))
-    const perTurn = rows.map((row) => row.usage?.inputTokens ?? NaN)
-    const duration = rows.map((row) => (row.durationMs ?? NaN) / 1000)
-    const firstStep = rows.map((row) => row.toolStats?.ferramentasPorEtapa[0] ?? NaN)
-    const done = rows.filter((row) => row.status === "complete").length
-    return [
-        `| ${label} | ${rows.length} | ${rows.length ? fmt((done / rows.length) * 100, "%") : "—"} | ${pair(steps)} | ${pair(perStep)} | ${pair(perTurn)} | ${pair(duration, " s")} | ${pair(firstStep)} |`,
-    ]
-}
-
 async function main() {
     const args = parseArgs(process.argv.slice(2))
     const uri = process.env.MONGODB_URI
@@ -68,21 +48,27 @@ async function main() {
     if (args.desde) createdAt.$gte = new Date(args.desde)
     if (args.ate) createdAt.$lte = new Date(`${args.ate}T23:59:59.999Z`)
     if (Object.keys(createdAt).length) filter.createdAt = createdAt
-    if (args.sessoes) filter.sessionId = { $in: args.sessoes.split(",").map((id) => new mongoose.Types.ObjectId(id.trim())) }
-    const rows = (await mongoose.connection
+    const sessions = args.sessoes ? new Set(args.sessoes.split(",").map((id) => id.trim())) : null
+    const projection = { projection: { sessionId: 1, status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1, createdAt: 1, model: 1 } }
+    const selected = (await mongoose.connection
         .collection("assistant_messages")
-        .find(filter, { projection: { status: 1, durationMs: 1, usage: 1, "parts.type": 1, toolStats: 1 } })
-        .toArray()) as unknown as Row[]
-    const groups = new Map<string, Row[]>()
-    for (const row of rows) {
-        const key = row.toolStats?.modo ?? "antes (sem contagem)"
-        groups.set(key, [...(groups.get(key) ?? []), row])
+        .find(sessions ? { ...filter, sessionId: { $in: [...sessions].map((id) => new mongoose.Types.ObjectId(id)) } } : filter, projection)
+        .toArray()) as unknown as Array<ReportRow & { sessionId: unknown }>
+    const rows: ReportRow[] = selected
+    let usage: ReportUsage[] = []
+    if (selected.length) {
+        const times = selected.map((row) => new Date(row.createdAt).getTime())
+        const from = new Date(Math.min(...times) - Math.max(0, ...selected.map((row) => row.durationMs ?? 0)) - 2_000)
+        // Todo o consumo do assistente na janela: o com referência casa com o turno; o sem referência só entra agregado.
+        usage = (await mongoose.connection
+            .collection("ai_usage_logs")
+            .find({ feature: "assistant", startedAt: { $gte: from, $lte: new Date(Math.max(...times)) } }, { projection: { turnRef: 1, provider: 1, model: 1, startedAt: 1, inputTokens: 1, tokenDetails: 1 } })
+            .toArray()) as unknown as ReportUsage[]
     }
-    const lines = [
-        "| Modo | Turnos | Turnos encerrados | Etapas p50/p90 | Tokens de entrada por etapa p50/p90 | Tokens de entrada por turno p50/p90 | Duração p50/p90 | Ferramentas na 1ª etapa p50/p90 |",
-        "|---|---|---|---|---|---|---|---|",
-        ...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).flatMap(([label, items]) => summarize(label, items)),
-    ]
+    const matches = matchUsage(rows, usage)
+    const groups = new Map<string, ReportRow[]>()
+    for (const row of rows) groups.set(generationOf(row), [...(groups.get(generationOf(row)) ?? []), row])
+    const lines = [...REPORT_HEADER, ...[...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, items]) => summarizeRows(label, items, matches)), ...legacyWindowLines(usage)]
     process.stdout.write(`${lines.join("\n")}\n`)
     await mongoose.disconnect()
 }

@@ -17,7 +17,7 @@ const TOOLS: AssistantToolMetaDto[] = [
   { name: 'configuracoes_whatsapp_numero_salvar', title: 'Cadastrar ou trocar o número do WhatsApp', description: 'Número e credenciais da Meta', group: 'configuracoes', risk: 'destructive', permissions: ['settings.whatsapp.edit'] },
   { name: 'agente_vendedor_config_salvar', title: 'Salvar configuração do Agente Vendedor', description: 'Seções do agente', group: 'configuracoes', risk: 'write', permissions: ['sales_agent.configure'] },
   { name: 'ferramentas_buscar', title: 'Procurar ferramentas', description: 'Busca sob demanda', group: 'ferramentas', risk: 'read', permissions: [] },
-  { name: 'ferramentas_carregar', title: 'Carregar ferramentas', description: 'Carga sob demanda', group: 'ferramentas', risk: 'read', permissions: [] },
+  { name: 'ferramenta_executar', title: 'Executar ferramenta', description: 'Executa pela proxy', group: 'ferramentas', risk: 'read', permissions: [] },
 ]
 
 vi.mock('framer-motion', () => framerMotionMock())

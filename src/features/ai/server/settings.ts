@@ -10,6 +10,7 @@ import { publishToChannels } from "@/lib/pusher/channels"
 import { runAfterResponse } from "@/lib/after-response"
 import { normalizeAssistantAvatar } from "@/features/assistant/avatar"
 import { ASSISTANT_APPEARANCE_UPDATED_EVENT } from "@/features/assistant/constants"
+import { normalizeRetiredAssistantTools } from "@/features/assistant/retired-tools"
 import { AI_FEATURE_LABELS, CLASSIFICADOR_AI_FEATURES, CLASSIFICADOR_GLOBAL_OFF_REASON, type AiFeatureId } from "../constants"
 import {
     assistantFeatureSchema,
@@ -83,7 +84,10 @@ type SettingsOf<F extends AiFeatureId> = AiFeatureSettingsOf<F>
 function withAssistantAvatarDefaults(feature: AiFeatureId, value: unknown): unknown {
     if (feature !== "assistant" || !value || typeof value !== "object" || Array.isArray(value)) return value
     const record = value as Record<string, unknown>
-    return { ...record, avatar: normalizeAssistantAvatar(record.avatar) }
+    const withAvatar = { ...record, avatar: normalizeAssistantAvatar(record.avatar) }
+    // Nomes de ferramentas aposentados (ZC-91), na leitura e na gravação: o trocado leva a política para o substituto.
+    if (!Array.isArray(record.disabledTools) || !record.confirmationOverrides || typeof record.confirmationOverrides !== "object") return withAvatar
+    return normalizeRetiredAssistantTools({ ...withAvatar, disabledTools: record.disabledTools.map(String), confirmationOverrides: record.confirmationOverrides as Record<string, boolean> })
 }
 
 const CACHE_MS = 15_000
@@ -230,6 +234,7 @@ export async function saveAiFeature<F extends AiFeatureId>(feature: F, input: Se
     if (feature === "assistant") {
         // Import dinâmico: o catálogo do assistente alcança o registro de ferramentas do MCP (evita ciclo de módulos).
         const { assertKnownAssistantTools } = await import("@/features/assistant/server/tool-catalog")
+        // Os nomes aposentados (ZC-91) já foram trocados acima (`withAssistantAvatarDefaults`): salvar continua funcionando.
         assertKnownAssistantTools(next as AssistantFeatureSettings)
     }
     if (feature === "classificador-affinities") {

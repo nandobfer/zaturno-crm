@@ -308,4 +308,13 @@ describe('avatar das respostas do Agente Assistente (ZC-32)', () => {
     expect(mocks.publish).not.toHaveBeenCalledWith(['private-assistant'], 'assistant-appearance-updated', {})
     expect(mocks.trigger).toHaveBeenCalledWith(['private-integration-ai_providers', 'private-integration-ai'], 'ai-feature-updated', { feature: 'assistant' })
   })
+
+  it('ZC-91: a leitura leva a política do nome aposentado para o substituto (a consulta da tela desligada continua desligada)', async () => {
+    mocks.docs['assistant'] = { settings: { ...DEFAULT_ASSISTANT_FEATURE, disabledTools: ['tela_elementos_listar', 'ferramentas_carregar'], confirmationOverrides: { tela_elementos_listar: true } }, updatedAt: new Date() }
+    clearAiFeatureCache()
+    const loaded = await loadAiFeature('assistant')
+    expect(loaded.isDefault).toBe(false)
+    expect(loaded.settings.disabledTools).toEqual(['tela_consultar'])
+    expect(loaded.settings.confirmationOverrides).toEqual({ tela_consultar: true })
+  })
 })

@@ -37,9 +37,9 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 ### Agentes de IA
 
 **[use-para-ferramentas-dinamicas-de-agentes.md](./use-para-ferramentas-dinamicas-de-agentes.md)**
-- Ferramentas sob demanda (ZC-88): núcleo pequeno + catálogo de domínios no prompt + `ferramentas_buscar`/`ferramentas_carregar`
-- `prepareStep` com `activeTools`/`toolOrder`, conjunto persistido por conversa (teto com LRU) e revalidado a cada turno
-- Segurança (filtrar antes de buscar, erro único), cache de prompt, MCP externo com conexão sob demanda, métricas
+- Ferramentas sob demanda (ZC-88/ZC-91): lista fixa com núcleo pequeno + `ferramentas_buscar` (com esquema) + ferramenta-proxy `ferramenta_executar`
+- Cache de prompt com prefixo estável: instruções estáveis (memórias congeladas), contexto do turno gravado, histórico cortado em blocos e compactado só no corte
+- Segurança (filtrar antes de buscar, erro único), MCP externo com conexão sob demanda, métricas por etapa (primeiro trecho, cache lido)
 - Guia autossuficiente com checklist de adoção em outro agente ou projeto (núcleo genérico em `src/lib/ai/dynamic-tools`)
 
 ### Diretrizes e Decisões Arquiteturais

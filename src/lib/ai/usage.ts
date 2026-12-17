@@ -49,6 +49,8 @@ export interface AiUsageRecord {
     /** Custo de tabela; ausente = não calculado (o histórico recebe a estimativa na primeira leitura). */
     listCost?: ListCost | null
     billing?: AiBilling | null
+    /** Referência do turno que gerou a chamada (ZC-91: id da resposta do assistente), para casar consumo e turno. */
+    turnRef?: string | null
 }
 
 const finiteOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null)
@@ -78,6 +80,7 @@ export async function recordAiUsage(input: AiUsageRecord): Promise<void> {
             startedAt: input.startedAt ?? null,
             tokenDetails: input.tokenDetails ?? null,
             billing: input.billing ?? null,
+            turnRef: input.turnRef ?? null,
             ...(noCost ? { listCost: null } : input.listCost !== undefined ? { listCost: input.listCost } : {}),
         })
         // Canal privado GLOBAL da integração do provedor (aba Consumo) e o da IA (painel de custos), só com o provedor.

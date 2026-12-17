@@ -1,9 +1,10 @@
 /**
- * Ferramentas sob demanda para agentes (ZC-88) — tipos públicos do núcleo genérico.
+ * Ferramentas sob demanda para agentes (ZC-88; lista fixa com ferramenta-proxy na ZC-91) — tipos públicos do núcleo
+ * genérico.
  *
  * Este diretório é PURO e independente de qualquer agente: não importa `features/*`, Mongoose nem o registro de
- * ferramentas do app. Quem adota recebe daqui o estado do turno (o que está ativo, busca, carga, teto/LRU e métricas)
- * e continua dono da política (quem pode usar o quê), da execução e da persistência. Guia completo:
+ * ferramentas do app. Quem adota recebe daqui a busca, o bloco de prompt e o cache de esquemas, e continua dono da
+ * política (quem pode usar o quê), da execução pela proxy e da persistência. Guia completo:
  * `aicontext/use-para-ferramentas-dinamicas-de-agentes.md`.
  */
 
@@ -39,27 +40,7 @@ export interface DynamicDomain {
     count: number
 }
 
-/**
- * Ferramenta carregada numa conversa (persistida entre turnos). A ORDEM do array é a ordem de carga e é a ordem em que
- * as ferramentas vão ao provedor: nunca reordene (cache de prompt). `lastUsedAt` só serve ao descarte (LRU).
- */
-export interface LoadedTool {
-    name: string
-    lastUsedAt: Date
-}
-
-export interface DynamicToolsConfig {
-    /** Teto do conjunto persistido na conversa; o excesso sai pelo LRU ao gravar (nunca no meio do turno). */
-    cap: number
-    /** Quantas ferramentas novas podem ser carregadas num turno (busca + carga somadas). */
-    maxLoadsPerTurn: number
-    /** Resultados devolvidos por busca. */
-    searchLimit: number
-    /** Quantos dos primeiros resultados a busca já deixa ativos (0 = a busca só lista). */
-    autoLoadOnSearch: number
-}
-
-/** Resultado de busca entregue ao modelo: nunca leva schema. */
+/** Resultado da busca (o núcleo não conhece schema: quem adota acrescenta o esquema de entrada na resposta). */
 export interface DynamicSearchHit {
     name: string
     title: string
@@ -67,39 +48,3 @@ export interface DynamicSearchHit {
     risk: DynamicToolRisk
 }
 
-export interface DynamicSearchResult {
-    found: DynamicSearchHit[]
-    /** Ativadas por esta busca (passam a valer na próxima etapa). */
-    loaded: string[]
-    /** O limite de cargas do turno impediu ativar algum resultado. */
-    limitReached: boolean
-}
-
-export interface DynamicLoadResult {
-    /** Ativas a partir da próxima etapa (inclui as que já estavam ativas). */
-    loaded: string[]
-    /**
-     * Nomes recusados. Inexistente, desligado, fora do perfil ou de servidor não liberado: TODOS caem aqui, com o mesmo
-     * tratamento, para não revelar se a ferramenta existe.
-     */
-    unavailable: string[]
-    limitReached: boolean
-}
-
-/** O que o `prepareStep` da AI SDK devolve a cada etapa. */
-export interface DynamicStepTools {
-    activeTools: string[]
-    toolOrder: string[]
-}
-
-/** Contagens do turno (só números: nunca nomes, entradas ou saídas). */
-export interface DynamicTurnMetrics {
-    etapas: number
-    ferramentasPorEtapa: number[]
-    tokensEntradaPorEtapa: number[]
-    carregadasNoInicio: number
-    carregadasNoTurno: number
-    buscas: number
-    cargas: number
-    descartadasNaRevalidacao: number
-}

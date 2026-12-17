@@ -1,6 +1,4 @@
 export * from "./types"
-export { appendLoaded, markUsed, revalidateLoaded, trimLru } from "./loaded-set"
 export { oneLineSummary, searchTools, type SearchToolsQuery } from "./search"
-export { createDynamicToolsController, type DynamicToolsController, type DynamicToolsControllerOptions } from "./controller"
 export { dynamicToolsPromptBlock, type DynamicPromptOptions } from "./prompt"
 export { cachedSchema, clearSchemaCache } from "./schema-cache"

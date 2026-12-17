@@ -35,6 +35,13 @@ describe('busca de ferramentas', () => {
     expect(hits).toEqual([{ name: 'relatorio_pdf_gerar', title: 'Gerar relatório em PDF', summary: 'Gera um relatório em PDF.', risk: 'read' }])
   })
 
+  it('ZC-91: o domínio preferido sobe entre os que casaram, sem incluir quem não casou', () => {
+    expect(searchTools(entries, { consulta: 'listar', limite: 5 })[0]!.name).toBe('clientes_listar')
+    expect(searchTools(entries, { consulta: 'listar', preferirDominio: 'campanhas', limite: 5 })[0]!.name).toBe('campanhas_listar')
+    expect(searchTools(entries, { consulta: 'listar', preferirDominio: 'agenda', limite: 5 }).map((hit) => hit.name)).not.toContain('agenda_tarefa_criar')
+    expect(searchTools(entries, { consulta: '', preferirDominio: 'agenda', limite: 1 })[0]!.name).toBe('agenda_tarefa_criar')
+  })
+
   it('respeita o limite', () => {
     expect(searchTools(entries, { consulta: 'listar', limite: 1 })).toHaveLength(1)
   })
