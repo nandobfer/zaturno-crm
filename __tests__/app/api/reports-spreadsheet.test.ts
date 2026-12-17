@@ -198,14 +198,29 @@ describe('POST /api/{slug}/reports/spreadsheet', () => {
     expect(lines[2]).toMatch(/^Conversão;30%;12,5%;41,7%;;Percentual \(%\)$/)
   }, 30_000)
 
-  it('F5: quantidade 1,005 sai com 2 casas no XLSX, como o painel (1,01)', async () => {
+  it('F5: quantidade 1,005 aparece 1.01 na célula relida do XLSX, como o painel (1,01)', async () => {
     const dto = campaignDto()
     mocks.campaignReport.mockResolvedValue({ ...dto, relatorio: { ...dto.relatorio, kpis: { ...dto.relatorio.kpis, volumes: { v1: 1.005 } } } })
     await POST(post({ relatorio: 'relatorio_campanha' }), params)
     const sheet = XLSX.read(uploaded().buffer, { type: 'buffer', cellNF: true }).Sheets['Indicadores da campanha']!
-    const oleo = Object.values(sheet).find((cell) => (cell as XLSX.CellObject).v === 1.005) as XLSX.CellObject
-    expect(oleo.z).toBe('#,##0.00')
+    const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, raw: false })
+    expect(rows).toContainEqual(['Óleo (L)', '1.01'])
     expect((1.005).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).toBe('1,01')
+  }, 30_000)
+
+  it('F10: filtro só com "Meta" não ganha a coluna "Tipo de valor"', async () => {
+    await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', colunas: ['Meta'] }), params)
+    expect(uploaded().buffer.toString('utf8').slice(1)).toBe('Meta\r\nFaturamento\r\nConversão\r\n')
+  }, 30_000)
+
+  it('F11: ranking com só algumas colunas ainda exige dashboard.ranking no download', async () => {
+    await POST(post({ relatorio: 'relatorio_campanha', formato: 'csv', colunas: ['Vendedor', 'Vendas'] }), params)
+    expect(uploaded().buffer.toString('utf8').slice(1)).toBe('Vendedor;Vendas\r\nAna;2\r\n')
+    expect(mocks.created[0]).toMatchObject({ permissoes: ['dashboard.ranking'] })
+    mocks.stored = { tipo: 'relatorio_campanha', permissoes: mocks.created[0]!.permissoes, arquivo: { key: 'k', nome: 'a.csv' } }
+    expect((await download()).status).toBe(200)
+    mocks.requireCompany.mockResolvedValue(withoutRanking())
+    expect((await download()).status).toBe(403)
   }, 30_000)
 
   it('F9: datas invertidas no personalizado viram o mesmo intervalo na ordem certa (nome, resposta, registro e Sobre)', async () => {

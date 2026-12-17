@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
 import { buildSpreadsheetPlan, pickCsvTable, safeSheetName, ABOUT_SHEET_NAME, CUSTOM_NOTE } from '@/features/reports/spreadsheet/sheet-model'
-import { quantityFormat, renderXlsx } from '@/features/reports/spreadsheet/render-xlsx'
+import { panelQuantity, quantityFormat, renderXlsx, xlsxCell } from '@/features/reports/spreadsheet/render-xlsx'
 import { renderCsv } from '@/features/reports/spreadsheet/render-csv'
 import { periodFileKey, reportFileName } from '@/features/reports/services/report-file-service'
 import { tableSection } from '@/features/reports/utils/format'
@@ -77,6 +77,9 @@ describe('XLSX', () => {
     expect(XLSX.SSF.format(quantityFormat(1.001), 1.001)).toBe('1')
     // Mesmo arredondamento do painel: 1,005 aparece 1,01 lá, então a célula ganha 2 casas.
     expect(quantityFormat(1.005)).toBe('#,##0.00')
+    expect(panelQuantity(1.005)).toBe(1.01)
+    const cell = xlsxCell({ valor: 1.005, formato: 'quantidade' })!
+    expect(XLSX.SSF.format(cell.z as string, cell.v as number)).toBe('1.01')
   })
 
   it('formato por célula (metas mistas) vale na planilha', () => {

@@ -100,14 +100,16 @@ dúvidas D1–D5 do plano aprovado (v1, 17/12/2026) seguiram as recomendações 
 - Coluna com formatos mistos (`formatos` por célula na seção): as **metas da campanha** levam valor e realizado crus
   (com centavos), com o formato da meta em cada célula (moeda, percentual ou número); o PDF apresenta como antes e a
   planilha grava números, com a coluna **"Tipo de valor"** ("Reais (R$)", "Percentual (%)", "Número"...) dizendo a
-  unidade de cada linha, no XLSX e no CSV.
+  unidade de cada linha, no XLSX e no CSV — só quando alguma coluna mantida tem unidade por linha (com `colunas` só
+  "Meta", a coluna não entra).
 - **XLSX** (SheetJS, em memória): uma aba por seção de tabela ou de indicadores (`Indicador | Valor | Período
   anterior`, a última só quando o serviço calcula) e, por último, **"Sobre o relatório"** (`Campo | Valor`: relatório,
   período, filtros legíveis, "Gerado em dd/MM/yyyy HH:mm (Brasília)", gerado por, pedido, "Montado pelo assistente com
   dados consultados na conversa." no `personalizado`, avisos e os textos das seções `texto`). Cabeçalho na linha 1 com
   filtro automático (a linha **Total**, calculada pelo servidor, fica fora do filtro) e largura pelo conteúdo (10 a 60).
   Células: `numero` número sem formato; `quantidade` com até 2 casas, pelo mesmo arredondamento do painel (`#,##0`,
-  `#,##0.0` ou `#,##0.00` conforme o valor: 1,25 L aparece 1,25; 1,005 L, que o painel mostra 1,01, ganha 2 casas); `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
+  `#,##0.0` ou `#,##0.00` conforme o valor: 1,25 L aparece 1,25; o valor gravado também sai arredondado como o
+  painel, então 1,005 L, que o painel mostra 1,01, é gravado e exibido 1,01); `moeda` `"R$" #,##0.00`; `percentual` dividido por 100
   com `0.0%`; `minutos` número com " (min)" no cabeçalho; `data` número de série do dia de Brasília com `dd/mm/yyyy`;
   `texto` texto (nunca fórmula). Sem dado → célula vazia, nunca zero. Abas sem `[]:*?/\`, até 31 caracteres e sem
   repetir (" (2)"). Sem estilos de marca (fora do escopo).

@@ -20,6 +20,12 @@ export const XLSX_NUMBER_FORMATS: Partial<Record<ReportFormat, string>> = {
  * Quantidade com até 2 casas, pelo MESMO arredondamento do painel (`toLocaleString` com `maximumFractionDigits: 2`):
  * 3 → `#,##0`; 1,5 → `#,##0.0`; 1,25 e 1,005 (o painel mostra 1,01) → `#,##0.00`.
  */
+/**
+ * Valor da quantidade já arredondado como o painel (até 2 casas, arredondamento decimal do `toLocaleString`): 1,005 →
+ * 1,01. Sem isso a fração binária de 1,005 fica abaixo de ,005 e o leitor da planilha mostraria 1,00.
+ */
+export const panelQuantity = (value: number): number => Number(value.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }))
+
 export function quantityFormat(value: number): string {
     const decimals = value.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false }).split(".")[1]?.length ?? 0
     return decimals === 0 ? "#,##0" : decimals === 1 ? "#,##0.0" : "#,##0.00"
@@ -47,7 +53,7 @@ export function xlsxCell({ valor, formato }: SheetCell): XLSX.CellObject | null 
     if (formato === "texto") return { t: "s", v: String(valor) }
     if (formato === "percentual") return { t: "n", v: valor / 100, z: XLSX_NUMBER_FORMATS.percentual }
     // Volumes podem ser fracionados (litros, metros): até 2 casas, como no painel; inteiros sem vírgula sobrando.
-    if (formato === "quantidade") return { t: "n", v: valor, z: quantityFormat(valor) }
+    if (formato === "quantidade") return { t: "n", v: panelQuantity(valor), z: quantityFormat(valor) }
     const z = XLSX_NUMBER_FORMATS[formato]
     return z ? { t: "n", v: valor, z } : { t: "n", v: valor }
 }

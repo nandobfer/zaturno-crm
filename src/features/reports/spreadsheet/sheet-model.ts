@@ -108,7 +108,8 @@ function tableSheet(section: TableSectionT, used: Set<string>): SheetTable {
     // Formato da célula quando a coluna mistura formatos (metas da campanha); senão, o da coluna.
     const cell = (row: ReportCell[], r: number | null) => row.map((valor, index): SheetCell => ({ valor: valor ?? null, formato: (r === null ? null : section.formatos?.[r]?.[index]) ?? section.colunas[index]?.formato ?? "texto" }))
     // Com formatos por célula, o cabeçalho não diz a unidade: a coluna "Tipo de valor" diz em cada linha (CSV e XLSX).
-    const mixed = Boolean(section.formatos)
+    // Só quando alguma coluna mantida tem unidade por linha (um filtro que deixou só "Meta" não ganha a coluna).
+    const mixed = Boolean(section.formatos?.some((row) => row.some(Boolean)))
     const kindOf = (r: number): SheetCell => {
         const formato = section.formatos?.[r]?.find((item): item is ReportFormat => Boolean(item))
         return { valor: formato ? VALUE_KIND_LABEL[formato] : null, formato: "texto" }
