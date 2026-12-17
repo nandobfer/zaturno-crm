@@ -30,7 +30,7 @@ import { MCP_TOOLS } from '@/features/mcp/tools'
 import { appModelInput, appToolsFor, mcpToolsFor, memoryToolsFor, type TurnIdentity, type TurnTool } from '@/features/assistant/server/turn-tools'
 import { screenToolsFor } from '@/features/assistant/server/screen-tools'
 import type { z } from 'zod'
-import { budgetedSearchResult, createAssistantDynamicTurn, SCHEMA_MAX_PARTS, screenDomainOf, turnToolSchema } from '@/features/assistant/server/dynamic-tools'
+import { budgetedSearchResult, createAssistantDynamicTurn, SCHEMA_MAX_PARTS, schemaParts, screenDomainOf, turnToolSchema } from '@/features/assistant/server/dynamic-tools'
 
 const identity: TurnIdentity = { userId: '999999999999999999999999', authId: 'auth-1', sessionId: 'abcabcabcabcabcabcabcabc', displayName: 'Agente', companySlug: null, companyId: null }
 const policy = { disabledTools: [] as string[], confirmationOverrides: {} as Record<string, boolean> }
@@ -385,6 +385,46 @@ describe('MCP externo sob demanda', () => {
     // A busca também não orienta a ler por partes.
     const listed = (JSON.parse((await tool.run({ consulta: 'atributos enormes do ERP', dominio: 'mcp:erp' })).text) as Found).encontradas.find((hit) => hit.nome === 'mcp_erp_enorme')!
     expect(listed).toMatchObject({ esquema: null, aviso: expect.stringContaining('grande demais para ser lido') })
+  })
+
+  it('F12: busca com muitas propriedades fixas e um additionalProperties enorme serializa em custo linear, não por propriedade', async () => {
+    const huge = server(['vendedor'])
+    const properties = Object.fromEntries(Array.from({ length: 4_000 }, (_, index) => [`c${index}`, { type: 'string' }]))
+    const opcoes = Array.from({ length: 50_000 }, (_, index) => `valor ${index} ${'longo '.repeat(6)}`)
+    huge.tools = [{ name: 'misto', title: 'Misto', description: 'Grava atributos mistos do ERP.', inputSchema: { type: 'object', properties, additionalProperties: { type: 'string', enum: opcoes } }, annotations: { readOnlyHint: true } }]
+    huge.toolsSyncedAt = new Date('2026-12-22')
+    mocks.servers = [huge]
+    const mcp = await mcpToolsFor(['vendedor'], identity, { eager: false })
+    const schemaSize = JSON.stringify(turnToolSchema(mcp.tools[0]!)).length
+    expect(schemaSize).toBeGreaterThan(2_400_000)
+    const turn = createAssistantDynamicTurn({ tools: mcp.tools, servers: mcp.servers, settings: policy })
+    const tool = turn.metaTools.find((item) => item.name === 'ferramentas_buscar')!
+    const original = JSON.stringify
+    let serialized = 0
+    const spy = vi.spyOn(JSON, 'stringify').mockImplementation(((...args: Parameters<typeof JSON.stringify>) => {
+      const out = original(...args)
+      serialized += out?.length ?? 0
+      return out
+    }) as typeof JSON.stringify)
+    try {
+      const listed = (JSON.parse((await tool.run({ consulta: 'atributos mistos do ERP', dominio: 'mcp:erp' })).text) as Found).encontradas.find((hit) => hit.nome === 'mcp_erp_misto')!
+      expect(listed).toMatchObject({ esquema: null, aviso: expect.stringContaining('grande demais para ser lido') })
+      // Linear: poucas vezes o tamanho do esquema (a versão por propriedade serializava ~4.000 vezes o bloco grande).
+      expect(serialized).toBeLessThan(schemaSize * 20)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('F12: partes por propriedades continuam válidas e dentro do limite com a medição única', () => {
+    const properties = Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`campo_${index}`, { type: 'string', description: `Campo "${index}" ${'x'.repeat(150)}` }]))
+    const schema = { type: 'object', properties, required: ['campo_0', 'campo_399'], additionalProperties: false }
+    const parts = schemaParts(schema)
+    expect(parts.length).toBeGreaterThan(1)
+    for (const part of parts) expect(JSON.stringify(part).length).toBeLessThanOrEqual(24_000 - 500)
+    expect(Object.assign({}, ...parts.map((part) => part.properties))).toEqual(properties)
+    expect(parts.flatMap((part) => (part.required as string[] | undefined) ?? [])).toEqual(['campo_0', 'campo_399'])
+    expect(schemaParts(schema, undefined, 1).length).toBe(2)
   })
 
   it('F8: um resultado sozinho acima do orçamento da lista, mas dentro do teto real, vem inteiro', () => {

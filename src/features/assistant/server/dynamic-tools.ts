@@ -176,42 +176,55 @@ export function budgetedSearchResult(hits: readonly SearchHit[], soft = ASSISTAN
 
 /**
  * Esquema em partes, cada uma um JSON Schema válido: as propriedades divididas em ordem para caber em `budget`, com o
- * `required` de cada parte restrito às suas propriedades. Esquema sem `properties` vira trechos do texto JSON, na ordem.
+ * `required` de cada parte restrito às suas propriedades. Esquema sem `properties`, ou cujos campos comuns (tudo fora
+ * de `properties`/`required`, ex.: um `additionalProperties` grande) já não cabem numa parte, vira trechos do texto
+ * JSON, na ordem. Custo LINEAR no tamanho do esquema: os campos comuns e cada propriedade são medidos uma vez só.
+ * Com `maxParts`, para de dividir assim que passar dele (a busca só precisa saber se cabe).
  */
-export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_SEARCH_OUTPUT_BUDGET): Array<Record<string, unknown>> {
+export function schemaParts(schema: Record<string, unknown>, budget = ASSISTANT_SEARCH_OUTPUT_BUDGET, maxParts = Infinity): Array<Record<string, unknown>> {
     const limit = budget - 500
     const properties = schema.properties && typeof schema.properties === "object" ? (schema.properties as Record<string, unknown>) : null
     // Sem propriedades fixas (ex.: só `additionalProperties`): não há o que paginar, vai em trechos do texto JSON.
-    if (!properties || Object.keys(properties).length === 0) return textParts(schema, limit)
+    if (!properties || Object.keys(properties).length === 0) return textParts(schema, limit, maxParts)
     const required = Array.isArray(schema.required) ? (schema.required as string[]) : []
     const { properties: _all, required: _required, ...rest } = schema
     void _all
     void _required
-    const pageOf = (names: string[]) => ({ ...rest, properties: Object.fromEntries(names.map((name) => [name, properties[name]])), ...(required.some((name) => names.includes(name)) ? { required: required.filter((name) => names.includes(name)) } : {}) })
+    // Campos comuns medidos UMA vez (com `properties: {}` e um `required` vazio de folga): se já não cabem, trechos.
+    const base = JSON.stringify({ ...rest, properties: {}, required: [] }).length
+    if (base >= limit) return textParts(schema, limit, maxParts)
+    const requiredSet = new Set(required)
+    const pageOf = (names: string[]) => ({ ...rest, properties: Object.fromEntries(names.map((name) => [name, properties[name]])), ...(names.some((name) => requiredSet.has(name)) ? { required: required.filter((name) => names.includes(name)) } : {}) })
     const pages: string[][] = []
     let current: string[] = []
+    let size = base
     for (const name of Object.keys(properties)) {
-        if (current.length && JSON.stringify(pageOf([...current, name])).length > budget - 500) {
+        // Tamanho da entrada `"nome":valor,` mais o nome no `required`, se for obrigatório.
+        const entry = JSON.stringify(name).length + JSON.stringify(properties[name] ?? null).length + 2 + (requiredSet.has(name) ? JSON.stringify(name).length + 1 : 0)
+        // Uma propriedade sozinha maior que a parte: o esquema inteiro vai em trechos do texto JSON, reconstituíveis.
+        if (base + entry > limit) return textParts(schema, limit, maxParts)
+        if (current.length && size + entry > limit) {
             pages.push(current)
+            if (pages.length > maxParts) return pages.map(pageOf)
             current = []
+            size = base
         }
         current.push(name)
+        size += entry
     }
     if (current.length) pages.push(current)
-    const parts = pages.map(pageOf)
-    // Uma propriedade sozinha maior que a parte: o esquema inteiro vai em trechos do texto JSON, reconstituíveis.
-    return parts.every((part) => JSON.stringify(part).length <= limit) ? parts : textParts(schema, limit)
+    return pages.map(pageOf)
 }
 
 /**
  * Trechos do texto JSON do esquema, na ordem (juntos, `JSON.parse` devolve o esquema). Cada trecho é medido já
- * serializado (as aspas escapadas contam), para a parte nunca passar de `limit`.
+ * serializado (as aspas escapadas contam), para a parte nunca passar de `limit`. Para depois de `maxParts` + 1.
  */
-function textParts(schema: Record<string, unknown>, limit: number): Array<Record<string, unknown>> {
+function textParts(schema: Record<string, unknown>, limit: number, maxParts = Infinity): Array<Record<string, unknown>> {
     const text = JSON.stringify(schema)
     const parts: Array<Record<string, unknown>> = []
     let offset = 0
-    while (offset < text.length) {
+    while (offset < text.length && parts.length <= maxParts) {
         let size = Math.min(limit, text.length - offset)
         while (size > 1 && JSON.stringify({ trecho: text.slice(offset, offset + size) }).length > limit) size = Math.floor(size * 0.8)
         parts.push({ trecho: text.slice(offset, offset + size) })
@@ -311,7 +324,7 @@ export function createAssistantDynamicTurn(input: AssistantDynamicTurnInput): As
                     .map(({ hit, esquema }) => ({ nome: hit.name, titulo: hit.title, resumo: hit.summary, risco: hit.risk, esquema }))
                 const result = budgetedSearchResult(found)
                 // Só anuncia "ler por partes" quando cabe no máximo de partes aceito pelo `parte`.
-                const encontradas = result.encontradas.map((hit) => (hit.esquema === null && hit.aviso === SCHEMA_IN_PARTS && schemaParts(schemaOf(pool.get(hit.nome)!)!).length > SCHEMA_MAX_PARTS ? { ...hit, aviso: SCHEMA_UNREADABLE } : hit))
+                const encontradas = result.encontradas.map((hit) => (hit.esquema === null && hit.aviso === SCHEMA_IN_PARTS && schemaParts(schemaOf(pool.get(hit.nome)!)!, undefined, SCHEMA_MAX_PARTS).length > SCHEMA_MAX_PARTS ? { ...hit, aviso: SCHEMA_UNREADABLE } : hit))
                 return json({ ...result, encontradas })
             },
         ),

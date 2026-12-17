@@ -147,7 +147,9 @@ cabe numa parte, o esquema inteiro vai em trechos
 `{ trecho }` do texto JSON que, juntos na ordem, reconstituem o esquema). O tamanho serializado de cada resposta é
 conferido antes de devolver: nada passa do teto e é truncado. O total de partes anunciado nunca passa de `SCHEMA_MAX_PARTS` (100), o mesmo
 máximo aceito por `parte`: esquema que precisaria de mais partes não é anunciado — a busca e a leitura pelo nome avisam
-que ele é grande demais para ser lido por este caminho. Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
+que ele é grande demais para ser lido por este caminho. A divisão tem custo linear no tamanho do esquema: os campos comuns
+(tudo fora de `properties`/`required`) e cada propriedade são medidos uma vez; campos comuns que já não cabem numa parte
+levam direto aos trechos de texto, e a busca para de contar assim que passa de 100 partes. Nome inexistente ou proibido devolve o mesmo "Nada encontrado".
 
 ### `ferramenta_executar`
 
