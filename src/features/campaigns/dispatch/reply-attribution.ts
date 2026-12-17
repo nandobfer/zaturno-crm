@@ -31,6 +31,7 @@ export const replyWindowLast = (at: Date, receivedAt: Date | null): Date => {
 }
 
 export interface SendTimes {
+    _id?: unknown
     enviadoEm?: Date | null
     envioIniciadoEm?: Date | null
     envioAceitoEm?: Date | null
@@ -42,23 +43,37 @@ const time = (value: Date | null | undefined) => (value ? new Date(value).getTim
 
 /**
  * Horários efetivos do envio: `aceito` = a primeira evidência do canal (aceite, entrega ou leitura; legado: `enviadoEm`);
- * `chamada` = saída da requisição (sem ela, a própria evidência).
+ * `chamada` = saída da requisição, SEM redução quando gravada (a entrega da Meta vem truncada ao segundo e pode parecer
+ * anterior à saída); sem ela, a própria evidência.
  */
 export function effectiveSendTimes(send: SendTimes): { aceito: number | null; chamada: number | null } {
     const evidence = [time(send.envioAceitoEm) ?? time(send.enviadoEm), time(send.entregueEm), time(send.lidaEm)].filter((value): value is number => value !== null)
     const aceito = evidence.length ? Math.min(...evidence) : null
-    const chamada = time(send.envioIniciadoEm)
-    return { aceito, chamada: chamada !== null && aceito !== null ? Math.min(chamada, aceito) : (chamada ?? aceito) }
+    return { aceito, chamada: time(send.envioIniciadoEm) ?? aceito }
+}
+
+type Row<T> = { send: T; aceito: number | null; chamada: number | null }
+
+/**
+ * Ordem dos candidatos (maior = mais recente): o critério pedido (`aceito` ou `chamada`) e, no empate (ex.: entregas
+ * com o mesmo segundo da Meta), os horários precisos do servidor — aceite, saída, `enviadoEm` — e por fim o `_id`.
+ */
+function compareRows<T extends SendTimes>(a: Row<T>, b: Row<T>, by: "aceito" | "chamada"): number {
+    const keys = (row: Row<T>) => [row[by] ?? 0, time(row.send.envioAceitoEm) ?? 0, time(row.send.envioIniciadoEm) ?? 0, time(row.send.enviadoEm) ?? 0]
+    const ka = keys(a)
+    const kb = keys(b)
+    for (let index = 0; index < ka.length; index += 1) if (ka[index] !== kb[index]) return ka[index]! - kb[index]!
+    return String(a.send._id ?? "").localeCompare(String(b.send._id ?? ""))
 }
 
 /** Envio que a resposta respondeu (regra no comentário do módulo), entre os da janela de 72 h. */
 export function pickRepliedSend<T extends SendTimes>(sends: readonly T[], since: Date, last: Date): T | null {
     const lower = since.getTime()
     const upper = last.getTime()
-    const rows = sends
+    const rows: Array<Row<T>> = sends
         .map((send) => ({ send, ...effectiveSendTimes(send) }))
         .filter((row) => row.chamada !== null && row.chamada <= upper && (row.aceito ?? row.chamada) >= lower)
-    const latest = (list: typeof rows, by: "aceito" | "chamada") => list.reduce<(typeof rows)[number] | null>((best, row) => (!best || (row[by] ?? 0) > (best[by] ?? 0) ? row : best), null)
+    const latest = (list: Array<Row<T>>, by: "aceito" | "chamada") => list.reduce<Row<T> | null>((best, row) => (!best || compareRows(row, best, by) > 0 ? row : best), null)
     const accepted = rows.filter((row) => row.aceito !== null && row.aceito <= upper)
     return (accepted.length ? latest(accepted, "aceito") : latest(rows, "chamada"))?.send ?? null
 }

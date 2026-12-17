@@ -187,7 +187,9 @@ e do funil:
   `aceitoEm` (logo depois do aceite), devolvidos com os valores originais quando a mesma chave é reusada e gravados em
   `CampaignRecipient.envioIniciadoEm`/`envioAceitoEm`; o envio "já podia ser respondido" pela primeira evidência do
   canal — o aceite ou a entrega/leitura confirmada pela Meta (`entregueEm`/`lidaEm`), que pode vir antes do retorno
-  HTTP —; vence o mais recente com evidência até o limite e, só sem nenhum, o que saiu antes e foi aceito depois;
+  HTTP —; a saída gravada vale sem redução (envio que saiu depois da chegada da resposta nunca conta, mesmo com a
+  entrega truncada ao segundo); vence o mais recente com evidência até o limite (empate desfeito pelos horários precisos
+  de aceite e saída e, por fim, pelo id) e, só sem nenhum, o que saiu antes e foi aceito depois;
   envio legado usa `enviadoEm`, no mesmo critério de filtro e ordem — `pickRepliedSend`);
   se uma etapa falha, as seguintes não rodam. A confirmação de descadastro é ligada à mensagem de entrada (chave
   `optout-confirm:<id>` no registro de saída e no `sendOutbound`): a retomada reaproveita a saída e não reenvia a já

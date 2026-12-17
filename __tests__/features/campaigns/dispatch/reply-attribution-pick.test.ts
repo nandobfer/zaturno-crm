@@ -52,6 +52,26 @@ describe('pickRepliedSend', () => {
     expect(pickRepliedSend([a, { id: 'B', envioIniciadoEm: at(1_500), envioAceitoEm: at(2_000), entregueEm: at(3_000) }], since, lastB)?.id).toBe('A')
   })
 
+  it('F26: entrega no mesmo segundo (truncada a :00.000) não antecipa um POST que saiu depois da chegada da resposta', () => {
+    const a = { id: 'A', envioIniciadoEm: at(-60_000), envioAceitoEm: at(-59_900), enviadoEm: at(-59_000) }
+    // Resposta recebida às :00.300; o POST de B sai às :00.700 e a Meta registra a entrega como :00.000.
+    const b = { id: 'B', envioIniciadoEm: at(700), envioAceitoEm: at(800), enviadoEm: at(900), entregueEm: at(0) }
+    expect(pickRepliedSend([a, b], since, last)?.id).toBe('A')
+    expect(pickRepliedSend([b], since, last)).toBeNull()
+  })
+
+  it('F27: entregas com o mesmo segundo desempatam pelos horários precisos, na mesma decisão em qualquer ordem', () => {
+    // A e B entregues "às :00.000"; retornos HTTP às :00.100 (A) e :00.250 (B); resposta às :01.
+    const lastAt = replyWindowLast(at(1_000), at(1_300))
+    const a = { _id: 'a', id: 'A', envioIniciadoEm: at(-900), envioAceitoEm: at(100), entregueEm: at(0) }
+    const b = { _id: 'b', id: 'B', envioIniciadoEm: at(-800), envioAceitoEm: at(250), entregueEm: at(0) }
+    expect(pickRepliedSend([a, b], since, lastAt)?.id).toBe('B')
+    expect(pickRepliedSend([b, a], since, lastAt)?.id).toBe('B')
+    // Tudo igual: critério final estável pelo `_id`.
+    const c = { ...b, _id: 'c', id: 'C' }
+    expect(pickRepliedSend([b, c], since, lastAt)?.id).toBe(pickRepliedSend([c, b], since, lastAt)?.id)
+  })
+
   it('fora das 72 h não conta', () => {
     expect(pickRepliedSend([{ id: 'velho', enviadoEm: at(-73 * 3_600_000) }], since, last)).toBeNull()
   })
