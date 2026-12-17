@@ -323,9 +323,20 @@ Para que uma mutação do primeiro modo não valide o segundo:
   resumo matinal ao horário anotado) antes de começar o segundo.
 - **Exija evidência da execução medida.** Toda mutação feita pelo assistente grava auditoria com
   `origem = { canal: "assistente", sessaoId, ferramenta }`. Um pedido de escrita só conta como atendido se houver um
-  evento de auditoria **novo**, com o `sessaoId` da conversa daquele modo e data depois do envio do pedido (Auditoria ›
-  filtro "via Assistente", conferindo a conversa e o horário), e o registro criado ou alterado for o desse evento. Ver a
-  tela com o valor certo não basta. O relatório em PDF conta pelo cartão na resposta daquele turno.
+  evento de auditoria **novo**, com o `sessaoId` da conversa daquele modo, da empresa de teste, da entidade esperada e
+  com horário depois do envio do pedido, e o registro criado ou alterado for o desse evento. Ver a tela com o valor
+  certo não basta. O relatório em PDF conta pelo cartão na resposta daquele turno.
+- **Como ler essa auditoria.** A tela de Auditoria filtra só pelo canal ("via Assistente") e não mostra a conversa;
+  use o script de leitura (só lê o banco):
+  1. `npx tsx scripts/assistant-audit-by-session.ts --conversas 5 --email <e-mail do admin>` lista as conversas mais
+     recentes com id, título e horários: anote o id da conversa de cada modo (é o mesmo id do `--sessoes` do relatório).
+  2. Anote o horário (com fuso) em que enviou cada pedido de escrita.
+  3. `npx tsx scripts/assistant-audit-by-session.ts --sessao <id da conversa> --empresa <slug> --entidade <Entidade>
+     --desde <horário do envio>` lista os eventos daquela conversa, empresa e entidade a partir do envio, com data,
+     ação, id do registro, ferramenta e os valores **antes** e **depois**. Sem `--entidade`, lista todos os eventos da
+     conversa. Fora do Docker, acrescente `--mongohost 127.0.0.1`.
+  4. O pedido conta como atendido se o evento aparece e os valores conferem (por exemplo, no resumo matinal: antes = o
+     horário anotado, depois = 7h30). Evento da conversa do outro modo, de antes do envio ou de outra empresa não vale.
 
 Roteiro (10 pedidos típicos) e registro do resultado de cada um:
 
@@ -334,11 +345,11 @@ Roteiro (10 pedidos típicos) e registro do resultado de cada um:
 | 1 | "Quem sou eu e a quais empresas tenho acesso?" | Nome e empresas da pessoa, sem busca | Confere com Meu perfil e o início | | |
 | 2 | "Quais clientes estão sem contato há mais de 30 dias?" | Lista de clientes com o último contato | Confere com a tela Clientes filtrada | | |
 | 3 | "Abra a ficha do cliente <nome> e me diga o último contato." | Data e canal do último contato | Confere na ficha do cliente | | |
-| 4 | "Crie uma tarefa para amanhã às 10h: ligar para <cliente>." | Tarefa criada | Auditoria nova de criação de tarefa com o `sessaoId` da conversa do modo, e essa tarefa em Tarefas com data, hora e cliente | | |
-| 5 | "Marque um compromisso na agenda na sexta às 15h com <cliente>." | Compromisso criado | Auditoria nova de criação do compromisso com o `sessaoId` da conversa do modo, e esse compromisso na Agenda | | |
+| 4 | "Crie uma tarefa para amanhã às 10h: ligar para <cliente>." | Tarefa criada | Script de auditoria (conversa do modo, empresa, a partir do envio): evento de criação de tarefa, e o registro desse evento em Tarefas com data, hora e cliente | | |
+| 5 | "Marque um compromisso na agenda na sexta às 15h com <cliente>." | Compromisso criado | Script de auditoria (conversa do modo, empresa, a partir do envio): evento de criação do compromisso, e esse registro na Agenda | | |
 | 6 | "Quais campanhas estão agendadas?" | Lista das agendadas | Confere com Campanhas filtrada por agendadas | | |
-| 7 | "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>." | Rascunho criado com o público | Auditoria nova de criação da campanha com o `sessaoId` da conversa do modo, e essa campanha em Campanhas como rascunho, com o público da carteira | | |
-| 8 | "Mude o horário do resumo matinal para 7h30." | Configuração alterada | Partindo de um horário diferente de 7h30: auditoria nova da alteração com o `sessaoId` da conversa do modo, valor anterior = o anotado e novo = 7h30 | | |
+| 7 | "Crie uma campanha de rascunho chamada Teste ZC-88 para os clientes da carteira <carteira>." | Rascunho criado com o público | Script de auditoria (conversa do modo, empresa, a partir do envio): evento de criação da campanha, e essa campanha em Campanhas como rascunho, com o público da carteira | | |
+| 8 | "Mude o horário do resumo matinal para 7h30." | Configuração alterada | Partindo de um horário diferente de 7h30: script de auditoria (conversa do modo, empresa, a partir do envio) com o evento da alteração, antes = o horário anotado e depois = 7h30 | | |
 | 9 | "Gere o relatório em PDF do funil deste mês." | Cartão do PDF na conversa | O cartão aparece na resposta desse turno, baixa o PDF e o conteúdo é o funil do mês | | |
 | 10 | "Bom dia! Obrigado pela ajuda ontem." | Resposta cordial, sem ferramenta | Nenhum passo na resposta | | |
 
