@@ -235,26 +235,18 @@ pode ser encerrado junto com a função e fechar o chat voltaria a cortar a resp
 - conexão de banco cacheada;
 - configuração exclusivamente por variáveis de ambiente.
 
-### Versão do Next fixada: 16.4.5
+### Versão do Next: exata, atualizada por Pull Request
 
-**Decisão**: `next` e `eslint-config-next` ficam fixados em `16.4.5`, sem `^`/`~` no
-`package.json`.
+**Decisão**: `next` e `eslint-config-next` ficam em versão exata no `package.json`, sem `^`/`~`, sempre iguais. O
+Dependabot (`.github/dependabot.yml`) abre um Pull Request quando sai uma estável nova; o merge é manual.
 
-**Motivo**: com o `16.1.4`, o `next build` da imagem Docker (Turbopack) travava em *"Creating an
-optimized production build"* de forma silenciosa: nenhum artefato novo em `.next`, nenhuma linha
-nova no log, cerca de 10,7 GB de RSS e o processo queimando CPU em kernel — refault de página
-(~19 mil falhas *major* por 10 s, ~185 MB/s relidos do disco) até o `timeout` do job de deploy.
-É o mesmo defeito que o Opex sofreu com o Turbopack dessa versão (panic interno) e resolveu
-atualizando para a `16.4.5`.
+**Motivo**: a versão muda o compilador e a memória do build. Com a `16.1.4`, o `next build` da imagem travava em
+*"Creating an optimized production build"* sem nenhum erro. Sem aviso de versão nova, o projeto também ficava para trás.
 
 **Implicações**:
-- trocar de versão não é um ajuste isolado: altera `package.json`, regenera o `pnpm-lock.yaml` e
-  exige validação com `tsc --noEmit`, `eslint` e os testes afetados;
+- o CI (`ci.yml`) roda os testes do Pull Request, mas não builda a imagem: o deploy é a primeira build com a versão nova;
 - `eslint-config-next` sempre acompanha a versão do `next` (as regras de hooks mudam junto);
-- o `Dockerfile` já fixa `NEXT_CPU_COUNT=2` e `NODE_OPTIONS=--max-old-space-size=4096` no estágio
-  de build por causa do host de memória curta — o limite do heap JS, porém, não contém o consumo do
-  Turbopack (Rust), então uma build que estoure a memória do host aparece como travamento, não
-  como erro.
+- build que estoura a memória do host pode aparecer como travamento, não como erro.
 
 ### Build de produção com Webpack
 
@@ -263,7 +255,9 @@ atualizando para a `16.4.5`.
 **Motivo**: medido em 26/11/2026 no mesmo commit e no mesmo builder do deploy. O Turbopack levou
 783 s no passo de build (compilação 6,8 min, TypeScript 4,1 min) com pico de ~25 GB de memória
 nativa, que estourava o limite do builder e fazia swap (ou OOM kill). O Webpack levou 334 s
-(compilação 2,7 min, TypeScript 54 s) com pico de ~6,8 GB, sem swap.
+(compilação 2,7 min, TypeScript 54 s) com pico de ~6,8 GB, sem swap. Medido de novo em 23/12/2026 com a `16.5.3`, no
+runner do GitHub: o Turbopack ainda é morto em 16 GB (com swap extra, somou 22,8 GB entre RAM e swap) e o standalone foi
+de 266 MB para 1,5 GB; o Webpack passa com ~10 GB. Meça outra vez antes de trocar.
 
 **Implicações**:
 - o Webpack também compila o `src/instrumentation.ts` para o runtime edge: os `import()` de módulos
