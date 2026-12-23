@@ -24,6 +24,16 @@ describe('prepareLanguageModel — usuário final', () => {
   })
 })
 
+describe('prepareLanguageModel — sessão da conversa', () => {
+  it('repassa o id da conversa à biblioteca (exigido pelo Command Code); sem ele, a chave nem vai', async () => {
+    await prepareLanguageModel('command-code', 'deepseek/deepseek-v4.1-flash', null, undefined, null, 'zaturno-assistente-s1')
+    await prepareLanguageModel('command-code', 'deepseek/deepseek-v4.1-flash', null)
+    const [withSession, without] = (mocks.prepareModel.mock.calls as unknown as Array<[Record<string, unknown>]>).map(([request]) => request)
+    expect(withSession!.session).toBe('zaturno-assistente-s1')
+    expect('session' in without!).toBe(false)
+  })
+})
+
 describe('aiEndUserOf', () => {
   it('a mesma empresa dá sempre o mesmo id; empresas diferentes, ids diferentes', () => {
     expect(aiEndUserOf(' 64B000000000000000000001 ')).toBe('64b000000000000000000001')

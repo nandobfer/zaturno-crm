@@ -422,7 +422,7 @@ async function executeTurn(request: TurnRequest, settings: AssistantFeatureSetti
             const recorder = createStepRecorder()
             let prepared: PreparedModel | null = null
             try {
-                prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal, aiEndUserOf(identity.companyId))
+                prepared = await prepareLanguageModel(choice.provider, choice.model, choice.variant, signal, aiEndUserOf(identity.companyId), `zaturno-assistente-${identity.sessionId}`)
                 const def = getAiProvider(choice.provider)
                 if (metrics.preparoMs == null) metrics.preparoMs = Date.now() - startedAt
                 const result = streamText({

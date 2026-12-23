@@ -22,11 +22,14 @@ export function aiEndUserOf(companyId: string | null | undefined): string | unde
  *
  * `endUser` (ZC-84) é o id cru do usuário final (`aiEndUserOf`, a empresa): a biblioteca envia só o SHA-256 dele, e só aos
  * provedores customizados com o identificador ligado. Ausente, a chave nem vai e vale o id de reserva do provedor.
+ *
+ * `session` é o id estável da conversa: a biblioteca o envia ao Command Code (`CommandCode-Session-Id`) e ao OpenCode Go
+ * (`x-opencode-session`), que o exigem e o usam no cache de prompt. Ausente, cada geração ganha um id novo.
  */
-export async function prepareLanguageModel(provider: AiProviderId, model: string, variant: string | null | undefined, signal?: AbortSignal, endUser?: string | null): Promise<PreparedModel> {
+export async function prepareLanguageModel(provider: AiProviderId, model: string, variant: string | null | undefined, signal?: AbortSignal, endUser?: string | null, session?: string | null): Promise<PreparedModel> {
     await iaReady()
     const { prepareModel } = await import("@nandobfer/integracoes/ia/server")
-    return prepareModel({ provider, model, variant, signal, ...(endUser ? { endUser } : {}) })
+    return prepareModel({ provider, model, variant, signal, ...(endUser ? { endUser } : {}), ...(session ? { session } : {}) })
 }
 
 export interface PreparedTranscriptionModel {

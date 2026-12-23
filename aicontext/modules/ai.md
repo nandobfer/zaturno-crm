@@ -107,7 +107,7 @@ os ids e os documentos `integration_configs` são os de antes):
 | Arquivo | Motivo |
 |---|---|
 | `src/lib/ai/providers.ts` | Lista e nomes vêm da biblioteca; ficam as capacidades que os agentes exigem e a biblioteca não descreve (ferramentas do CRM, foto/áudio, PDF, transcrição e os modelos de transcrição) |
-| `src/lib/ai/model.ts` | Ponto único do `prepareModel` da biblioteca (geração e assistente), com o repasse da empresa como usuário final (`aiEndUserOf`, ZC-84), e o modelo de **transcrição** sobre os clientes Gemini/OpenAI da biblioteca (ela não transcreve) |
+| `src/lib/ai/model.ts` | Ponto único do `prepareModel` da biblioteca (geração e assistente), com o repasse da empresa como usuário final (`aiEndUserOf`, ZC-84), a sessão da conversa (`session`: o Agente Assistente manda `zaturno-assistente-<sessão>`; vira o `CommandCode-Session-Id`, exigido pelo Command Code, e o `x-opencode-session` do Go; ausente, um id novo por geração), e o modelo de **transcrição** sobre os clientes Gemini/OpenAI da biblioteca (ela não transcreve) |
 | `src/lib/ai/generate.ts` | Mensagens com anexos (`adaptMessagesFor`), ferramentas, `prepareStep`/`stopWhen`, tempo-limite e o rastro das tentativas (`streamAi` da biblioteca não aceita anexos nem ferramentas); o custo informado vem do `takeStepCost` somado por etapa (`stepsCost`) |
 | `src/lib/ai/fallback.ts` | A regra do CRM sobre o `runModelChain` da biblioteca: só a falha do provedor troca, `canFallback` conferido antes de cada troca e a mensagem "Todos os provedores falharam" |
 | `src/lib/ai/transcribe.ts` | Transcrição (`dedicado`/`arquivo`) — a biblioteca não tem |
