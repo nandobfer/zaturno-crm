@@ -23,6 +23,7 @@ vi.mock('@/features/whatsapp/numbers/directory', () => ({ findWebInstanceDoc: as
 vi.mock('@/features/whatsapp/evolution/send', () => ({ sendViaEvolution: mocks.sendViaEvolution }))
 
 import { sendOutbound, WHATSAPP_NOT_CONFIGURED } from '@/features/whatsapp/outbound'
+import { Metrics, runtime } from '@/lib/analytics/metrics'
 
 const NUMBER = { id: 'n1', companyId: 'c1', wabaId: 'w1', phoneNumberId: 'p1', appId: 'a1', accessToken: 'tok', appSecret: 's', situacao: 'conectada', displayPhoneNumber: null, ativo: true }
 const input = { to: '+55 (41) 99999-0000', payload: { type: 'text' as const, text: 'Olá' }, idempotencyKey: 'k1', messageId: 'm1', companyId: 'c1', whatsappNumberId: 'n1', origem: 'manual' as const }
@@ -90,6 +91,23 @@ describe('ZC-45: registro de custo e limite de gasto no ponto único de envio', 
 })
 
 describe('sendOutbound pela Meta (canal da empresa)', () => {
+  it('mede somente chamadas ao adaptador, incluindo recusas, sem repetir resultado da chave', async () => {
+    runtime.zaturnoMetrics = new Metrics()
+    try {
+      await sendOutbound(input)
+      mocks.beginAttempt.mockResolvedValueOnce({ kind: 'done', result: { status: 'sent', providerMessageId: 'wamid.1' } })
+      await sendOutbound(input)
+      mocks.sendViaMeta.mockResolvedValueOnce({ status: 'failed', errorCode: 'X', errorMessage: 'recusada', retryable: false })
+      await sendOutbound({ ...input, idempotencyKey: 'k2' })
+      const text = runtime.zaturnoMetrics.render()
+      expect(text).toContain('zaturno_operations_total{operation="whatsapp_meta",outcome="success"} 1\n')
+      expect(text).toContain('zaturno_operations_total{operation="whatsapp_meta",outcome="error"} 1\n')
+      expect(text).not.toMatch(/wamid|recusada|5541999990000|Olá/)
+    } finally {
+      delete runtime.zaturnoMetrics
+    }
+  })
+
   it('sem empresa ou sem número cadastrado: falha definitiva "não configurado", sem tocar na Meta', async () => {
     expect(await sendOutbound({ ...input, companyId: undefined })).toEqual(NOT_CONFIGURED)
     mocks.loadNumber.mockResolvedValue(null)

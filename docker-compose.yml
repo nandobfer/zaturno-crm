@@ -20,6 +20,8 @@ services:
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/zaturno-crm}
       NODE_ENV: production
+      # A mesma imagem serve prévias. Só o projeto Compose 'zaturno' ativa a telemetria.
+      ZATURNO_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
       PORT: ${PORT:?defina PORT no .env}
     networks:
       - mongodb-network
@@ -27,6 +29,7 @@ services:
       - minio-network
       # Rede compartilhada dos MCPs em container (Playwright MCP na porta 8931).
       - mcp
+      - prometheus-network
     deploy:
       resources:
         limits:
@@ -101,4 +104,6 @@ networks:
   minio-network:
     external: true
   mcp:
+    external: true
+  prometheus-network:
     external: true

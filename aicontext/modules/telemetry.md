@@ -1,0 +1,43 @@
+# Telemetria de produção
+
+`src/lib/analytics/production.ts` exige `NODE_ENV=production` e `ZATURNO_COMPOSE_PROJECT=zaturno` no servidor.
+O Compose injeta o nome do projeto (`COMPOSE_PROJECT_NAME`) no `app`. Prévia com outro nome fica sem coleta,
+mesmo usando a imagem de produção. Uma mudança no nome do projeto exige rever a condição e o alvo.
+Infraestrutura para o operador: sem capacidade nova por perfil, ferramenta de agente ou API pública. As regras
+de acesso, auditoria e escopo das operações do CRM permanecem nas rotas e serviços.
+
+## Umami
+
+O layout raiz carrega uma vez o `script.js` de `analytics.nandoburgos.dev` em `zaturno.com.br`, por `next/script`
+(`afterInteractive`). O identificador público está em `umami.ts`. Coleta automática desligada, Do Not Track
+respeitado, sem replay ou identificação. Ao ficar pronto e nas mudanças de `usePathname`, o componente envia
+um objeto explícito ao `track`: site, domínio e caminho reconstruído com nomes fixos. Ex.: uma ficha fica
+`/crm/clientes/detalhe`. Páginas fora do catálogo são ignoradas. Não enviar título, referrer, filtros, fragmentos,
+identificadores, propriedades de formulário, conteúdo de mensagens nem dados de resposta.
+
+Após o carregamento do script, o interceptor do axios do CRM usa somente POSTs 2xx com `success: true` em páginas
+reconhecidas. Acrescenta apenas o nome definido em `operations.ts`: `account_register`, `company_setup`,
+`client_create`, `lead_create`, `proposal_issue`, `campaign_create`, `campaign_start`, `task_complete` ou
+`checkout_start`. O último mede abertura de checkout, sem inferir pagamento. Falha ou bloqueio do script não
+interrompe o uso do CRM. O servidor do Umami recebe os metadados normais de uma conexão HTTP.
+
+## Prometheus
+
+`src/instrumentation.ts` inicia o coletor no Node persistente. Alvo `http://zaturno-app-1:9464/metrics` na rede
+externa `prometheus-network`, sem publicar 9464 no host. Apenas `GET /metrics` do socket `192.168.176.10`
+(inclusive IPv4 mapeado em IPv6); cabeçalhos de proxy não participam. Se o IP mudar, revisar a lista de acesso.
+
+- `zaturno_operations_total{operation,outcome}`: chamadas por resultado (`success`, `redirect`, `rejected` para
+  4xx, `error` para 5xx ou falha do canal, `aborted` para conexão encerrada antes da resposta completa).
+- `zaturno_operation_duration_seconds{operation}`: histograma cumulativo com `_bucket`, `_sum` e `_count`.
+  A API inclui o tempo de transmissão de streams. `node:diagnostics_channel` observa `/api/` na porta `PORT`
+  do app, incluindo recusas anteriores aos handlers. Usa o catálogo de POSTs acima e os grupos `auth`, `webhook`,
+  `mcp`, `api_read` (GET/HEAD) e `api_write` (demais métodos).
+- `whatsapp_meta` e `whatsapp_web` medem chamadas reais aos adaptadores dentro de `sendOutbound`, depois das
+  guardas e da idempotência. Medem aceite ou falha do envio, sem confirmar entrega ao destinatário. São operações
+  distintas das requisições HTTP que podem originá-las.
+- `zaturno_process_cpu_seconds_total`, `zaturno_process_uptime_seconds`, `zaturno_process_resident_memory_bytes`,
+  `zaturno_heap_used_bytes` e `zaturno_heap_total_bytes`: recursos do processo lidos a cada coleta.
+
+Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falhas por operação:
+`sum by (operation) (rate(zaturno_operations_total{outcome="error"}[5m]))`.

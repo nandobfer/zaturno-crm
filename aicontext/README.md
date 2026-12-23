@@ -55,6 +55,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 
 | Arquivo | Módulo | Quando consultar |
 |---|---|---|
+| `modules/telemetry.md` | Telemetria de produção | Umami (navegação e eventos), Prometheus privado, operações medidas e privacidade |
 | `modules/permissions.md` | Permissões e autorização | Catálogo, pacote `@nandobfer/perfix`, escopos `filial`/`carteira`, avaliação obrigatória e matriz de guardas UI/API |
 | `modules/companies.md` | Empresas, filiais e acesso por slug | Resolução `/[slug]`, 404 genérica, tema/logo da empresa, hub de empresas único (início e cadastro), cadastro de filiais |
 | `modules/users-access.md` | Usuários e vínculos | Atribuições em `users.atribuicao`, vínculos empresa/filial, distribuição de cargos, `/api/users/me` |

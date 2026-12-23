@@ -25,6 +25,12 @@ export async function register() {
             return
         }
 
+        const { isTelemetryProduction } = await import("@/lib/analytics/production")
+        if (isTelemetryProduction()) {
+            const { startPrometheus } = await import("@/lib/analytics/prometheus")
+            startPrometheus()
+        }
+
         const { startCronScheduler } = await import("@nandobfer/integracoes/server")
         startCronScheduler()
 
