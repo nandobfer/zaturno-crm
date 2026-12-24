@@ -1,4 +1,5 @@
 import { loggerFor } from "@/lib/logger"
+import { measureSend } from "@/lib/analytics/metrics"
 import { integrationDebug } from "@/lib/integrations/debug"
 import { WHATSAPP_NOT_CONFIGURED, WHATSAPP_NOT_CONFIGURED_MESSAGE, WHATSAPP_NUMBER_INACTIVE, WHATSAPP_NUMBER_INACTIVE_MESSAGE } from "./constants"
 import type { SendOrigin } from "./costs/constants"
@@ -151,7 +152,7 @@ async function sendOutboundWeb(input: OutboundSendInput & { companyId: string; w
     if (begin.kind === "in_progress") return { status: "failed", errorCode: "REQUEST_IN_PROGRESS", errorMessage: "Este envio já está em andamento", retryable: true }
     if (begin.kind === "conflict") return { status: "failed", errorCode: "IDEMPOTENCY_CONFLICT", errorMessage: "Chave de envio já usada com outro conteúdo", retryable: false }
     const chamadaEm = new Date()
-    const result = await sendViaEvolution(instance, to, input.payload)
+    const result = await measureSend("whatsapp_web", () => sendViaEvolution(instance, to, input.payload))
     const aceitoEm = new Date()
     if (result.status === "sent") {
         await finishAttempt(begin.attemptId, { status: "sent", providerMessageId: result.providerMessageId, chamadaEm, aceitoEm }).catch((error: unknown) =>
@@ -204,7 +205,7 @@ export async function sendOutbound(input: OutboundSendInput): Promise<OutboundSe
             return { status: "failed", errorCode: guard.code, errorMessage: guard.message, retryable: guard.retryable }
         }
 
-        const result = await sendViaMeta(credentials, to, input.payload)
+        const result = await measureSend("whatsapp_meta", () => sendViaMeta(credentials, to, input.payload))
         const aceitoEm = new Date()
         if (result.status === "sent") {
             // Saída do POST /messages (depois da mídia e da URL); sem ela, o envio vale só pelo aceite.

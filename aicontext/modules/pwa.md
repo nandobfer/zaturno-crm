@@ -26,11 +26,8 @@ para o CRM da empresa normalmente.
 
 ## Analytics (Umami)
 
-- O layout raiz carrega o script do Umami do host (`https://analytics.nandoburgos.dev/script.js`, container em
-  `/home/umami`) com `next/script` (`afterInteractive`), em todas as páginas, inclusive no app instalado.
-- Id do site e domínios em `src/lib/analytics/umami.ts`. O id é público; `data-domains` restringe a contagem a
-  `zaturno.com.br` e `zaturno.nandoburgos.dev`, então dev, prévias e localhost não geram visitas.
-- Novo domínio de produção: acrescente em `UMAMI_DOMAINS`. Teste: `__tests__/lib/umami.test.ts`.
+- O layout raiz monta `UmamiAnalytics` em produção, inclusive no app instalado. Só `zaturno.com.br` carrega o script
+  existente, com navegação manual sanitizada e eventos de sucesso. Regras e limites em [Telemetria](./telemetry.md).
 
 ## Service worker
 

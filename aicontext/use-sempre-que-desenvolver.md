@@ -71,6 +71,8 @@ CRM.
 - Use o vocabulário "empresa"/`companyId`/`companies`; não use "tenant".
 
 ### 4. Logging e Auditoria
+- Telemetria de produção (`src/lib/analytics/`): use somente nomes fixos para operações e páginas; nunca envie
+  contexto do usuário, da empresa ou do cliente. Ver [Telemetria](./modules/telemetry.md).
 - Mutações críticas (campanhas, disparos, contatos, configurações da empresa, cargos) registram
   auditoria com usuário, empresa, data/hora, ação e valores antigo/novo.
 - Logs usam **Pino** pelo logger central (`src/lib/logger.ts`), estruturados (JSON em produção), e
