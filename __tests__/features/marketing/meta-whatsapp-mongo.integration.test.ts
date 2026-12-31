@@ -116,12 +116,22 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     mocks.get.mockResolvedValue({ ok: true, data: { id: '900', account_id: '55555' } })
   })
 
+  const departureExpiry = async () => (await MarketingMetaDeparture.collection.listIndexes().toArray()).filter((index) => JSON.stringify(index.key) === '{"ate":1}').map((index) => index.expireAfterSeconds)
+
   it('a migração cria os índices e repete sem erro', async () => {
     await marketingMetaWhatsAppMigration.run()
     for (const { model, specs } of metaWhatsAppIndexPlan()) {
       const keys = (await model.collection.listIndexes().toArray()).map((index) => JSON.stringify(index.key))
       for (const spec of specs) expect(keys).toContain(JSON.stringify(spec.key))
     }
+    expect(await departureExpiry()).toEqual([60])
+  })
+
+  it('índice comum já existente no vencimento da saída ganha a expiração', async () => {
+    await MarketingMetaDeparture.collection.dropIndex('ate_1')
+    await MarketingMetaDeparture.collection.createIndex({ ate: 1 }, { name: 'antigo' })
+    await marketingMetaWhatsAppMigration.run()
+    expect(await departureExpiry()).toEqual([60])
   })
 
   it('qualificação e compra: esperam a comprovação e saem uma única vez cada', async () => {

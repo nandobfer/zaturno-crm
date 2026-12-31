@@ -14,15 +14,18 @@ import type { Migration } from "./index"
  * antigas roda em lotes na rotina de Marketing, não aqui.
  */
 interface IndexInfo {
+    name?: string
     key?: Record<string, unknown>
     unique?: boolean
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 type IndexKey = Record<string, 1 | -1>
 export interface IndexSpec {
     key: IndexKey
     unique?: true
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 
 export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
@@ -33,7 +36,11 @@ export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
     )
 }
 
+/** O índice declarado com expiração precisa dela no banco: sem isso, nada vencido é apagado. */
+const hasDeclaredExpiry = (index: IndexInfo, spec: IndexSpec) => spec.expireAfterSeconds === undefined || index.expireAfterSeconds === spec.expireAfterSeconds
+
 const NAMESPACE_NOT_FOUND = 26
+const INDEX_NOT_FOUND = 27
 
 async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
     try {
@@ -44,13 +51,22 @@ async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
     }
 }
 
+/** Outro processo pode ter removido o mesmo índice no boot dele. */
+async function dropIndex(model: Model<never>, name: string): Promise<void> {
+    try {
+        await model.collection.dropIndex(name)
+    } catch (error) {
+        if ((error as { code?: number }).code !== INDEX_NOT_FOUND) throw error
+    }
+}
+
 /** Os índices declarados nos modelos de Marketing, mais os dos campos novos de `leads` e `messages`. */
 export function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean): IndexSpec[] {
     return model.schema.indexes().flatMap(([key, options]) => {
         const indexKey = key as IndexKey
         if (only && !only(indexKey)) return []
-        const { unique, partialFilterExpression } = options as { unique?: boolean; partialFilterExpression?: Record<string, unknown> }
-        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}) }]
+        const { unique, partialFilterExpression, expireAfterSeconds } = options as Omit<IndexInfo, "key">
+        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}), ...(expireAfterSeconds !== undefined ? { expireAfterSeconds } : {}) }]
     })
 }
 
@@ -65,12 +81,15 @@ export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexS
     ]
 }
 
-/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito. */
+/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito, e o que está sem a expiração declarada é refeito. */
 export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: IndexSpec[] }>): Promise<void> {
     for (const { model, specs } of plan) {
         const existing = await listIndexes(model)
         for (const { key, ...options } of specs) {
-            if (existing.some((index) => isEquivalentIndex(index, { key, ...options }))) continue
+            const spec = { key, ...options }
+            const equivalent = existing.filter((index) => isEquivalentIndex(index, spec))
+            if (equivalent.some((index) => hasDeclaredExpiry(index, spec))) continue
+            for (const { name } of equivalent) if (name) await dropIndex(model, name)
             await model.collection.createIndex(key, options)
         }
     }
