@@ -60,14 +60,26 @@ export async function deleteConversions(ids: readonly Types.ObjectId[], session?
     return (await MarketingConversion.deleteMany({ _id: { $in: [...ids] } }, { session })).deletedCount
 }
 
+/** Vale o lead gravado em cada fato: o compromisso pode já ter mudado de lead. Os fatos de outros leads continuam na fila. */
+async function eraseAppointmentFacts(company: Types.ObjectId, leads: readonly Types.ObjectId[], session?: ClientSession): Promise<void> {
+    const touched = (await Appointment.find({ companyId: company, "marketing.fatos.leadId": { $in: [...leads] } }, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
+    if (touched.length === 0) return
+    const where = { companyId: company, _id: { $in: touched.map((item) => item._id) } }
+    // Soltar a reserva faz quem estiver processando reler a lista.
+    await Appointment.updateMany(where, { $pull: { "marketing.fatos": { leadId: { $in: [...leads] } } }, $set: { "marketing.token": null, "marketing.reservadaAte": null } }, { session, ...QUEUE_WRITE })
+    await Appointment.updateMany({ ...where, "marketing.fatos": { $size: 0 } }, { $set: { "marketing.estado": "feito" } }, { session, ...QUEUE_WRITE })
+}
+
 /** Apaga as conversões do contato e tira da fila os fatos pendentes, para nada voltar depois. */
 export async function eraseConversions(companyId: string, contact: Pick<IContact, "_id" | "clientId">, session?: ClientSession): Promise<number> {
     const company = new Types.ObjectId(companyId)
     const leadIds = await leadsOfContact(company, contact, session)
     const docs = (await MarketingConversion.find(contactConversions(company, contact._id, leadIds), "_id leadId", { session }).lean()) as Array<Pick<IMarketingConversion, "_id" | "leadId">>
-    const pending = { companyId: company, leadId: { $in: [...leadIds, ...docs.map((doc) => doc.leadId)] }, "marketing.estado": "pendente" }
+    const current = [...leadIds, ...docs.map((doc) => doc.leadId)]
+    const absorbed = (await Lead.find({ companyId: company, _id: { $in: current } }, "leadsAbsorvidos", { session }).lean()) as Array<Pick<ILead, "leadsAbsorvidos">>
+    const leads = [...current, ...absorbed.flatMap((lead) => lead.leadsAbsorvidos ?? [])]
     const $set = { "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null }
-    await LeadEvent.updateMany(pending, { $set }, { session })
-    await Appointment.updateMany(pending, { $set: { ...$set, "marketing.fatos": [] } }, { session, ...QUEUE_WRITE })
+    await LeadEvent.updateMany({ companyId: company, leadId: { $in: leads }, "marketing.estado": "pendente" }, { $set }, { session })
+    await eraseAppointmentFacts(company, leads, session)
     return deleteConversions(docs.map((doc) => doc._id), session)
 }

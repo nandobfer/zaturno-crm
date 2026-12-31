@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Types } from 'mongoose'
 import { PROCESSING } from '@/features/marketing/conversions/constants'
-import { AVAILABLE_MODES, destinationKey, LOCAL_DESTINATION } from '@/features/marketing/conversions/destination-contract'
+import { assessForDestination, AVAILABLE_MODES, destinationKey, LOCAL_CONNECTOR, LOCAL_DESTINATION } from '@/features/marketing/conversions/destination-contract'
 import { eventCreateSchema, eventUpdateSchema } from '@/features/marketing/conversions/schemas'
 import { assessEligibility, type EligibilityInput } from '@/features/marketing/conversions/services/conversion-eligibility'
 import { resolveReference } from '@/features/marketing/conversions/services/event-options-service'
@@ -88,6 +88,17 @@ describe('novas tentativas e destino', () => {
   it('só a simulação está disponível e a conta faz parte do destino', () => {
     expect(AVAILABLE_MODES).toEqual(['simulacao'])
     expect(destinationKey({ ...LOCAL_DESTINATION, contaId: 'a' })).not.toBe(destinationKey({ ...LOCAL_DESTINATION, contaId: 'b' }))
+  })
+})
+
+describe('avaliação comum aos destinos', () => {
+  const facts = { impedimentos: [], consentimentos: [], sinais: ['contato' as const], ocorridaEm: at(1), now: at(8) }
+  it('prazo e sinais mínimos de cada destino entram na elegibilidade', () => {
+    const strict = { prazoDias: 7, sinaisMinimos: ['contato', 'origem_publicitaria'] as const, ajustes: [] }
+    expect(assessForDestination(strict, facts)).toMatchObject({ elegivel: false, sinaisAusentes: ['origem_publicitaria'], prazo: { limiteEm: at(8), expirado: true } })
+    expect(assessForDestination({ ...strict, prazoDias: 8, sinaisMinimos: ['contato'] }, facts)).toMatchObject({ elegivel: true, sinaisAusentes: [], prazo: { expirado: false } })
+    expect(assessForDestination(LOCAL_CONNECTOR.capacidades, { ...facts, sinais: [] })).toMatchObject({ elegivel: true, prazo: { limiteEm: null, expirado: false } })
+    expect(assessForDestination(LOCAL_CONNECTOR.capacidades, { ...facts, impedimentos: ['atribuicao_ausente'] }).elegivel).toBe(false)
   })
 })
 

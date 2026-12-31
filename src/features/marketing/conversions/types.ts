@@ -38,6 +38,9 @@ export interface ConversionEventVersionDto {
     versao: number
     nome: string
     descricao: string
+    /** Chave estável da coluna ou do tipo e o nome que tinha quando a versão foi gravada. */
+    referencia: string | null
+    referenciaNome: string | null
     resumo: string
     ativo: boolean
     inicio: string
@@ -52,7 +55,7 @@ export interface ConversionDto {
     /** De onde veio o fato, em linguagem comercial. */
     origemFato: string
     ocorridaEm: string
-    /** Compromisso: data prevista para a realização (só para quem usa a Agenda). */
+    /** Compromisso: data prevista para a realização. */
     previstaPara: string | null
     /** Ausente para quem não vê cotações. */
     valor?: number | null

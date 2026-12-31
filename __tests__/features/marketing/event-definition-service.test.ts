@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   versionCreate: vi.fn(),
   versionUpdate: vi.fn(),
+  versions: [] as Array<Record<string, unknown>>,
+  colunas: [] as Array<Record<string, unknown>>,
   audit: vi.fn(),
   published: vi.fn(),
   plan: { available: true, reason: null as string | null },
@@ -25,17 +27,17 @@ vi.mock('@/lib/db/models/User', () => ({ User: { find: () => chain([]) } }))
 vi.mock('@/lib/db/models/MarketingEventDefinition', () => ({
   MarketingEventDefinition: { findOne: (filter: { companyId: unknown }) => chain(mocks.doc && String(mocks.doc.companyId) === String(filter.companyId) ? mocks.doc : null), find: () => chain(mocks.doc ? [mocks.doc] : []), create: mocks.create, updateOne: mocks.update },
 }))
-vi.mock('@/lib/db/models/MarketingEventVersion', () => ({ MarketingEventVersion: { create: mocks.versionCreate, updateOne: mocks.versionUpdate } }))
+vi.mock('@/lib/db/models/MarketingEventVersion', () => ({ MarketingEventVersion: { create: mocks.versionCreate, find: () => chain(mocks.versions), findOneAndUpdate: (...args: unknown[]) => chain(mocks.versionUpdate(...args)) } }))
 vi.mock('@/features/marketing/services/access', () => ({ assertCanReadSettings: vi.fn(), assertCanConfigureMarketing: vi.fn() }))
 vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated: mocks.published }))
 vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: async () => mocks.plan }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => ({ impedimento: mocks.impedimento }) }))
 vi.mock('@/features/marketing/conversions/services/event-options-service', async (original) => ({
   ...(await original<object>()),
-  loadEventOptions: async () => ({ coluna: [{ id: 'col-a', nome: 'Qualificados', disponivel: true, motivo: null }], tipo_compromisso: [] }),
+  loadEventOptions: async () => ({ coluna: mocks.colunas, tipo_compromisso: [] }),
 }))
 
-import { createEvent, listEvents, updateEvent } from '@/features/marketing/conversions/services/event-definition-service'
+import { createEvent, listEventVersions, listEvents, updateEvent } from '@/features/marketing/conversions/services/event-definition-service'
 
 const COMPANY = '64b000000000000000000001'
 const ctx = (companyId = COMPANY) => ({ companyId, auth: { userId: 'u', authId: 'a' } }) as never
@@ -45,6 +47,9 @@ const stored = (extra = {}) => ({ _id: new Types.ObjectId(), companyId: new Type
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.doc = null
+  mocks.versions = []
+  mocks.colunas = [{ id: 'col-a', nome: 'Qualificados', disponivel: true, motivo: null }]
+  mocks.versionUpdate.mockReturnValue(null)
   mocks.plan = { available: true, reason: null }
   mocks.impedimento = null
   mocks.update.mockResolvedValue({ matchedCount: 1 })
@@ -86,6 +91,26 @@ describe('eventos comerciais', () => {
     expect((await listEvents(ctx())).eventos[0]).toMatchObject({ situacao: 'atencao', referenciaNome: null })
     await expect(updateEvent(ctx(), id, { versao: 2, nome: 'Outro' }, NOW)).rejects.toMatchObject({ status: 422, code: 'MARKETING_EVENT_REFERENCE' })
     expect(await updateEvent(ctx(), id, { versao: 2, ativo: false }, NOW)).toMatchObject({ situacao: 'desativado' })
+  })
+
+  it('a versão guarda o nome da coluna da época, mesmo depois de renomear ou remover', async () => {
+    mocks.doc = stored()
+    const id = String(mocks.doc._id)
+    const lastVersion = () => (mocks.versionCreate.mock.calls.at(-1)![0] as Array<Record<string, unknown>>)[0]!
+    await updateEvent(ctx(), id, { versao: 2, nome: 'Bom lead' }, NOW)
+    const saved = lastVersion()
+    expect(saved).toMatchObject({ referencia: 'col-a', referenciaNome: 'Qualificados' })
+
+    for (const colunas of [[{ id: 'col-a', nome: 'Renomeada', disponivel: true, motivo: null }], []]) {
+      mocks.colunas = colunas
+      mocks.versions = [saved]
+      const [version] = await listEventVersions(ctx(), id)
+      expect(version).toMatchObject({ referencia: 'col-a', referenciaNome: 'Qualificados', resumo: expect.stringContaining('“Qualificados”') })
+    }
+    // Desativar com a coluna já removida mantém o último nome conhecido.
+    mocks.versionUpdate.mockReturnValue(saved)
+    await updateEvent(ctx(), id, { versao: 2, ativo: false }, NOW)
+    expect(lastVersion()).toMatchObject({ ativo: false, referenciaNome: 'Qualificados' })
   })
 
   it('plano sem Marketing não cria, mas deixa desativar; de outra empresa, 404', async () => {

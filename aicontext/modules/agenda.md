@@ -149,4 +149,4 @@ restrita e `settings.portfolio.*` para quem já tem alguma `settings.*.edit|mana
 
 ## Conversões do Marketing (ZC-95)
 
-Compromisso vinculado a um lead guarda em `Appointment.marketing.fatos` o agendamento, o reagendamento, a troca de tipo ou de lead e o cancelamento, na mesma gravação. A rotina `marketing-conversoes` lê e esvazia essa lista. Mudar só o responsável ou as observações não gera fato. Ver `marketing-conversions.md`.
+Compromisso vinculado a um lead guarda em `Appointment.marketing.fatos` o agendamento, o reagendamento, a troca de tipo ou de lead e o cancelamento, na mesma gravação. A rotina `marketing-conversoes` lê e esvazia essa lista. Cancelar, reagendar ou trocar tipo ou lead sobre uma leitura antiga responde 409 `STALE_APPOINTMENT`. Mudar só o responsável ou as observações não gera fato. Ver `marketing-conversions.md`.

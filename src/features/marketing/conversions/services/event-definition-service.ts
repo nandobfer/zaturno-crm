@@ -96,12 +96,14 @@ export async function listEventVersions(ctx: CompanyContext, eventId: string): P
     assertCanReadSettings(ctx)
     const definition = await findDefinition(ctx.companyId, eventId)
     const docs = (await MarketingEventVersion.find({ companyId: definition.companyId, definitionId: definition._id }).sort({ versao: -1 }).lean()) as IMarketingEventVersion[]
-    const [options, names] = await Promise.all([loadEventOptions(ctx), namesOf(docs.map((doc) => doc.autor))])
+    const names = await namesOf(docs.map((doc) => doc.autor))
     return docs.map((doc) => ({
         versao: doc.versao,
         nome: doc.nome,
         descricao: doc.descricao,
-        resumo: ruleSummary(doc.acontecimento, resolveReference(options, doc.acontecimento, doc.referencia).nome),
+        referencia: doc.referencia,
+        referenciaNome: doc.referenciaNome ?? null,
+        resumo: ruleSummary(doc.acontecimento, doc.referenciaNome ?? null),
         ativo: doc.ativo,
         inicio: doc.inicio.toISOString(),
         fim: doc.fim?.toISOString() ?? null,
@@ -114,9 +116,11 @@ async function assertPlan(companyId: string, now: Date): Promise<void> {
     if (!plan.available) throw new DomainError(409, plan.reason!, "MARKETING_PLAN_UNAVAILABLE")
 }
 
-async function assertReference(ctx: CompanyContext, acontecimento: ConversionFact, referencia: string | null): Promise<void> {
-    const { problema } = resolveReference(await loadEventOptions(ctx), acontecimento, referencia)
-    if (problema) throw fieldDomainError(422, problema, "MARKETING_EVENT_REFERENCE", "referencia")
+/** `exigida` recusa a referência que não funciona. Devolve o nome atual, para a versão guardar. */
+async function referenceName(ctx: CompanyContext, acontecimento: ConversionFact, referencia: string | null, exigida: boolean): Promise<string | null> {
+    const { nome, problema } = resolveReference(await loadEventOptions(ctx), acontecimento, referencia)
+    if (problema && exigida) throw fieldDomainError(422, problema, "MARKETING_EVENT_REFERENCE", "referencia")
+    return nome
 }
 
 async function settle(ctx: CompanyContext, doc: IMarketingEventDefinition, antes: EventRule | null): Promise<ConversionEventDto> {
@@ -140,13 +144,13 @@ export async function createEvent(ctx: CompanyContext, input: EventCreateData, n
     await assertCanConfigureMarketing(ctx)
     await assertPlan(ctx.companyId, now)
     const rule = { ...ruleOf(input), referencia: REFERENCE_OF[input.acontecimento] ? input.referencia : null }
-    await assertReference(ctx, rule.acontecimento, rule.referencia)
+    const referenciaNome = await referenceName(ctx, rule.acontecimento, rule.referencia, true)
     const companyId = new Types.ObjectId(ctx.companyId)
     const autor = ctx.auth.userId
     const doc: IMarketingEventDefinition = { _id: new Types.ObjectId(), companyId, chave: randomUUID(), ...rule, versao: 1, createdBy: autor, createdAt: now, updatedBy: autor, updatedAt: now }
     await inTransaction(async (session) => {
         await MarketingEventDefinition.create([doc], { session })
-        await MarketingEventVersion.create([{ companyId, definitionId: doc._id, versao: 1, ...rule, inicio: now, fim: null, autor }], { session })
+        await MarketingEventVersion.create([{ companyId, definitionId: doc._id, versao: 1, ...rule, referenciaNome, inicio: now, fim: null, autor }], { session })
     })
     return settle(ctx, doc, null)
 }
@@ -167,15 +171,18 @@ export async function updateEvent(ctx: CompanyContext, eventId: string, input: E
     if (RULE_FIELDS.every((field) => rule[field] === current[field])) return present(ctx, current)
     if (rule.ativo) await assertPlan(ctx.companyId, now)
     // Desativar é sempre possível, mesmo com a referência quebrada.
-    if (rule.ativo || acontecimento !== current.acontecimento || rule.referencia !== current.referencia) await assertReference(ctx, acontecimento, rule.referencia)
+    const remapped = acontecimento !== current.acontecimento || rule.referencia !== current.referencia
+    const currentName = await referenceName(ctx, acontecimento, rule.referencia, rule.ativo || remapped)
     const versao = current.versao + 1
     const { companyId } = current
     const autor = ctx.auth.userId
     await inTransaction(async (session) => {
         const saved = await MarketingEventDefinition.updateOne({ _id: current._id, companyId, versao: current.versao }, { $set: { ...rule, versao, updatedBy: autor, updatedAt: now } }, { session })
         if (saved.matchedCount === 0) throw conflict()
-        await MarketingEventVersion.updateOne({ companyId, definitionId: current._id, versao: current.versao }, { $set: { fim: now } }, { session })
-        await MarketingEventVersion.create([{ companyId, definitionId: current._id, versao, ...rule, inicio: now, fim: null, autor }], { session })
+        const previous = (await MarketingEventVersion.findOneAndUpdate({ companyId, definitionId: current._id, versao: current.versao }, { $set: { fim: now } }, { session }).lean()) as IMarketingEventVersion | null
+        // Referência já removida: segue o último nome conhecido.
+        const referenciaNome = currentName ?? (remapped ? null : (previous?.referenciaNome ?? null))
+        await MarketingEventVersion.create([{ companyId, definitionId: current._id, versao, ...rule, referenciaNome, inicio: now, fim: null, autor }], { session })
     })
     return settle(ctx, { ...current, ...rule, versao, updatedBy: autor, updatedAt: now }, ruleOf(current))
 }

@@ -12,6 +12,18 @@ const DAY = 86_400_000
 const BASE = Date.now() - 120 * MINUTE
 const at = (minute: number) => new Date(BASE + minute * MINUTE)
 
+const hooks = vi.hoisted(() => ({ beforeTransaction: null as (() => Promise<unknown>) | null }))
+vi.mock('@/lib/db/transaction', async (original) => {
+  const real = await original<typeof import('@/lib/db/transaction')>()
+  const inTransaction: typeof real.inTransaction = async (run) => {
+    const hook = hooks.beforeTransaction
+    hooks.beforeTransaction = null
+    await hook?.()
+    return real.inTransaction(run)
+  }
+  return { ...real, inTransaction }
+})
+vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
@@ -27,15 +39,24 @@ import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
 import { MarketingConversionAttempt } from '@/lib/db/models/MarketingConversionAttempt'
 import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
 import { MarketingConversionRevision } from '@/lib/db/models/MarketingConversionRevision'
+import { MarketingEventDefinition } from '@/lib/db/models/MarketingEventDefinition'
 import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
+import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { Quote } from '@/lib/db/models/Quote'
 import { conversionIndexPlan, marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
 import { inTransaction } from '@/lib/db/transaction'
+import type { ILead } from '@/lib/db/models/Lead'
+import type { IMarketingConversion } from '@/lib/db/models/MarketingConversion'
 import type { CompanyContext } from '@/lib/auth/context'
+import { DEFAULT_FUNNEL_BOARD } from '@/features/funnel/board'
+import { moveScopedLead } from '@/features/funnel/services/lead-service'
 import { createLead } from '@/features/funnel/services/lead-creation-service'
 import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
 import { newMarker } from '@/features/marketing/conversions/marker'
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
+import { buildDeliveryRequest, evaluateForDestination } from '@/features/marketing/conversions/services/delivery-request'
+import { LOCAL_CONNECTOR } from '@/features/marketing/conversions/destination-contract'
 import { getLeadConversion, listLeadConversions } from '@/features/marketing/conversions/services/conversion-query'
 import { simulateLeadConversion } from '@/features/marketing/conversions/services/conversion-preview'
 import { processLeadEvent } from '@/features/marketing/conversions/services/lead-facts'
@@ -47,8 +68,26 @@ import { eraseContactMarketing } from '@/features/marketing/services/privacy-ser
 import { runMarketingRoutine } from '@/features/marketing/services/retention-service'
 
 const companyId = new Types.ObjectId()
-const ctxOf = (company = companyId, denied: string[] = []) =>
-  ({ companyId: String(company), auth: { userId: String(new Types.ObjectId()), authId: 'a' }, can: (key: string) => !denied.includes(key), scopedFilter: async () => ({ companyId: company }) }) as unknown as CompanyContext
+const ctxOf = (company = companyId, denied: string[] = [], userId = String(new Types.ObjectId())) =>
+  ({
+    companyId: String(company), auth: { userId, subjectId: userId, authId: 'a', user: { nome: 'Ana' } }, can: (key: string) => !denied.includes(key),
+    scopedFilter: async () => ({ companyId: company }), scope: async () => ({ allowed: true, dimensions: {} }),
+  }) as unknown as CompanyContext
+
+async function seedDefinition(acontecimento: string, referencia: string | null = null) {
+  const _id = await seedVersion(acontecimento, referencia)
+  await MarketingEventDefinition.collection.insertOne({ _id, companyId, chave: String(_id), nome: 'Evento', descricao: '', acontecimento, referencia, ativo: true, versao: 1, createdBy: 'a', updatedBy: 'a', createdAt: at(0), updatedAt: at(0) } as never)
+  return _id
+}
+
+async function seedQuote(leadId: Types.ObjectId, subtotals: number[]) {
+  const itens = subtotals.map((subtotal, index) => ({ _id: new Types.ObjectId(), descricao: `Item ${index}`, unidade: 'un', quantidade: 1, precoUnitario: subtotal, subtotal, aceito: null }))
+  const _id = new Types.ObjectId()
+  await Quote.collection.insertOne({ _id, companyId, leadId, clientId: new Types.ObjectId(), codigo: String(_id), itens, total: subtotals.reduce((sum, value) => sum + value, 0), moeda: 'BRL', status: 'aberta', itensAlteradosEm: null, createdAt: at(1) } as never)
+  return { _id, itens: itens.map((item) => String(item._id)) }
+}
+const convert = async (leadId: Types.ObjectId, itensAceitos: string[]) =>
+  moveScopedLead(ctxOf(), (await Lead.findById(leadId).lean()) as ILead, { etapa: 'convertido', caminho: 'card', itensAceitos } as never, { board: DEFAULT_FUNNEL_BOARD, publish: false })
 
 async function seedVersion(acontecimento: string, referencia: string | null = null, extra: Record<string, unknown> = {}) {
   const definitionId = new Types.ObjectId()
@@ -164,6 +203,124 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
     expect(await MarketingConversionAttempt.countDocuments({ conversionId: after!._id })).toBe(2)
   })
 
+  it('converter de verdade com parte dos itens gera uma venda pelo total aceito, na data do aceite', async () => {
+    await seedVersion('venda')
+    const leadId = await seedLead({ etapa: 'venda_quente', contactId: await seedContact() })
+    const quote = await seedQuote(leadId, [800, 450, 600])
+    await convert(leadId, quote.itens.slice(0, 2))
+    await runConversionsRoutine()
+    await runConversionsRoutine(new Date(Date.now() + 5 * MINUTE))
+    const stored = (await Quote.findById(quote._id).lean())!
+    expect(stored).toMatchObject({ status: 'aceita', total: 1250 })
+    const { itens, total } = await listLeadConversions(ctxOf(), String(leadId), { page: 1, limit: 10 })
+    expect(total).toBe(1)
+    expect(itens[0]).toMatchObject({ acontecimento: 'venda', valor: 1250, moeda: 'BRL', ocorridaEm: stored.aceitaEm!.toISOString(), situacao: 'simulado', revisao: 1 })
+  })
+
+  it('cotação editada entre o cálculo e o aceite devolve conflito e desfaz o movimento', async () => {
+    await seedVersion('venda')
+    const leadId = await seedLead({ etapa: 'venda_quente' })
+    const quote = await seedQuote(leadId, [100, 50])
+    hooks.beforeTransaction = () => Quote.collection.updateOne({ _id: quote._id }, { $set: { 'itens.0.subtotal': 200, total: 250, itensAlteradosEm: new Date() } })
+    await expect(convert(leadId, quote.itens.slice(0, 1))).rejects.toMatchObject({ status: 409, code: 'STALE_QUOTE' })
+    expect(await Lead.findById(leadId).lean()).toMatchObject({ etapa: 'venda_quente' })
+    expect(await Quote.findById(quote._id).lean()).toMatchObject({ status: 'aberta', total: 250 })
+    expect(await LeadEvent.countDocuments({})).toBe(0)
+    await convert(leadId, quote.itens.slice(0, 1))
+    await runConversionsRoutine()
+    expect((await conversions())[0]).toMatchObject({ valor: 200 })
+  })
+
+  it('compromisso de outra pessoa não aparece no histórico nem na prévia de quem só vê a própria Agenda', async () => {
+    const definitionId = await seedDefinition('compromisso', 'reuniao')
+    const leadId = await seedLead()
+    const [ana, bruno] = [new Types.ObjectId(), new Types.ObjectId()]
+    const seed = (responsavelId: Types.ObjectId, minute: number) => Appointment.collection.insertOne({
+      companyId, leadId, tipo: 'reuniao', status: 'agendado', responsavelId, createdAt: at(minute),
+      marketing: { ...newMarker(at(minute)), fatos: [{ _id: new Types.ObjectId(), acao: 'agendado', em: at(minute), tipo: 'reuniao', leadId, inicioEm: at(500 + minute) }] },
+    } as never)
+    await seed(ana, 1)
+    await seed(bruno, 2)
+    await runConversionsRoutine()
+    const [id, page] = [String(leadId), { page: 1, limit: 10 }]
+    const own = (user: Types.ObjectId) => ctxOf(companyId, ['agenda.team'], String(user))
+    const team = await listLeadConversions(ctxOf(), id, page)
+    expect(team.total).toBe(2)
+    const mine = await listLeadConversions(own(ana), id, page)
+    expect([mine.total, mine.itens.map((item) => item.previstaPara)]).toEqual([1, [at(501).toISOString()]])
+    await expect(getLeadConversion(own(ana), id, team.itens[0]!.id)).rejects.toMatchObject({ status: 404 })
+    expect((await listLeadConversions(ctxOf(companyId, ['agenda.own', 'agenda.team']), id, page)).total).toBe(0)
+
+    expect((await simulateLeadConversion(own(ana), id, String(definitionId))).fato?.ocorridaEm).toBe(at(1).toISOString())
+    expect((await simulateLeadConversion(own(bruno), id, String(definitionId))).fato?.ocorridaEm).toBe(at(2).toISOString())
+    expect((await simulateLeadConversion(own(new Types.ObjectId()), id, String(definitionId))).fato).toBeNull()
+  })
+
+  it('prévia e rotina concordam quando o evento foi desativado e reativado depois da venda', async () => {
+    const definitionId = await seedDefinition('venda')
+    const leadId = await seedLead({ etapa: 'convertido', contactId: await seedContact() })
+    const quote = await seedQuote(leadId, [100])
+    await Quote.collection.updateOne({ _id: quote._id }, { $set: { status: 'aceita', aceitaEm: at(1) } })
+    await event(leadId, 1, { para: 'convertido', venda: sale(100) })
+    const preview = () => simulateLeadConversion(ctxOf(), String(leadId), String(definitionId))
+    expect(await preview()).toMatchObject({ situacao: 'simulado', jaRegistrado: false, anteriorAoEvento: false })
+    await MarketingEventVersion.updateOne({ definitionId, versao: 1 }, { $set: { fim: at(2) } })
+    const version = { companyId, definitionId, nome: 'Venda', acontecimento: 'venda', referencia: null, autor: 'a' }
+    await MarketingEventVersion.create([{ ...version, versao: 2, ativo: false, inicio: at(2), fim: at(3) }, { ...version, versao: 3, ativo: true, inicio: at(3), fim: null }])
+    const blocked = { situacao: 'bloqueado', impedimentos: [{ codigo: 'evento_desativado' }] }
+    expect(await preview()).toMatchObject({ ...blocked, jaRegistrado: false })
+    await runConversionsRoutine()
+    expect((await conversions())[0]).toMatchObject({ situacao: 'bloqueado', impedimentos: ['evento_desativado'] })
+    expect(await preview()).toMatchObject({ ...blocked, jaRegistrado: true })
+  })
+
+  it('parada ao registrar a última falha não perde a conversão: a retomada conclui tudo junto', async () => {
+    await seedVersion('venda')
+    const leadId = await seedLead({ contactId: await seedContact() })
+    await event(leadId, 1, { para: 'convertido', venda: sale(100) })
+    const broken = vi.spyOn(MarketingInteraction, 'findOne').mockImplementation(() => { throw new Error('indisponível') })
+    const attempt = vi.spyOn(MarketingConversionAttempt, 'create')
+    try {
+      await runConversionsRoutine()
+      await MarketingConversionDelivery.collection.updateMany({}, { $set: { 'marketing.tentativas': 19, 'marketing.proximaEm': at(1) } })
+      attempt.mockRejectedValueOnce(new Error('queda') as never)
+      await runConversionsRoutine()
+      expect(await MarketingConversionDelivery.findOne({}).lean()).toMatchObject({ situacao: 'pendente', marketing: { estado: 'pendente', tentativas: 19 } })
+      expect((await conversions())[0]).toMatchObject({ situacao: 'pendente' })
+      await MarketingConversionDelivery.collection.updateMany({}, { $set: { 'marketing.reservadaAte': at(1) } })
+      await runConversionsRoutine()
+    } finally {
+      broken.mockRestore()
+      attempt.mockRestore()
+    }
+    expect(await MarketingConversionDelivery.findOne({}).lean()).toMatchObject({ situacao: 'falha', marketing: { estado: 'falha', tentativas: 20 } })
+    expect((await conversions())[0]).toMatchObject({ situacao: 'falha' })
+    expect((await MarketingConversionAttempt.find({}).sort({ numero: 1 }).lean()).map((item) => [item.numero, item.resultado])).toEqual([[1, 'pendente'], [20, 'falha']])
+  })
+
+  it('o pedido entregue ao destino leva consentimento e histórico, e a revalidação percebe a revogação', async () => {
+    await seedVersion('venda')
+    const contactId = await seedContact()
+    const leadId = await seedLead({ contactId })
+    await event(leadId, 1, { para: 'convertido', venda: sale(100) })
+    await runConversionsRoutine()
+    const [conversion] = (await conversions()) as unknown as IMarketingConversion[]
+    const delivery = (await MarketingConversionDelivery.findOne({}).lean())!
+    const policy = await getRetentionPolicy()
+    const context = { availability: { impedimento: null, ativadoEm: at(-60), finalidades: ['atribuicao', 'compartilhamento'] }, policy, now: new Date() }
+    const evaluation = await evaluateForDestination(conversion!, (await Lead.findById(leadId).lean()) as ILead, LOCAL_CONNECTOR, context)
+    const request = await buildDeliveryRequest(delivery, conversion!, evaluation, LOCAL_CONNECTOR, context)
+    expect(request).toMatchObject({
+      envelope: { identidade: { ocorrenciaId: String(conversion!._id), revisao: 1 }, valor: { total: 100, moeda: 'BRL' } },
+      avaliacao: { elegivel: true, consentimentos: [{ finalidade: 'atribuicao' }, { finalidade: 'compartilhamento' }] },
+      execucao: { modo: 'simulacao', historico: [{ numero: 1, resultado: 'simulado' }] },
+    })
+    await inTransaction((session) => endAuthorizations({ companyId: String(companyId), contactId, finalidade: 'compartilhamento', ate: new Date(), em: new Date(), por: 'a', policy }, session))
+    expect(await request.revalidar()).toMatchObject({ elegivel: false, impedimentos: ['compartilhamento_ausente'] })
+    await MarketingConversion.updateOne({ _id: conversion!._id }, { $set: { vigente: false } })
+    expect(await request.revalidar()).toBeNull()
+  })
+
   it('dois fatos iguais processados ao mesmo tempo gravam uma venda só', async () => {
     await seedVersion('venda')
     const leadId = await seedLead()
@@ -241,6 +398,32 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
     expect(await eraseContactMarketing(ctxOf(), String(contactId))).toMatchObject({ conversoes: 1 })
     await runConversionsRoutine(new Date(Date.now() + 5 * MINUTE))
     for (const model of [MarketingConversion, MarketingConversionRevision, MarketingConversionDelivery, MarketingConversionAttempt]) expect(await model.countDocuments({})).toBe(0)
+  })
+
+  it('eliminar alcança o compromisso já desvinculado e preserva o fato do lead de outro contato', async () => {
+    await seedVersion('compromisso', 'reuniao')
+    const contactId = await seedContact()
+    const absorbed = new Types.ObjectId()
+    const [mine, other] = [await seedLead({ contactId, leadsAbsorvidos: [absorbed] }), await seedLead({ contactId: await seedContact() })]
+    const fact = (acao: string, minute: number, leadId: Types.ObjectId | null) => ({ _id: new Types.ObjectId(), acao, em: at(minute), tipo: 'reuniao', leadId, inicioEm: at(600) })
+    const seed = (leadId: Types.ObjectId | null, ...fatos: object[]) => Appointment.collection.insertOne({ companyId, leadId, tipo: 'reuniao', status: 'agendado', marketing: { ...newMarker(at(1)), fatos } } as never)
+    await seed(null, fact('agendado', 1, mine), fact('alterado', 2, null))
+    await seed(null, fact('agendado', 1, absorbed))
+    await seed(other, fact('agendado', 1, mine), fact('alterado', 3, other))
+    await eraseContactMarketing(ctxOf(), String(contactId))
+    await runConversionsRoutine(new Date(Date.now() + 5 * MINUTE))
+    expect((await conversions()).map((item) => [String(item.leadId), item.ocorridaEm.getTime()])).toEqual([[String(other), at(3).getTime()]])
+    expect(await MarketingConversionRevision.countDocuments({})).toBe(1)
+    expect(await Appointment.countDocuments({ 'marketing.estado': 'pendente' })).toBe(0)
+  })
+
+  it('fatos do compromisso seguem a ordem das gravações, mesmo com relógios trocados', async () => {
+    await seedVersion('compromisso', 'reuniao')
+    const leadId = await seedLead()
+    const fact = (acao: string, minute: number) => ({ _id: new Types.ObjectId(), acao, em: at(minute), tipo: 'reuniao', leadId, inicioEm: at(600) })
+    await Appointment.collection.insertOne({ companyId, leadId, tipo: 'reuniao', status: 'cancelado', marketing: { ...newMarker(at(1)), fatos: [fact('alterado', 3), fact('cancelado', 2)] } } as never)
+    await runConversionsRoutine()
+    expect(await conversions()).toMatchObject([{ vigente: false, situacao: 'cancelado' }])
   })
 
   it('evento desativado antes da avaliação bloqueia o que estava pendente', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { marketingTools } from '@/features/mcp/tools/marketing'
 import { MCP_TOOLS } from '@/features/mcp/tools'
 import type { RouteToolDef } from '@/features/mcp/tools/define'
+import { personCanUse } from '@/features/mcp/server/tool-executor'
 import { toolDescriptor } from '@/features/mcp/server/handler'
 
 /** ZC-93: as ferramentas de Marketing espelham as rotas reais; as que mudam autorização ou apagam dado são destrutivas. */
@@ -10,10 +11,10 @@ const CONTACT = '/[slug]/contacts/[contactId]/marketing'
 const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
 const EXPECTED = [
-  ['marketing_eventos_listar', 'read', '', `GET ${EVENTS}`],
-  ['marketing_eventos_opcoes', 'read', '', `GET ${EVENTS}/options`],
-  ['marketing_evento_ler', 'read', '', `GET ${EVENTS}/[eventId]`],
-  ['marketing_evento_versoes', 'read', '', `GET ${EVENTS}/[eventId]/versions`],
+  ['marketing_eventos_listar', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}`],
+  ['marketing_eventos_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/options`],
+  ['marketing_evento_ler', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/[eventId]`],
+  ['marketing_evento_versoes', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/[eventId]/versions`],
   ['marketing_evento_criar', 'destructive', 'marketing.configure', `POST ${EVENTS}`],
   ['marketing_evento_alterar', 'destructive', 'marketing.configure', `PATCH ${EVENTS}/[eventId]`],
   ['marketing_conversoes_listar', 'read', 'marketing.view', `GET ${CONVERSIONS}`],
@@ -39,6 +40,14 @@ describe('ferramentas de Marketing', () => {
       expect(MCP_TOOLS).toContain(item)
       expect(item.dominio).toBe('marketing')
     }
+  })
+
+  it('a consulta dos eventos só é oferecida a quem vê ou configura o Marketing (ZC-95)', () => {
+    const offered = (...granted: string[]) => {
+      const auth = { canAny: (keys: readonly string[]) => keys.some((key) => granted.includes(key)) } as never
+      return ['marketing_eventos_listar', 'marketing_eventos_opcoes', 'marketing_evento_ler', 'marketing_evento_versoes'].filter((name) => personCanUse(tool(name), auth)).length
+    }
+    expect([offered('marketing.view'), offered('marketing.configure'), offered('funnel.view'), offered()]).toEqual([4, 4, 0, 0])
   })
 
   it('os prazos globais exigem a permissão da integração, também na execução', async () => {

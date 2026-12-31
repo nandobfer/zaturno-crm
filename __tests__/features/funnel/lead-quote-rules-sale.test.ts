@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ claimSale: vi.fn(), quoteAccept: vi.fn(), cancelOpenQuotes: vi.fn() }))
+const mocks = vi.hoisted(() => ({ claimSale: vi.fn(), quoteAccept: vi.fn(), quoteCount: vi.fn(), cancelOpenQuotes: vi.fn() }))
 
 const chain = (value: unknown) => {
   const query = { select: () => query, lean: () => Promise.resolve(value) }
   return query
 }
 
-vi.mock('@/lib/db/models/Quote', () => ({ Quote: { findOneAndUpdate: (...args: unknown[]) => chain(mocks.quoteAccept(...args)), find: () => chain([]), countDocuments: vi.fn() } }))
+vi.mock('@/lib/db/models/Quote', () => ({ Quote: { findOneAndUpdate: (...args: unknown[]) => chain(mocks.quoteAccept(...args)), find: () => chain([]), countDocuments: mocks.quoteCount } }))
 vi.mock('@/lib/db/models/Proposal', () => ({ Proposal: { find: () => chain([]), updateOne: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/features/funnel/services/quote-lifecycle', () => ({ cancelOpenQuotes: mocks.cancelOpenQuotes }))
@@ -26,17 +26,22 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('converter o lead — Fechou a venda (issue #86)', () => {
   it('a conversão leva o cliente sem dono ao responsável do lead', async () => {
-    await applyQuoteRules(companyCtx(['vendedor']), lead, { kind: 'convert', acceptedId: new Types.ObjectId(), recusados: [], total: null })
+    await applyQuoteRules(companyCtx(['vendedor']), lead, { kind: 'convert', acceptedId: new Types.ObjectId(), revisao: { total: 0, itensAlteradosEm: null }, recusados: [], total: null })
     expect(mocks.claimSale).toHaveBeenCalledWith(expect.anything(), { clientId: CLIENT, responsavelId: MARIA })
   })
 
   it('a aceitação devolve a cotação com o total gravado e a moeda, para o fato da venda (ZC-95)', async () => {
     const acceptedId = new Types.ObjectId()
     mocks.quoteAccept.mockReturnValue({ _id: acceptedId, total: 640 })
-    const plan = { kind: 'convert' as const, acceptedId, recusados: [{ _id: new Types.ObjectId() }] as never, total: 640 }
+    const plan = { kind: 'convert' as const, acceptedId, revisao: { total: 900, itensAlteradosEm: null }, recusados: [{ _id: new Types.ObjectId() }] as never, total: 640 }
     expect(await acceptQuote(companyCtx(['vendedor']), plan, new Date())).toEqual({ quoteId: acceptedId, valor: 640, moeda: 'BRL' })
+    expect(mocks.quoteAccept.mock.calls[0]![0]).toMatchObject({ status: 'aberta', total: 900, itensAlteradosEm: null })
     mocks.quoteAccept.mockReturnValue(null)
+    mocks.quoteCount.mockResolvedValue(0)
     await expect(acceptQuote(companyCtx(['vendedor']), plan, new Date())).rejects.toMatchObject({ code: 'QUOTE_NOT_OPEN' })
+    // Ainda aberta, mas com itens ou preços diferentes dos usados no cálculo.
+    mocks.quoteCount.mockResolvedValue(1)
+    await expect(acceptQuote(companyCtx(['vendedor']), plan, new Date())).rejects.toMatchObject({ status: 409, code: 'STALE_QUOTE' })
   })
 
   it('perder ou voltar de etapa não mexe no dono', async () => {

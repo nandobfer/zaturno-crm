@@ -2,7 +2,6 @@ import type { Types } from "mongoose"
 import { Appointment, type IAppointment } from "@/lib/db/models/Appointment"
 import type { ILead } from "@/lib/db/models/Lead"
 import { LeadEvent, type ILeadEvent } from "@/lib/db/models/LeadEvent"
-import { MarketingEventVersion } from "@/lib/db/models/MarketingEventVersion"
 import type { IMarketingEventDefinition } from "@/lib/db/models/MarketingEventDefinition"
 import { Quote, type IQuote } from "@/lib/db/models/Quote"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -11,13 +10,15 @@ import { getRetentionPolicy } from "../../services/policy-service"
 import { CONVERSION_CURRENCY, type Impediment } from "../constants"
 import type { ConversionSimulationDto } from "../types"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
+import { matchingVersions } from "../utils/event-matching"
 import { factOrigin, ruleSummary } from "../utils/rule-summary"
 import { marketingAvailability } from "./availability"
 import { assessEligibility, loadLeadSignals } from "./conversion-eligibility"
-import { impedimentDtos, interactionLabel, money, openLead } from "./conversion-query"
+import { impedimentDtos, interactionLabel, money, openLead, type CommercialAccess } from "./conversion-query"
+import { isAnyEventActive } from "./event-activity"
 import { findDefinition } from "./event-definition-service"
 import { loadEventOptions, resolveReference } from "./event-options-service"
-import { ENTRY_EVENTS } from "./lead-facts"
+import { ENTRY_EVENTS, loadVersions } from "./lead-facts"
 import { findOccurrence } from "./occurrence-service"
 
 /** Simulação sob demanda: lê os registros reais e avalia. Não grava ocorrência, tentativa nem pendência. */
@@ -30,7 +31,7 @@ interface PreviewFact {
     moeda: string | null
 }
 
-async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEventDefinition): Promise<PreviewFact | null> {
+async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEventDefinition, { agenda }: CommercialAccess): Promise<PreviewFact | null> {
     const { companyId } = lead
     const none = { valor: null, moeda: null }
     const leadIds = [lead._id, ...(lead.leadsAbsorvidos ?? [])]
@@ -40,7 +41,8 @@ async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEv
         return event && { ocorridaEm: event.em, caminho: event.caminho, ...none }
     }
     if (acontecimento === "compromisso") {
-        const item = (await Appointment.findOne({ companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
+        if (!agenda) return null
+        const item = (await Appointment.findOne({ $and: [agenda, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
         return item && { ocorridaEm: item.createdAt ?? item._id.getTimestamp(), caminho: "agenda", appointmentId: item._id, ...none }
     }
     if (acontecimento === "primeira_cotacao") {
@@ -56,7 +58,7 @@ export async function simulateLeadConversion(ctx: CompanyContext, leadId: string
     const { lead, access } = await openLead(ctx, leadId)
     const definition = await findDefinition(ctx.companyId, eventId)
     const { companyId } = definition
-    const [options, availability, policy, found] = await Promise.all([loadEventOptions(ctx), marketingAvailability(ctx.companyId, now), getRetentionPolicy(), findFact(lead, definition)])
+    const [options, availability, policy, found] = await Promise.all([loadEventOptions(ctx), marketingAvailability(ctx.companyId, now), getRetentionPolicy(), findFact(lead, definition, access)])
     const evento = { id: String(definition._id), nome: definition.nome, resumo: ruleSummary(definition.acontecimento, resolveReference(options, definition.acontecimento, definition.referencia).nome) }
     if (!found) {
         const impedimentos: Impediment[] = [...(availability.impedimento ? [availability.impedimento] : []), ...(definition.ativo ? [] : (["evento_desativado"] as const))]
@@ -65,23 +67,20 @@ export async function simulateLeadConversion(ctx: CompanyContext, leadId: string
     const known = await findOccurrence(companyId, occurrenceIdentity({ acontecimento: definition.acontecimento, leadId: lead._id, referencia: definition.referencia, appointmentId: found.appointmentId }))
     const registered = known?.vigente ? known : null
     const fact = registered ? { ...found, ocorridaEm: registered.ocorridaEm, caminho: registered.caminho, valor: registered.valor, moeda: registered.moeda } : found
-    const covering = await MarketingEventVersion.exists({
-        companyId,
-        definitionId: definition._id,
-        ativo: true,
-        acontecimento: definition.acontecimento,
-        referencia: definition.referencia,
-        inicio: { $lte: fact.ocorridaEm },
-        $or: [{ fim: null }, { fim: { $gt: fact.ocorridaEm } }],
-    })
+    // A mesma resolução da rotina: os eventos que a ocorrência guarda ou guardaria, e se algum segue ativo desde o fato.
+    const eventos = registered
+        ? registered.eventos
+        : matchingVersions(await loadVersions(companyId, [definition.acontecimento]), { acontecimento: definition.acontecimento, referencia: definition.referencia, em: fact.ocorridaEm })
+    const covered = eventos.some((event) => String(event.definitionId) === String(definition._id))
+    const eventoAtivo = covered ? await isAnyEventActive({ companyId, eventos }) : definition.ativo
     const signals = await loadLeadSignals(lead, policy, now)
-    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo: definition.ativo, contactId: signals.contactId, consents: signals.consents, policy, ocorridaEm: fact.ocorridaEm, now })
+    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo, contactId: signals.contactId, consents: signals.consents, policy, ocorridaEm: fact.ocorridaEm, now })
     const attributed = autorizacoes.some((record) => record.finalidade === "atribuicao")
     return {
         evento,
         fato: { ocorridaEm: fact.ocorridaEm.toISOString(), origemFato: factOrigin(definition.acontecimento, fact.caminho), ...money(fact, access) },
         jaRegistrado: Boolean(registered),
-        anteriorAoEvento: !registered && !covering,
+        anteriorAoEvento: !registered && !covered,
         situacao: signals.origemPendente ? "pendente" : impedimentos.length > 0 ? "bloqueado" : "simulado",
         impedimentos: impedimentDtos(impedimentos),
         origemPublicitaria: attributed && signals.interacao ? interactionLabel(signals.interacao) : null,

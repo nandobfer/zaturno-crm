@@ -192,16 +192,24 @@ function factOfChange(current: IAppointment, $set: Record<string, unknown>, em: 
     return "inicioEm" in $set ? factOf("reagendado", em, next) : null
 }
 
+/** Campos retratados no fato: se um deles mudou desde a leitura, o fato calculado não vale. */
+const FACT_FIELDS = ["tipo", "leadId", "inicioEm"] as const
+
 async function applyChange(ctx: CompanyContext, current: IAppointment, $set: Record<string, unknown>, entry: IAppointmentHistoryEntry): Promise<IAppointment> {
     const fact = factOfChange(current, $set, entry.em)
     // O fato entra na fila sem tirar os anteriores; quem estava processando perde a reserva e relê tudo.
     const marker = fact ? Object.fromEntries(Object.entries(newMarker(entry.em)).map(([key, value]) => [`marketing.${key}`, value])) : {}
+    const guarded = $set.status === "cancelado" || FACT_FIELDS.some((field) => field in $set)
+    const snapshot = guarded ? { tipo: current.tipo, leadId: current.leadId ?? null, inicioEm: current.inicioEm } : {}
     const updated = (await Appointment.findOneAndUpdate(
-        { _id: current._id, companyId: ctx.companyId, status: "agendado" },
+        { _id: current._id, companyId: ctx.companyId, status: "agendado", ...snapshot },
         { $set: { ...$set, ...marker }, $push: { historico: entry, ...(fact ? { "marketing.fatos": fact } : {}) }, _auditContext: createAuditContext(ctx.auth.authId) },
         { returnDocument: "after" },
     ).lean()) as IAppointment | null
-    if (!updated) throw cancelled()
+    if (!updated) {
+        const latest = (await Appointment.findOne({ _id: current._id, companyId: ctx.companyId }).lean()) as IAppointment | null
+        throw latest?.status === "agendado" ? new DomainError(409, "O compromisso foi alterado por outra pessoa. Atualize e tente novamente.", "STALE_APPOINTMENT") : cancelled()
+    }
     return updated
 }
 

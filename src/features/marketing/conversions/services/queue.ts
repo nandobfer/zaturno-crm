@@ -57,14 +57,15 @@ export async function postpone<T extends QueueItem>(model: Model<T>, item: T, to
     await model.updateOne(held(item, token) as never, { $set: { "marketing.proximaEm": new Date(now.getTime() + PROCESSING.esperaInicialMs), "marketing.token": null, "marketing.reservadaAte": null } } as never, QUEUE_WRITE)
 }
 
-/** Registra a falha. `definitiva` = não repete mais. */
-export async function registerFailure<T extends QueueItem>(model: Model<T>, item: T, token: string, now: Date): Promise<{ tentativas: number; definitiva: boolean }> {
+/** Registra a falha. `definitiva` = não repete mais. Quem perdeu a reserva não grava. */
+export async function registerFailure<T extends QueueItem>(model: Model<T>, item: T, token: string, now: Date, session?: ClientSession): Promise<{ tentativas: number; definitiva: boolean }> {
     const tentativas = (item.marketing?.tentativas ?? 0) + 1
     const definitiva = exhausted(tentativas)
-    await model.updateOne(
+    const result = await model.updateOne(
         held(item, token) as never,
         { $set: { "marketing.tentativas": tentativas, "marketing.token": null, "marketing.reservadaAte": null, "marketing.proximaEm": nextAttemptAt(tentativas, now), ...(definitiva ? { "marketing.estado": "falha" } : {}) } } as never,
-        QUEUE_WRITE,
+        { session, ...QUEUE_WRITE },
     )
+    if (result.matchedCount === 0) throw new LostReservation()
     return { tentativas, definitiva }
 }

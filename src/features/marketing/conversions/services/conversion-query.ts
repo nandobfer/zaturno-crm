@@ -1,5 +1,6 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { Appointment } from "@/lib/db/models/Appointment"
 import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt, type IMarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
@@ -8,6 +9,7 @@ import { MarketingConversionRevision, type IMarketingConversionRevision } from "
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
+import { agendaItemFilter } from "@/features/agenda/services/agenda-access"
 import { findScopedLead } from "@/features/funnel/services/lead-access"
 import { ORIGIN_LABELS } from "../../constants"
 import { assertMarketing } from "../../services/access"
@@ -25,7 +27,8 @@ const MAX_ATTEMPTS = 50
 export interface CommercialAccess {
     /** Valores só para quem alcança as cotações deste lead. */
     valores: boolean
-    agenda: boolean
+    /** Compromissos que a pessoa vê na Agenda; `null` = não usa a Agenda. */
+    agenda: Record<string, unknown> | null
 }
 
 export async function openLead(ctx: CompanyContext, leadId: string): Promise<{ lead: ILead; access: CommercialAccess }> {
@@ -41,7 +44,8 @@ export async function openLead(ctx: CompanyContext, leadId: string): Promise<{ l
                 throw error
             },
         ))
-    return { lead, access: { valores, agenda: ctx.can("agenda.own") || ctx.can("agenda.team") } }
+    const agenda = ctx.can("agenda.own") || ctx.can("agenda.team") ? await agendaItemFilter(ctx) : null
+    return { lead, access: { valores, agenda } }
 }
 
 export const impedimentDtos = (codes: readonly Impediment[]) => codes.map((codigo) => ({ codigo, texto: IMPEDIMENT_LABELS[codigo] }))
@@ -60,7 +64,7 @@ function toDto(doc: IMarketingConversion, access: CommercialAccess, policy: Rete
         acontecimento: doc.acontecimento,
         origemFato: factOrigin(doc.acontecimento, doc.caminho),
         ocorridaEm: doc.ocorridaEm.toISOString(),
-        previstaPara: access.agenda ? (doc.previstaPara?.toISOString() ?? null) : null,
+        previstaPara: doc.previstaPara?.toISOString() ?? null,
         ...money(doc, access),
         situacao: lapsed ? "bloqueado" : doc.situacao,
         impedimentos: impedimentDtos(impedimentos),
@@ -68,17 +72,18 @@ function toDto(doc: IMarketingConversion, access: CommercialAccess, policy: Rete
     }
 }
 
-const visibleConversions = (ctx: CompanyContext, lead: Pick<ILead, "_id">, policy: RetentionPolicy, now: Date) => ({
-    companyId: new Types.ObjectId(ctx.companyId),
-    leadId: lead._id,
-    consolidadaEm: null,
-    $and: activeConditions(policy, "retencaoJornada", CONVERSION_PATHS, now),
-})
+/** Conversão de compromisso só aparece para quem vê o compromisso na Agenda: a data dela já revelaria que ele existe. */
+async function visibleConversions(ctx: CompanyContext, lead: Pick<ILead, "_id">, { agenda }: CommercialAccess, policy: RetentionPolicy, now: Date) {
+    const own = { companyId: new Types.ObjectId(ctx.companyId), leadId: lead._id, consolidadaEm: null }
+    const linked = agenda ? await MarketingConversion.distinct("appointmentId", { ...own, appointmentId: { $ne: null } }) : []
+    const allowed = agenda && linked.length > 0 ? await Appointment.distinct("_id", { $and: [agenda, { companyId: own.companyId, _id: { $in: linked } }] }) : []
+    return { ...own, $and: [...activeConditions(policy, "retencaoJornada", CONVERSION_PATHS, now), { $or: [{ appointmentId: null }, { appointmentId: { $in: allowed } }] }] }
+}
 
 export async function listLeadConversions(ctx: CompanyContext, leadId: string, { page, limit }: { page: number; limit: number }, now = new Date()): Promise<ConversionListDto> {
     const { lead, access } = await openLead(ctx, leadId)
     const policy = await getRetentionPolicy()
-    const where = visibleConversions(ctx, lead, policy, now)
+    const where = await visibleConversions(ctx, lead, access, policy, now)
     const [docs, total] = await Promise.all([
         MarketingConversion.find(where).sort({ ocorridaEm: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean() as Promise<IMarketingConversion[]>,
         MarketingConversion.countDocuments(where),
@@ -111,7 +116,7 @@ export async function getLeadConversion(ctx: CompanyContext, leadId: string, con
     const notFound = () => new DomainError(404, "Conversão não encontrada")
     if (!Types.ObjectId.isValid(conversionId)) throw notFound()
     const policy = await getRetentionPolicy()
-    const doc = (await MarketingConversion.findOne({ ...visibleConversions(ctx, lead, policy, now), _id: new Types.ObjectId(conversionId) }).lean()) as IMarketingConversion | null
+    const doc = (await MarketingConversion.findOne({ ...(await visibleConversions(ctx, lead, access, policy, now)), _id: new Types.ObjectId(conversionId) }).lean()) as IMarketingConversion | null
     if (!doc) throw notFound()
     const own = { companyId: doc.companyId, conversionId: doc._id }
     const [revisoes, tentativas, delivery, origemPublicitaria] = await Promise.all([

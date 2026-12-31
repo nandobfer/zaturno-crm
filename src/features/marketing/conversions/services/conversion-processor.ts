@@ -1,5 +1,6 @@
 import type { Model } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { inTransaction } from "@/lib/db/transaction"
 import { Appointment } from "@/lib/db/models/Appointment"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { LeadEvent } from "@/lib/db/models/LeadEvent"
@@ -34,8 +35,10 @@ async function publishSafely(lead: ILead): Promise<void> {
     await publishLeadOrigin(lead).catch((error: unknown) => loggerFor({ companyId: String(lead.companyId), module: "marketing" }).warn({ err: error }, "[marketing] Aviso de conversão não publicado"))
 }
 
+type FailureHandler<T> = (item: T, token: string) => Promise<{ definitiva: boolean }>
+
 /** Esvazia uma fila até o limite da rodada. */
-async function drain<T extends QueueItem>(model: Model<T>, dueAt: Date, deadline: number, handle: (item: T, token: string) => Promise<Step>, onFailure?: (item: T, definitiva: boolean) => Promise<void>): Promise<Tally> {
+async function drain<T extends QueueItem>(model: Model<T>, dueAt: Date, deadline: number, handle: (item: T, token: string) => Promise<Step>, fail: FailureHandler<T> = (item, token) => registerFailure(model, item, token, new Date())): Promise<Tally> {
     const tally: Tally = { concluidos: 0, adiados: 0, falhas: 0 }
     for (let count = 0; count < PROCESSING.lote && Date.now() < deadline; count += 1) {
         const claimed = await claimNext(model, dueAt)
@@ -47,9 +50,14 @@ async function drain<T extends QueueItem>(model: Model<T>, dueAt: Date, deadline
             // Outra execução assumiu o item (ou ele mudou): ela conclui.
             if (error instanceof LostReservation) continue
             tally.falhas += 1
-            const { definitiva } = await registerFailure(model, item, token, new Date())
-            await onFailure?.(item, definitiva)
-            loggerFor({ companyId: String(item.companyId), module: "marketing" })[definitiva ? "error" : "warn"]({ err: error, itemId: String(item._id), definitiva }, "[marketing] Falha ao processar uma conversão")
+            const log = loggerFor({ companyId: String(item.companyId), module: "marketing" })
+            // Sem conseguir registrar a falha, o item segue pendente e volta quando a reserva vencer.
+            const failure = await fail(item, token).catch((failError: unknown) => {
+                if (!(failError instanceof LostReservation)) log.error({ err: failError, itemId: String(item._id) }, "[marketing] Falha de conversão não registrada")
+                return null
+            })
+            const definitiva = failure?.definitiva ?? false
+            log[definitiva ? "error" : "warn"]({ err: error, itemId: String(item._id), definitiva }, "[marketing] Falha ao processar uma conversão")
         }
     }
     return tally
@@ -93,18 +101,26 @@ async function evaluate(delivery: IMarketingConversionDelivery, token: string): 
     return "feito"
 }
 
-async function evaluationFailed(delivery: IMarketingConversionDelivery, definitiva: boolean): Promise<void> {
+/** Fila, tentativa e situação visível mudam juntas: uma parada no meio deixa o item pendente, para ser retomado. */
+async function evaluationFailed(delivery: IMarketingConversionDelivery, token: string): Promise<{ definitiva: boolean }> {
     const now = new Date()
-    observeConversionAttempt("falha")
-    await recordAttempt(delivery, definitiva ? "falha" : "pendente", await getRetentionPolicy(), now).catch((error: unknown) => logger.warn({ err: error }, "[marketing] Tentativa de conversão não registrada"))
-    if (!definitiva) return
+    const policy = await getRetentionPolicy()
     const { companyId, conversionId, revisao } = delivery
-    await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId }, { $set: { situacao: "falha", concluidaEm: now } })
-    const failed = (await MarketingConversion.findOneAndUpdate({ _id: conversionId, companyId, revisao, vigente: true }, { $set: { situacao: "falha" } }).lean()) as Pick<IMarketingConversion, "leadId" | "ocorridaEm"> | null
-    if (!failed) return
-    observeConversion("falha", 0, failed.ocorridaEm)
-    const lead = (await Lead.findOne({ _id: failed.leadId, companyId }).lean()) as ILead | null
-    if (lead) await publishSafely(lead)
+    const { definitiva, failed } = await inTransaction(async (session) => {
+        const { definitiva } = await registerFailure(MarketingConversionDelivery, delivery, token, now, session)
+        await recordAttempt(delivery, definitiva ? "falha" : "pendente", policy, now, session)
+        if (!definitiva) return { definitiva, failed: null }
+        await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId }, { $set: { situacao: "falha", concluidaEm: now } }, { session })
+        const failed = (await MarketingConversion.findOneAndUpdate({ _id: conversionId, companyId, revisao, vigente: true }, { $set: { situacao: "falha" } }, { session }).lean()) as Pick<IMarketingConversion, "leadId" | "ocorridaEm"> | null
+        return { definitiva, failed }
+    })
+    observeConversionAttempt("falha")
+    if (failed) {
+        observeConversion("falha", 0, failed.ocorridaEm)
+        const lead = (await Lead.findOne({ _id: failed.leadId, companyId }).lean()) as ILead | null
+        if (lead) await publishSafely(lead)
+    }
+    return { definitiva }
 }
 
 async function run(startedAt: Date): Promise<string> {

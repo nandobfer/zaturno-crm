@@ -19,7 +19,8 @@ export function processAppointment(claimed: IAppointment, token: string, { avail
     return inTransaction(async (session) => {
         const appointment = await readHeld(Appointment, claimed, token, session)
         const { companyId } = appointment
-        const facts = [...(appointment.marketing?.fatos ?? [])].sort((a, b) => a.em.getTime() - b.em.getTime() || String(a._id).localeCompare(String(b._id)))
+        // A ordem da lista é a das gravações; `em` é o relógio de cada requisição e pode vir trocado.
+        const facts = appointment.marketing?.fatos ?? []
         const versions = facts.length > 0 ? await loadVersions(companyId, ["compromisso"], session) : []
         const context = { policy, now, session }
         const identity = occurrenceIdentity({ acontecimento: "compromisso", leadId: null, appointmentId: appointment._id })

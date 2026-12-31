@@ -58,7 +58,7 @@ vi.mock('@/features/users/services/company-members', () => ({
   ],
 }))
 
-import { createAppointment, listAppointments, reassignAppointment, rescheduleAppointment, updateAppointment } from '@/features/agenda/services/appointment-service'
+import { cancelAppointment, createAppointment, listAppointments, reassignAppointment, rescheduleAppointment, updateAppointment } from '@/features/agenda/services/appointment-service'
 import { createAppointmentType, listAppointmentTypes, updateAppointmentType } from '@/features/agenda/services/appointment-type-service'
 import { appointmentInputSchema, appointmentQuerySchema } from '@/features/agenda/schemas'
 import { POST as appointmentsPost } from '@/app/api/[slug]/appointments/route'
@@ -99,6 +99,19 @@ describe('Compromissos (issue #89)', () => {
     const leadId = String(new Types.ObjectId())
     await createAppointment(sellerCtx(), input({ leadId }), NOW)
     expect(mocks.appointments[1]!.marketing).toMatchObject({ estado: 'pendente', proximaEm: NOW, fatos: [{ acao: 'agendado', em: NOW, tipo: 'reuniao', inicioEm: new Date('2026-10-23T17:00:00Z') }] })
+  })
+
+  it('cancelar com a leitura anterior a um vínculo devolve conflito, e repetir leva o cancelamento ao Marketing (ZC-95)', async () => {
+    const { id } = await createAppointment(sellerCtx(), input(), NOW)
+    const leadId = new Types.ObjectId()
+    // O motivo é lido depois do compromisso e antes da gravação: é quando a outra requisição vincula o lead.
+    const racing = { get motivo() { mocks.appointments[0] = { ...mocks.appointments[0]!, leadId }; return null } }
+    await expect(cancelAppointment(sellerCtx(), id, racing, NOW)).rejects.toMatchObject({ status: 409, code: 'STALE_APPOINTMENT' })
+    const row = mocks.appointments[0]!
+    expect(row.status).toBe('agendado')
+    await cancelAppointment(sellerCtx(), id, { motivo: null }, NOW)
+    expect(row['marketing.fatos']).toMatchObject([{ acao: 'cancelado', leadId }])
+    await expect(cancelAppointment(sellerCtx(), id, { motivo: null }, NOW)).rejects.toMatchObject({ code: 'APPOINTMENT_CANCELLED' })
   })
 
   it('fim antes do início não grava e aponta o campo Fim (critério 5)', async () => {

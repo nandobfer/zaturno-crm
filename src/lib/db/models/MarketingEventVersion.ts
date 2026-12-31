@@ -11,6 +11,8 @@ export interface IMarketingEventVersion {
     descricao: string
     acontecimento: ConversionFact
     referencia: string | null
+    /** Nome da coluna ou do tipo quando a versão foi gravada: não acompanha renomeação nem remoção. */
+    referenciaNome: string | null
     ativo: boolean
     /** Vale para fatos em [inicio, fim). */
     inicio: Date
@@ -27,6 +29,7 @@ const versionSchema = new Schema<IMarketingEventVersion>(
         descricao: { type: String, default: "" },
         acontecimento: { type: String, enum: CONVERSION_FACTS, required: true },
         referencia: { type: String, default: null },
+        referenciaNome: { type: String, default: null },
         ativo: { type: Boolean, required: true },
         inicio: { type: Date, required: true },
         fim: { type: Date, default: null },

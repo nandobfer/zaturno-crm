@@ -31,10 +31,13 @@ import { quoteTotal } from "./quote-service"
  * transação do movimento; `applyQuoteRules` aplica o restante DEPOIS.
  */
 
+/** Estado da cotação usado no plano: qualquer mudança de item ou preço grava `itensAlteradosEm` e recalcula o `total`. */
+type QuoteRevision = Pick<IQuote, "total" | "itensAlteradosEm">
+
 /** `recusados`: itens da aceita que o cliente não levou; `total`: soma dos aceitos (`null` = todos aceitos, total intacto). */
 export type QuoteRulesPlan =
     | { kind: "none" }
-    | { kind: "convert"; acceptedId: Types.ObjectId; recusados: Pick<IQuoteItem, "_id" | "descricao">[]; total: number | null }
+    | { kind: "convert"; acceptedId: Types.ObjectId; revisao: QuoteRevision; recusados: Pick<IQuoteItem, "_id" | "descricao">[]; total: number | null }
     | { kind: "back"; etapa?: string }
     | { kind: "lost"; motivo: string }
 
@@ -60,13 +63,13 @@ export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: Le
     if (lead.etapa === input.etapa) return { kind: "none" }
 
     if (input.etapa === SALE_STAGE) {
-        const open = (await Quote.find({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" }).select("_id itens._id itens.descricao itens.subtotal").lean()) as Pick<IQuote, "_id" | "itens">[]
+        const open = (await Quote.find({ companyId: ctx.companyId, leadId: lead._id, status: "aberta" }).select("_id total itensAlteradosEm itens._id itens.descricao itens.subtotal").lean()) as Pick<IQuote, "_id" | "itens" | "total" | "itensAlteradosEm">[]
         if (open.length === 0) throw new DomainError(422, "Crie uma cotação antes de converter o lead.", "QUOTE_REQUIRED")
         const chosen = input.cotacaoAceitaId ?? (open.length === 1 ? String(open[0]._id) : null)
         if (!chosen) throw new DomainError(409, "Escolha a cotação que o cliente aceitou.", "QUOTE_CHOICE_REQUIRED", { cotacoesAbertas: open.length })
         const accepted = open.find((quote) => String(quote._id) === chosen)
         if (!accepted) throw new DomainError(422, "A cotação escolhida não está mais aberta. Atualize e tente novamente.", "QUOTE_NOT_OPEN")
-        return { kind: "convert", acceptedId: accepted._id, ...acceptedItemsPlan(accepted, input.itensAceitos) }
+        return { kind: "convert", acceptedId: accepted._id, revisao: { total: accepted.total, itensAlteradosEm: accepted.itensAlteradosEm ?? null }, ...acceptedItemsPlan(accepted, input.itensAceitos) }
     }
 
     if (input.etapa === LOST_STAGE) return { kind: "lost", motivo: input.motivoPerda?.trim() ?? "" }
@@ -83,19 +86,23 @@ export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: Le
     return { kind: "none" }
 }
 
-/** Aceita a cotação escolhida. Se ela deixou de estar aberta, lança e o movimento inteiro é desfeito. */
+/** Aceita a cotação escolhida. Se ela deixou de estar aberta ou mudou desde o plano, lança e o movimento inteiro é desfeito. */
 export async function acceptQuote(ctx: CompanyContext, plan: QuoteRulesPlan, now: Date, session?: ClientSession): Promise<ILeadEventSale | null> {
     if (plan.kind !== "convert") return null
     const partial = plan.total !== null
     const accepted = (await Quote.findOneAndUpdate(
-        { _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta" },
+        { _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta", ...plan.revisao },
         {
             $set: { status: "aceita", aceitaEm: now, ...(partial ? { total: plan.total, "itens.$[recusado].aceito": false } : {}) },
             _auditContext: createAuditContext(ctx.auth.authId),
         },
         { returnDocument: "after", session, ...(partial ? { arrayFilters: [{ "recusado._id": { $in: plan.recusados.map((item) => item._id) } }] } : {}) },
     ).lean()) as IQuote | null
-    if (!accepted) throw new DomainError(422, "A cotação escolhida não está mais aberta. Atualize e tente novamente.", "QUOTE_NOT_OPEN")
+    if (!accepted) {
+        const open = await Quote.countDocuments({ _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta" }, { session })
+        if (open > 0) throw new DomainError(409, "A cotação foi alterada por outra pessoa. Atualize e tente novamente.", "STALE_QUOTE")
+        throw new DomainError(422, "A cotação escolhida não está mais aberta. Atualize e tente novamente.", "QUOTE_NOT_OPEN")
+    }
     return { quoteId: accepted._id, valor: accepted.total, moeda: accepted.moeda ?? CONVERSION_CURRENCY }
 }
 
