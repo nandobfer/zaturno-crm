@@ -4,12 +4,14 @@ import { MarketingMetaForm, type IMarketingMetaForm, type IMetaFormConfig } from
 import { MarketingMetaPage, type IMarketingMetaPage } from "@/lib/db/models/MarketingMetaPage"
 import { MarketingMetaReceipt, type IMarketingMetaReceipt, type IMetaPendingField } from "@/lib/db/models/MarketingMetaReceipt"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
+import type { JoinedWrite } from "@/lib/db/joined-write"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { systemCompanyContext } from "@/lib/auth/system-context"
 import { decryptSecret } from "@/lib/crypto/secretBox"
 import { runAfterResponse } from "@/lib/after-response"
 import { loggerFor } from "@/lib/logger"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
+import { resumeContactLink } from "@/features/conversations/services/conversation-service"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { LEAD_ADS, LEAD_ADS_ACTOR, type ReceiptReason, type ReceiptState } from "../constants"
@@ -150,16 +152,21 @@ async function completePending(receipt: IMarketingMetaReceipt, loaded: Loaded, a
     const { pessoa, respostas, labels } = await readAnswers(loaded, companyId)
     const identity = await identifyPerson(companyId, pessoa)
     if (!identity.ok && identity.motivo === "opt_out") return { fichaPendente: [], camposPendentes: [], motivo: "opt_out_ficha" }
-    const same = identity.ok && (lead.clientId ? String(identity.client?._id) === String(lead.clientId) : !identity.client && String(identity.contactId) === String(lead.contactId))
+    // Lead ainda sem cliente: vale o contato, mesmo já vinculado (o vínculo pode ter parado antes de chegar ao lead).
+    const same = identity.ok && (lead.clientId ? String(identity.client?._id) === String(lead.clientId) : String(identity.contactId) === String(lead.contactId))
     if (!identity.ok || !same) return { ...waiting, motivo: "identidade_divergente" }
     const ctx = await systemCompanyContext(companyId, LEAD_ADS_ACTOR)
     if (!ctx) return waiting
     const current = respostas.filter((item) => item.situacao !== "vazio" && fichaPendente.some(({ pergunta }) => pergunta === item.pergunta))
-    // Última conferência antes de gravar: a reserva e o prazo ainda valem depois da consulta à Meta.
-    const now = at()
-    const held = await MarketingMetaReceipt.updateOne(await heldReceipt(receipt, now), { $set: { proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) } })
-    if (held.matchedCount === 0) throw new LostReceiptError()
-    const saved = await completeRecord(ctx, { lead, identity, pessoa, pendentes: current.filter((item) => item.situacao === "aplicado").map(toPending) })
+    // Reserva e prazo valem na hora de cada gravação: a limpeza disputa o mesmo recebimento e desfaz quem chega depois.
+    const hold: JoinedWrite = async (session) => {
+        const now = at()
+        const held = await MarketingMetaReceipt.updateOne(await heldReceipt(receipt, now), { $set: { proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) } }, { session })
+        if (held.matchedCount === 0) throw new LostReceiptError()
+    }
+    await hold(undefined)
+    if (identity.client && identity.contactId) await resumeContactLink(ctx, identity.contactId, identity.client)
+    const saved = await completeRecord(ctx, { lead, identity, pessoa, pendentes: current.filter((item) => item.situacao === "aplicado").map(toPending), juntoCom: hold })
     const own = { _id: receipt._id, companyId: receipt.companyId }
     if (saved.contactId) {
         await Lead.updateOne({ $and: [survivor, { contactId: null }] }, { $set: { contactId: saved.contactId }, _auditContext: createAuditContext(LEAD_ADS_ACTOR.id) })

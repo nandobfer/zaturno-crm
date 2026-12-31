@@ -7,6 +7,7 @@ import { companyMarketingChannel } from "@/lib/pusher/channel-names"
 import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
+import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { LEAD_ADS_UPDATED_EVENT, type ReceiptState } from "../meta-lead-ads/constants"
 import type { MetaFormConfigInput, MetaFormSimulateInput } from "../meta-lead-ads/schemas"
@@ -30,17 +31,17 @@ export const metaLeadAdsKeys = {
 
 const base = (slug: string) => `/${slug}/marketing/meta-lead-ads`
 
-function useLeadAdsQuery<T>(key: (slug: string) => readonly unknown[], path: string, params?: Record<string, unknown>) {
+function useLeadAdsQuery<T>(key: (slug: string) => readonly unknown[], path: string, params?: Record<string, unknown>, enabled = true) {
     const slug = useCompanySlug()
     return useQuery({
         queryKey: key(slug),
         queryFn: async () => unwrapApi((await api.get<ApiResponse<T>>(`${base(slug)}${path}`, { params })).data),
-        enabled: Boolean(slug),
+        enabled: Boolean(slug) && enabled,
         placeholderData: params ? keepPreviousData : undefined,
     })
 }
 
-export const useLeadAdsOverview = () => useLeadAdsQuery<LeadAdsOverviewDto>(metaLeadAdsKeys.overview, "")
+export const useLeadAdsOverview = (enabled = true) => useLeadAdsQuery<LeadAdsOverviewDto>(metaLeadAdsKeys.overview, "", undefined, enabled)
 export const useMetaForms = () => useLeadAdsQuery<MetaFormListItemDto[]>(metaLeadAdsKeys.forms, "/forms")
 export const useMetaForm = (id: string) => useLeadAdsQuery<MetaFormDetailDto>((slug) => metaLeadAdsKeys.form(slug, id), `/forms/${id}`)
 export const useMetaReceipts = (filters: ReceiptFilters) =>
@@ -77,4 +78,17 @@ export function useMetaLeadAdsRealtime() {
     const companyId = me?.empresas.find((item) => item.slug === slug)?.id
     const refresh = () => void queryClient.invalidateQueries({ queryKey: metaLeadAdsKeys.all(slug) })
     useCompanyRealtime({ [LEAD_ADS_UPDATED_EVENT]: refresh }, companyId ? [companyMarketingChannel(companyId), ...(overview?.canaisRecebimentos ?? [])] : [])
+}
+
+/** Funil e ficha: a origem que um formulário trouxe só é avisada nos canais dos recebimentos que a pessoa alcança. */
+export function useReceiptOriginRealtime(onChange: () => void) {
+    const slug = useCompanySlug()
+    const queryClient = useQueryClient()
+    const canView = usePermissions().can("marketing.view")
+    const { data: overview } = useLeadAdsOverview(canView)
+    const refresh = () => {
+        void queryClient.invalidateQueries({ queryKey: marketingKeys.all(slug) })
+        onChange()
+    }
+    useCompanyRealtime({ [LEAD_ADS_UPDATED_EVENT]: refresh }, canView ? (overview?.canaisRecebimentos ?? []) : [])
 }

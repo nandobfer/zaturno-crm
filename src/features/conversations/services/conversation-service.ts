@@ -2,6 +2,7 @@ import { runAfterResponse } from "@/lib/after-response"
 import { sendReadReceiptOnOpen } from "@/features/whatsapp/inbound/read-on-open"
 import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { writeWith, type JoinedWrite } from "@/lib/db/joined-write"
 import { inTransaction } from "@/lib/db/transaction"
 import { carryErasure, mergeContactMarketing, mergeConversationJourney } from "@/features/marketing/services/journey-merge"
 import { Client, type IClient } from "@/lib/db/models/Client"
@@ -16,6 +17,7 @@ import { findScopedClient } from "@/features/clients/services/client-access"
 import { registerClient } from "@/features/clients/services/client-service"
 import { applyOptOut } from "@/features/whatsapp/services/opt-out-service"
 import { onOptOut } from "@/features/funnel/services/lead-automation"
+import { findOpenLead } from "@/features/funnel/services/lead-creation-service"
 import { attachContactLeadToClient } from "@/features/funnel/services/lead-link-service"
 import type { LinkContactInput } from "../schemas"
 import { findScopedConversation } from "./conversation-access"
@@ -184,6 +186,8 @@ export async function linkContact(
     ctx: CompanyContext,
     contactId: string,
     input: LinkContactInput,
+    /** `juntoCom`: conferência que vale junto com o vínculo, na mesma transação; se lançar, nada é gravado. */
+    options: { juntoCom?: JoinedWrite } = {},
 ): Promise<{ clientId: string; conversationId: string | null; leadId: string | null; leadMesclado: boolean }> {
     await dbConnect()
     if (!Types.ObjectId.isValid(contactId)) throw new DomainError(404, "Contato não encontrado")
@@ -200,8 +204,13 @@ export async function linkContact(
         if (linked.matchedCount === 0) throw alreadyLinked()
     }
 
+    const claimNew = async (created: Pick<IClient, "_id" | "filialId">, session?: ClientSession) => {
+        await claimContact(created, true, session)
+        await options.juntoCom?.(session)
+    }
+
     // Cadastro rápido: cliente e vínculo são gravados juntos, para o vínculo recusado não deixar o cliente para trás.
-    const novo = "novoCliente" in input ? await registerClient(ctx, { ...input.novoCliente, contatos: [] }, { juntoCom: (created, session) => claimContact(created, true, session) }) : null
+    const novo = "novoCliente" in input ? await registerClient(ctx, { ...input.novoCliente, contatos: [] }, { juntoCom: claimNew }) : null
     const client: IClient = novo ?? (await findScopedClient(ctx, (input as { clientId: string }).clientId))
 
     const existing = !novo && contact.celular
@@ -229,38 +238,76 @@ export async function linkContact(
             }
             // Autorizações e jornada seguem o contato que fica, sem valer além do que cada um autorizou (ZC-93).
             await mergeContactMarketing(ctx.companyId, contact._id, existing._id, session)
+            await options.juntoCom?.(session)
         })
     } else if (!novo) {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
-        await claimContact(client, !hasPrincipal)
+        await writeWith(options.juntoCom, (options) => claimContact(client, !hasPrincipal, options?.session))
     }
-    for (const id of targetConversationIds) {
+    const { leadId, mesclado } = await finishLink(ctx, {
+        contactId: contact._id,
+        targetContactId: existing?._id ?? contact._id,
+        client,
+        conversationIds: targetConversationIds,
+        semCliente: targetConversationIds,
+        optOutEm: contact.optOutEm ?? null,
+        converter: Boolean(input.converterEmLead),
+    })
+    return { clientId: String(client._id), conversationId: targetConversationIds[0] ? String(targetConversationIds[0]) : null, leadId, leadMesclado: mesclado }
+}
+
+interface FinishLinkInput {
+    contactId: Types.ObjectId
+    /** Contato final no cliente (o mesmo, ou o existente com o mesmo celular). */
+    targetContactId: Types.ObjectId
+    client: IClient
+    conversationIds: Types.ObjectId[]
+    /** Das conversas, as que ainda não passaram ao cliente. */
+    semCliente: Types.ObjectId[]
+    optOutEm: Date | null
+    converter: boolean
+}
+
+/** O que vem depois de o contato já ser do cliente: conversas, opt-out pendente, lead e carteira. */
+async function finishLink(ctx: CompanyContext, { contactId, targetContactId, client, conversationIds, semCliente, optOutEm, converter }: FinishLinkInput) {
+    for (const id of semCliente) {
         await Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })
         await recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
     }
-    const targetConversationId = targetConversationIds[0] ?? null
-    const optOutPendente = Boolean(contact.optOutEm && !client.optOut)
+    const optOutPendente = Boolean(optOutEm && !client.optOut)
     if (optOutPendente) {
-        await Client.updateOne({ _id: client._id, companyId: ctx.companyId }, { $set: { optOut: { em: contact.optOutEm, motivo: "descadastro", origemMensagemId: null } } })
+        await Client.updateOne({ _id: client._id, companyId: ctx.companyId }, { $set: { optOut: { em: optOutEm, motivo: "descadastro", origemMensagemId: null } } })
     }
     const leadResult = await attachContactLeadToClient(ctx, {
-        contactId: contact._id,
-        targetContactId: existing?._id ?? contact._id,
+        contactId,
+        targetContactId,
         client: { _id: client._id, filialId: client.filialId ?? null, vendedorId: client.vendedorId ?? null, optOut: client.optOut ?? (optOutPendente || null) },
-        converter: Boolean(input.converterEmLead),
+        converter,
     })
     if (optOutPendente) await onOptOut(ctx.companyId, client._id)
-    for (const id of targetConversationIds) await applyPortfolioOnLink(ctx, id, client)
+    for (const id of conversationIds) await applyPortfolioOnLink(ctx, id, client)
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,
         authId: ctx.auth.authId,
         entidade: "Contato",
-        entidadeId: contactId,
+        entidadeId: String(contactId),
         acao: "ATUALIZAR",
         antes: { clientId: null },
-        depois: { clientId: String(client._id), mesclado: Boolean(existing), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
+        depois: { clientId: String(client._id), mesclado: String(targetContactId) !== String(contactId), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
     })
-    for (const id of targetConversationIds) await publishConversationUpdated((await Conversation.findById(id).lean()) as IConversation)
-    return { clientId: String(client._id), conversationId: targetConversationId ? String(targetConversationId) : null, leadId: leadResult.leadId, leadMesclado: leadResult.mesclado }
+    for (const id of conversationIds) await publishConversationUpdated((await Conversation.findById(id).lean()) as IConversation)
+    return leadResult
+}
+
+/**
+ * Conclui um vínculo interrompido depois de o contato passar ao cliente: o lead em andamento e as conversas dele que
+ * ainda estão sem cliente. Sem nada pendente, não faz nada.
+ */
+export async function resumeContactLink(ctx: CompanyContext, contactId: Types.ObjectId, client: IClient): Promise<void> {
+    if (!(await Contact.exists({ _id: contactId, companyId: ctx.companyId, clientId: client._id }))) return
+    const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId }).sort({ ultimaMensagemEm: -1 }).select("_id clientId").lean()) as Pick<IConversation, "_id" | "clientId">[]
+    const semCliente = conversations.filter((item) => !item.clientId).map((item) => item._id)
+    if (semCliente.length === 0 && !(await findOpenLead(ctx.companyId, { contactId }))) return
+    await finishLink(ctx, { contactId, targetContactId: contactId, client, conversationIds: conversations.map((item) => item._id), semCliente, optOutEm: null, converter: false })
 }

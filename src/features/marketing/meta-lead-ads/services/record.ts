@@ -5,6 +5,7 @@ import type { ILead } from "@/lib/db/models/Lead"
 import type { IMetaPendingField } from "@/lib/db/models/MarketingMetaReceipt"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
+import { writeWith, type JoinedWrite } from "@/lib/db/joined-write"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import { addContactDetailed, updateContact } from "@/features/clients/services/contact-service"
@@ -55,20 +56,20 @@ async function newClientInput(companyId: string, pessoa: MappedPerson, filialId:
     return parsed.success ? parsed.data : null
 }
 
-async function fillClient(ctx: CompanyContext, client: IClient, pessoa: MappedPerson, wanted: ReadonlySet<string>): Promise<void> {
+async function fillClient(ctx: CompanyContext, client: IClient, pessoa: MappedPerson, wanted: ReadonlySet<string>, juntoCom: JoinedWrite): Promise<void> {
     const current = client as unknown as Record<string, unknown>
     const stored = (client.campos ?? {}) as Record<string, unknown>
     const updates: ClientUpdate[] = []
     for (const field of CLIENT_FIELDS) if (wanted.has(field) && pessoa[field] && isBlank(current[field])) updates.push({ [field]: pessoa[field] } as ClientUpdate)
     for (const [chave, value] of Object.entries(pessoa.campos)) if (wanted.has(`${CUSTOM_TARGET_PREFIX}${chave}`) && !isBlank(value) && isBlank(stored[chave])) updates.push({ campos: { [chave]: value } } as ClientUpdate)
-    for (const update of updates) await unlessRefused(() => updateClient(ctx, String(client._id), update))
+    for (const update of updates) await unlessRefused(() => updateClient(ctx, String(client._id), update, { juntoCom }))
 }
 
-async function fillLandline(ctx: CompanyContext, contactId: Types.ObjectId, client: IClient | null, telefone: string): Promise<void> {
+async function fillLandline(ctx: CompanyContext, contactId: Types.ObjectId, client: IClient | null, telefone: string, juntoCom: JoinedWrite): Promise<void> {
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).select("telefone").lean()) as Pick<IContact, "telefone"> | null
     if (!contact || contact.telefone) return
-    if (client) await unlessRefused(() => updateContact(ctx, String(client._id), String(contactId), { telefone }))
-    else await Contact.updateOne({ _id: contactId, companyId: ctx.companyId, clientId: null, telefone: null }, { $set: { telefone }, _auditContext: createAuditContext(ctx.auth.authId) })
+    if (client) await unlessRefused(() => updateContact(ctx, String(client._id), String(contactId), { telefone }, { juntoCom }))
+    else await writeWith(juntoCom, async (...options) => Contact.updateOne({ _id: contactId, companyId: ctx.companyId, clientId: null, telefone: null }, { $set: { telefone }, _auditContext: createAuditContext(ctx.auth.authId) }, ...options))
 }
 
 interface RecordInput {
@@ -77,25 +78,27 @@ interface RecordInput {
     pessoa: MappedPerson
     /** Perguntas pendentes com resposta válida para o destino atual. */
     pendentes: IMetaPendingField[]
+    /** Confere a reserva e o prazo do recebimento na mesma transação de cada gravação. */
+    juntoCom: JoinedWrite
 }
 
 /** Grava os campos pendentes e devolve os que a ficha ainda não tem. */
-export async function completeRecord(ctx: CompanyContext, { lead, identity, pessoa, pendentes }: RecordInput): Promise<{ pendentes: IMetaPendingField[]; client: IClient | null; contactId: Types.ObjectId | null }> {
+export async function completeRecord(ctx: CompanyContext, { lead, identity, pessoa, pendentes, juntoCom }: RecordInput): Promise<{ pendentes: IMetaPendingField[]; client: IClient | null; contactId: Types.ObjectId | null }> {
     const { companyId } = ctx
     const wanted = new Set(pendentes.map((item) => item.destino))
     let { client, contactId } = identity
     if (!client && contactId) {
         const input = await newClientInput(companyId, pessoa, lead.filialId ? String(lead.filialId) : null)
-        const linked = input && (await unlessRefused(() => linkContact(ctx, String(contactId), { novoCliente: input })))
+        const linked = input && (await unlessRefused(() => linkContact(ctx, String(contactId), { novoCliente: input }, { juntoCom })))
         if (linked) client = await findClient(companyId, { _id: linked.clientId })
     }
     if (client && !contactId && pessoa.nome && (wanted.has("celular") || wanted.has("telefone"))) {
         const clientId = String(client._id)
-        const added = await unlessRefused(() => addContactDetailed(ctx, clientId, { nome: pessoa.nome!, cargo: "", celular: pessoa.celular, telefone: pessoa.telefone, principal: false }))
+        const added = await unlessRefused(() => addContactDetailed(ctx, clientId, { nome: pessoa.nome!, cargo: "", celular: pessoa.celular, telefone: pessoa.telefone, principal: false }, { juntoCom }))
         contactId = added ? new Types.ObjectId(added.contactId) : null
-    } else if (contactId && pessoa.telefone && wanted.has("telefone")) await fillLandline(ctx, contactId, client, pessoa.telefone)
+    } else if (contactId && pessoa.telefone && wanted.has("telefone")) await fillLandline(ctx, contactId, client, pessoa.telefone, juntoCom)
     if (client) {
-        await fillClient(ctx, client, pessoa, wanted)
+        await fillClient(ctx, client, pessoa, wanted, juntoCom)
         client = await findClient(companyId, { _id: client._id })
     }
     const contact = contactId ? ((await Contact.findOne({ _id: contactId, companyId }).select("celular telefone").lean()) as Pick<IContact, "celular" | "telefone"> | null) : null

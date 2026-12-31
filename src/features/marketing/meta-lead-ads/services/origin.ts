@@ -11,7 +11,6 @@ import { inTransaction } from "@/lib/db/transaction"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { setPlainAcquisition } from "../../services/attribution-service"
 import { loadConsents, lockContactConsents } from "../../services/consent-service"
-import { publishLeadOrigin } from "../../services/events"
 import { refreshLeadOrigin } from "../../services/journey-query"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { loadMarketingSettings, marketingPlanAvailability } from "../../services/settings-service"
@@ -161,6 +160,6 @@ export async function associateSubmission(input: OriginInput, now = new Date()):
         }
         return { lead: await refreshLeadOrigin(String(companyId), lead._id, { session, now, policy }), restrita: false }
     })
-    if (!result.lead) return
-    if (result.restrita ? await setPlainAcquisition(companyId, result.lead._id, "restrita", receipt.submetidaEm) : true) await publishLeadOrigin(result.lead)
+    // Quem processa publica o recebimento só para quem alcança a oportunidade; aqui nada sai nos canais gerais.
+    if (result.lead && result.restrita) await setPlainAcquisition(companyId, result.lead._id, "restrita", receipt.submetidaEm)
 }

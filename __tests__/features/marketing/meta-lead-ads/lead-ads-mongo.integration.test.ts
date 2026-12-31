@@ -7,12 +7,12 @@ import { toRoleLike } from '@nandobfer/perfix'
  * com `MONGODB_TEST_URI` (replica set, por causa da transação); usa um banco descartável e apaga-o ao final.
  */
 const URI = process.env.MONGODB_TEST_URI
-const mocks = vi.hoisted(() => ({ read: vi.fn(), form: vi.fn(), publish: vi.fn(), facts: [] as string[], policy: null as unknown, eligible: new Set<string>(), finalidades: ['atribuicao'] as string[] }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), form: vi.fn(), publish: vi.fn(), company: vi.fn(), facts: [] as string[], policy: null as unknown, eligible: new Set<string>(), finalidades: ['atribuicao'] as string[] }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
-vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: mocks.publish }))
+vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: mocks.company, publishToChannels: mocks.publish }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({
   ...(await original<object>()),
@@ -35,6 +35,7 @@ vi.mock('@/lib/analytics/metrics', async (original) => {
 import { Client } from '@/lib/db/models/Client'
 import { Company } from '@/lib/db/models/Company'
 import { Contact } from '@/lib/db/models/Contact'
+import { Conversation } from '@/lib/db/models/Conversation'
 import { Lead } from '@/lib/db/models/Lead'
 import { LeadEvent } from '@/lib/db/models/LeadEvent'
 import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
@@ -113,10 +114,11 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     vi.unstubAllEnvs()
   })
   beforeEach(async () => {
-    for (const model of [Company, Client, Contact, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt, MarketingConversion, MarketingConversionDelivery, MarketingEventVersion]) await model.collection.deleteMany({})
+    for (const model of [Company, Client, Contact, Conversation, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt, MarketingConversion, MarketingConversionDelivery, MarketingEventVersion]) await model.collection.deleteMany({})
     await Company.collection.insertOne({ _id: companyId, slug: 'acme', nome: 'Acme', ativa: true })
     mocks.eligible.clear()
     mocks.publish.mockReset()
+    mocks.company.mockReset()
     mocks.finalidades = ['atribuicao']
     mocks.read.mockReset().mockResolvedValue(submission(ANA))
     mocks.form.mockReset().mockResolvedValue({ ok: true, data: structure() })
@@ -316,6 +318,114 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     mocks.read.mockImplementationOnce(async () => (await shorten(), submission(ANA, checked)))
     await processReceiptById(waiting._id, waiting.proximaEm!)
     expect([await MarketingConsent.countDocuments(), await MarketingInteraction.countDocuments(), await MarketingEvidence.countDocuments()]).toEqual([0, 0, 0])
+  })
+
+  describe('prazo que acaba entre a reserva renovada e a gravação da ficha', () => {
+    /** Envio de dois dias, com a oportunidade ainda por criar e o prazo de sete dias valendo. */
+    async function processOld(answers: Record<string, string>) {
+      mocks.read.mockResolvedValueOnce({ ok: false, falha: 'temporaria' })
+      const { _id } = await deliver('1')
+      await MarketingMetaReceipt.updateOne({ _id }, { $set: { recebidaEm: new Date(Date.now() - 2 * 86_400_000), proximaEm: new Date(0) } })
+      mocks.read.mockResolvedValue(submission(answers))
+      await processReceiptById(_id)
+      return (await MarketingMetaReceipt.findById(_id).lean())!
+    }
+    /** No instante da gravação, a política cai para um dia; `limpar`: a rotina ainda apaga os dados de recuperação. */
+    function shortenAt(target: object, method: string, limpar: boolean) {
+      const real = (target as Record<string, (...args: unknown[]) => unknown>)[method]
+      const spy = vi.spyOn(target as never, method as never) as unknown as { mockImplementationOnce: (run: unknown) => unknown; mockRestore: () => void }
+      spy.mockImplementationOnce(async function (this: unknown, ...args: unknown[]) {
+        const prazos = { ...FACTORY_POLICY.prazos, retencaoEvidencias: 1 }
+        mocks.policy = { versao: 1, prazos, revisoes: [{ versao: 1, prazos, em: new Date() }] }
+        if (limpar) await expireReceipts()
+        return real.apply(this, args)
+      })
+      return spy
+    }
+
+    it.each([true, false])('campo do cliente (com a limpeza feita: %s)', async (limpar) => {
+      await seedForm()
+      const client = await seedClient({ email: null })
+      const spy = shortenAt(Client, 'updateOne', limpar)
+      const saved = await processOld({ ...ANA, email: 'novo@x.co' })
+      spy.mockRestore()
+      expect((await Client.findById(client).lean())!.email).toBeNull()
+      expect(saved).toMatchObject({ estado: 'vinculado', camposPendentes: ['nome', 'celular', 'email'].map(() => expect.any(String)) })
+    })
+
+    it('cliente novo do contato', async () => {
+      await seedForm()
+      const spy = shortenAt(Client.prototype, 'save', true)
+      const { contactId } = await processOld({ ...ANA, cpf: '529.982.247-25' })
+      spy.mockRestore()
+      expect([await Client.countDocuments(), (await Contact.findById(contactId).lean())!.clientId]).toEqual([0, null])
+    })
+
+    it('contato novo do cliente', async () => {
+      await seedForm()
+      await seedClient({ documento: '52998224725' }, '5541988887777')
+      const spy = shortenAt(Contact.prototype, 'save', true)
+      await processOld({ ...ANA, cpf: '529.982.247-25' })
+      spy.mockRestore()
+      expect(await Contact.countDocuments()).toBe(1)
+    })
+
+    it.each([true, false])('telefone fixo do contato (com cliente: %s)', async (comCliente) => {
+      await seedForm()
+      await MarketingMetaForm.updateOne({}, { $set: { 'configuracao.campos.3.destino': 'telefone' } })
+      if (comCliente) await seedClient()
+      else await Contact.collection.insertOne({ companyId, clientId: null, nome: 'Ana', celular: '5541999990000', telefone: null, arquivadoEm: null } as never)
+      const spy = shortenAt(Contact, 'updateOne', true)
+      await processOld({ ...ANA, email: '4133334444' })
+      spy.mockRestore()
+      expect((await Contact.findOne().lean())!.telefone ?? null).toBeNull()
+    })
+  })
+
+  it.each(['lead', 'conversa'])('vínculo que para antes de chegar ao lead (falha em: %s) é concluído na retomada, sem outra oportunidade', async (ponto) => {
+    await seedForm()
+    const contact = new Types.ObjectId()
+    const conversation = new Types.ObjectId()
+    await Contact.collection.insertOne({ _id: contact, companyId, clientId: null, nome: 'Ana', celular: '5541999990000', arquivadoEm: null } as never)
+    await Conversation.collection.insertOne({ _id: conversation, companyId, contactId: contact, clientId: null, whatsappNumberId: null, responsavelId: new Types.ObjectId(), filialId: null, naoLidas: [] } as never)
+    mocks.read.mockResolvedValue(submission({ ...ANA, cpf: '529.982.247-25', email: 'ana@x.co' }))
+    const spy = vi.spyOn((ponto === 'lead' ? Lead : Conversation) as never, (ponto === 'lead' ? 'findOneAndUpdate' : 'updateOne') as never) as unknown as { mockImplementationOnce: (run: () => never) => unknown; mockRestore: () => void }
+    spy.mockImplementationOnce(() => {
+      throw new Error('rede')
+    })
+    const stopped = await deliver('1')
+    spy.mockRestore()
+    // O cliente e o vínculo do contato já valem; o lead ficou para trás e o recebimento volta à fila.
+    const client = (await Client.findOne().lean())!
+    expect((await Contact.findById(contact).lean())!.clientId).toEqual(client._id)
+    expect((await Lead.findById(stopped.leadId).lean())!.clientId).toBeNull()
+    expect(stopped).toMatchObject({ estado: 'vinculado', proximaEm: expect.any(Date) })
+
+    await processReceiptById(stopped._id, stopped.proximaEm!)
+    expect(await Lead.findById(stopped.leadId).lean()).toMatchObject({ clientId: client._id, contactId: contact })
+    expect((await Conversation.findById(conversation).lean())!.clientId).toEqual(client._id)
+    expect(await MarketingMetaReceipt.findById(stopped._id).lean()).toMatchObject({ motivo: null, camposPendentes: [], leadgenId: null, clientId: client._id })
+    expect([await Lead.countDocuments(), await Client.countDocuments(), await Contact.countDocuments()]).toEqual([1, 1, 1])
+  })
+
+  it('a origem concluída na retomada só é avisada a quem alcança o recebimento, sem nada nos canais gerais', async () => {
+    const [seller, filialId] = [String(new Types.ObjectId()), new Types.ObjectId()]
+    mocks.eligible.add(seller)
+    await seedForm({ distribuicao: 'fixo', vendedorId: seller })
+    const root = `private-company-${companyId}-marketing-receipts`
+    for (const [id, answers] of [['1', submission(ANA, checked)], ['2', submission({ full_name: 'Bia', phone: '41988887777' })]] as const) {
+      mocks.read.mockResolvedValue(answers)
+      mocks.form.mockResolvedValueOnce({ ok: false, falha: 'temporaria' })
+      const waiting = await deliver(id)
+      if (id === '2') await MarketingMetaReceipt.updateOne({ _id: waiting._id }, { $set: { origemPendente: true, leadgenId: encryptSecret(id), proximaEm: new Date(0) } })
+      await Lead.collection.updateOne({ _id: waiting.leadId! }, { $set: { filialId, ...(id === '2' ? { 'origemMarketing.aquisicao': null } : {}) } })
+      mocks.publish.mockReset()
+      mocks.company.mockReset()
+      await processReceiptById(waiting._id, waiting.proximaEm ?? new Date())
+      expect((await Lead.findById(waiting.leadId).lean())!.origemMarketing?.aquisicao).toMatchObject({ classificacao: id === '1' ? 'formulario_meta' : 'restrita' })
+      expect(mocks.company).not.toHaveBeenCalled()
+      expect(mocks.publish.mock.calls.map((call) => call.slice(0, 3))).toEqual([[[root, `${root}-all-all`, `${root}-all-${seller}`, `${root}-${filialId}-all`, `${root}-${filialId}-${seller}`], 'marketing-lead-ads-updated', {}]])
+    }
   })
 
   it('corrigir o destino de uma pergunta pendente grava no campo novo; tirar do mapeamento dispensa', async () => {
