@@ -266,13 +266,21 @@ interface FinishLinkInput {
     semCliente: Types.ObjectId[]
     optOutEm: Date | null
     converter: boolean
+    /** Retomada: conversas e lead passam ao cliente numa transação só, junto com esta conferência. */
+    juntoCom?: JoinedWrite
 }
 
 /** O que vem depois de o contato já ser do cliente: conversas, opt-out pendente, lead e carteira. */
-async function finishLink(ctx: CompanyContext, { contactId, targetContactId, client, conversationIds, semCliente, optOutEm, converter }: FinishLinkInput) {
-    for (const id of semCliente) {
-        await Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })
-        await recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
+async function finishLink(ctx: CompanyContext, { contactId, targetContactId, client, conversationIds, semCliente, optOutEm, converter, juntoCom }: FinishLinkInput) {
+    const linkConversation = (id: Types.ObjectId, session?: ClientSession) =>
+        Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } }, { session })
+    const recordLinked = (id: Types.ObjectId) =>
+        recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
+    if (!juntoCom) {
+        for (const id of semCliente) {
+            await linkConversation(id)
+            await recordLinked(id)
+        }
     }
     const optOutPendente = Boolean(optOutEm && !client.optOut)
     if (optOutPendente) {
@@ -283,7 +291,14 @@ async function finishLink(ctx: CompanyContext, { contactId, targetContactId, cli
         targetContactId,
         client: { _id: client._id, filialId: client.filialId ?? null, vendedorId: client.vendedorId ?? null, optOut: client.optOut ?? (optOutPendente || null) },
         converter,
+        juntoCom:
+            juntoCom &&
+            (async (session) => {
+                for (const id of semCliente) await linkConversation(id, session)
+                await juntoCom(session)
+            }),
     })
+    if (juntoCom) for (const id of semCliente) await recordLinked(id)
     if (optOutPendente) await onOptOut(ctx.companyId, client._id)
     for (const id of conversationIds) await applyPortfolioOnLink(ctx, id, client)
     await recordAudit({
@@ -302,12 +317,12 @@ async function finishLink(ctx: CompanyContext, { contactId, targetContactId, cli
 
 /**
  * Conclui um vínculo interrompido depois de o contato passar ao cliente: o lead em andamento e as conversas dele que
- * ainda estão sem cliente. Sem nada pendente, não faz nada.
+ * ainda estão sem cliente, tudo ou nada com `juntoCom`. Sem nada pendente, não faz nada.
  */
-export async function resumeContactLink(ctx: CompanyContext, contactId: Types.ObjectId, client: IClient): Promise<void> {
+export async function resumeContactLink(ctx: CompanyContext, contactId: Types.ObjectId, client: IClient, juntoCom: JoinedWrite): Promise<void> {
     if (!(await Contact.exists({ _id: contactId, companyId: ctx.companyId, clientId: client._id }))) return
     const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId }).sort({ ultimaMensagemEm: -1 }).select("_id clientId").lean()) as Pick<IConversation, "_id" | "clientId">[]
     const semCliente = conversations.filter((item) => !item.clientId).map((item) => item._id)
     if (semCliente.length === 0 && !(await findOpenLead(ctx.companyId, { contactId }))) return
-    await finishLink(ctx, { contactId, targetContactId: contactId, client, conversationIds: conversations.map((item) => item._id), semCliente, optOutEm: null, converter: false })
+    await finishLink(ctx, { contactId, targetContactId: contactId, client, conversationIds: conversations.map((item) => item._id), semCliente, optOutEm: null, converter: false, juntoCom })
 }

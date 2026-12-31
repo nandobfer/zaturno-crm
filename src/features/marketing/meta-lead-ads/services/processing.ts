@@ -165,7 +165,7 @@ async function completePending(receipt: IMarketingMetaReceipt, loaded: Loaded, a
         if (held.matchedCount === 0) throw new LostReceiptError()
     }
     await hold(undefined)
-    if (identity.client && identity.contactId) await resumeContactLink(ctx, identity.contactId, identity.client)
+    if (identity.client && identity.contactId) await resumeContactLink(ctx, identity.contactId, identity.client, hold)
     const saved = await completeRecord(ctx, { lead, identity, pessoa, pendentes: current.filter((item) => item.situacao === "aplicado").map(toPending), juntoCom: hold })
     const own = { _id: receipt._id, companyId: receipt.companyId }
     if (saved.contactId) {

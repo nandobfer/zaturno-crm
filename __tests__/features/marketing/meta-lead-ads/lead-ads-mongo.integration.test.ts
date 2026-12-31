@@ -99,6 +99,23 @@ async function deliver(id: string) {
   return (await MarketingMetaReceipt.findById(_id).lean())!
 }
 
+/** Vínculo que para depois de o contato passar ao cliente: a gravação do lead ou a da conversa falha. */
+async function stopLink(ponto: string) {
+  await seedForm()
+  const contact = new Types.ObjectId()
+  const conversation = new Types.ObjectId()
+  await Contact.collection.insertOne({ _id: contact, companyId, clientId: null, nome: 'Ana', celular: '5541999990000', arquivadoEm: null } as never)
+  await Conversation.collection.insertOne({ _id: conversation, companyId, contactId: contact, clientId: null, whatsappNumberId: null, responsavelId: new Types.ObjectId(), filialId: null, naoLidas: [] } as never)
+  mocks.read.mockResolvedValue(submission({ ...ANA, cpf: '529.982.247-25', email: 'ana@x.co' }))
+  const spy = vi.spyOn((ponto === 'lead' ? Lead : Conversation) as never, (ponto === 'lead' ? 'findOneAndUpdate' : 'updateOne') as never) as unknown as { mockImplementationOnce: (run: () => never) => unknown; mockRestore: () => void }
+  spy.mockImplementationOnce(() => {
+    throw new Error('rede')
+  })
+  const stopped = await deliver('1')
+  spy.mockRestore()
+  return { contact, conversation, stopped }
+}
+
 describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
   beforeAll(async () => {
     vi.stubEnv('INTEGRATIONS_ENCRYPTION_KEY', 'chave-de-teste')
@@ -380,21 +397,32 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
       spy.mockRestore()
       expect((await Contact.findOne().lean())!.telefone ?? null).toBeNull()
     })
+
+    it.each([
+      ['lead', 'antes da gravação', true],
+      ['conversa', 'antes da gravação', true],
+      ['conversa', 'antes da gravação', false],
+      ['conversa', 'durante a gravação', true],
+      ['conversa', 'na mescla com o lead do cliente', true],
+    ])('vínculo retomado (parou em: %s; %s; com a limpeza feita: %s)', async (ponto, momento, limpar) => {
+      const { conversation, stopped } = await stopLink(ponto)
+      if (momento.startsWith('na mescla')) {
+        const { clientId } = (await Contact.findOne().lean())!
+        await Lead.collection.insertOne({ companyId, clientId, contactId: null, etapa: 'prospeccao', emAndamento: true } as never)
+      }
+      const before = (await Conversation.findById(conversation).lean())!
+      await MarketingMetaReceipt.updateOne({ _id: stopped._id }, { $set: { recebidaEm: new Date(Date.now() - 2 * 86_400_000), proximaEm: new Date(0) } })
+      const spy = momento !== 'antes da gravação' ? shortenAt(Conversation, 'updateOne', limpar) : shortenAt(Contact, 'exists', limpar)
+      await processReceiptById(stopped._id)
+      spy.mockRestore()
+      expect(mocks.policy).not.toBe(FACTORY_POLICY)
+      expect((await Lead.findById(stopped.leadId).lean())!.clientId).toBeNull()
+      expect(await Conversation.findById(conversation).lean()).toEqual(before)
+    })
   })
 
   it.each(['lead', 'conversa'])('vínculo que para antes de chegar ao lead (falha em: %s) é concluído na retomada, sem outra oportunidade', async (ponto) => {
-    await seedForm()
-    const contact = new Types.ObjectId()
-    const conversation = new Types.ObjectId()
-    await Contact.collection.insertOne({ _id: contact, companyId, clientId: null, nome: 'Ana', celular: '5541999990000', arquivadoEm: null } as never)
-    await Conversation.collection.insertOne({ _id: conversation, companyId, contactId: contact, clientId: null, whatsappNumberId: null, responsavelId: new Types.ObjectId(), filialId: null, naoLidas: [] } as never)
-    mocks.read.mockResolvedValue(submission({ ...ANA, cpf: '529.982.247-25', email: 'ana@x.co' }))
-    const spy = vi.spyOn((ponto === 'lead' ? Lead : Conversation) as never, (ponto === 'lead' ? 'findOneAndUpdate' : 'updateOne') as never) as unknown as { mockImplementationOnce: (run: () => never) => unknown; mockRestore: () => void }
-    spy.mockImplementationOnce(() => {
-      throw new Error('rede')
-    })
-    const stopped = await deliver('1')
-    spy.mockRestore()
+    const { contact, conversation, stopped } = await stopLink(ponto)
     // O cliente e o vínculo do contato já valem; o lead ficou para trás e o recebimento volta à fila.
     const client = (await Client.findOne().lean())!
     expect((await Contact.findById(contact).lean())!.clientId).toEqual(client._id)

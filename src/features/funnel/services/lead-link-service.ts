@@ -6,6 +6,7 @@ import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import type { CompanyContext } from "@/lib/auth/context"
 import { DomainError } from "@/lib/auth/company-route"
+import type { JoinedWrite } from "@/lib/db/joined-write"
 import { inTransaction } from "@/lib/db/transaction"
 import { linkJourney, mergeJourney } from "@/features/marketing/services/journey-merge"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
@@ -32,6 +33,8 @@ export interface AttachLeadInput {
     targetContactId: Types.ObjectId
     client: { _id: Types.ObjectId; filialId: Types.ObjectId | null; vendedorId?: Types.ObjectId | null; optOut?: unknown }
     converter: boolean
+    /** Gravação que só vale junto com a passagem do lead, na mesma transação; sem lead a passar, é feita sozinha. */
+    juntoCom?: JoinedWrite
 }
 
 export interface AttachLeadResult {
@@ -51,7 +54,7 @@ async function publishLeadRemoved(lead: ILead) {
 /** O lead do contato já saiu por outro vínculo: a transação é desfeita e nada muda. */
 const alreadyLinked = () => new DomainError(409, "Este contato acabou de ser vinculado por outra pessoa. Atualize e tente novamente.", "ALREADY_LINKED")
 
-async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promise<ILead> {
+async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead, juntoCom?: JoinedWrite): Promise<ILead> {
     // O temporário só sai junto com a troca dos vínculos dele (ZC-93): ou tudo é gravado, ou nada.
     const merged = await inTransaction(async (session) => {
         // Remover vem primeiro: de dois vínculos simultâneos, só quem remove o temporário fica com o histórico dele.
@@ -66,6 +69,7 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promi
             { $addToSet: { leadsAbsorvidos: { $each: [temp._id, ...(temp.leadsAbsorvidos ?? [])] }, ...(absorbed.length > 0 ? { mensagensAbsorvidas: { $each: absorbed } } : {}) } },
             { session },
         )
+        await juntoCom?.(session)
         if (target.responsavelId || !temp.responsavelId) return target
         return (await Lead.findOneAndUpdate(
             { _id: target._id, companyId: ctx.companyId },
@@ -102,6 +106,7 @@ async function transfer(ctx: CompanyContext, temp: ILead, input: AttachLeadInput
         ).lean()) as ILead | null
         if (!lead) throw alreadyLinked()
         await linkJourney(ctx.companyId, temp._id, { clientId: input.client._id, contactId: input.targetContactId }, session)
+        await input.juntoCom?.(session)
         return lead
     })
     await recordLeadEvent({ companyId: ctx.companyId, leadId: temp._id, tipo: "vinculo", de: null, para: String(input.client._id), caminho: "vinculo", userId: ctx.auth.userId })
@@ -126,11 +131,12 @@ export async function attachContactLeadToClient(ctx: CompanyContext, input: Atta
     let mesclado = false
 
     if (temp && clientLead) {
-        lead = await mergeInto(ctx, temp, clientLead)
+        lead = await mergeInto(ctx, temp, clientLead, input.juntoCom)
         mesclado = true
     } else if (temp) {
         lead = await transfer(ctx, temp, input)
     } else {
+        if (input.juntoCom) await inTransaction(input.juntoCom)
         lead = clientLead
     }
 
