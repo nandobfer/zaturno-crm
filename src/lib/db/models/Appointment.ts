@@ -35,6 +35,8 @@ export interface IAppointmentFact {
 }
 
 export interface IAppointmentMarketing extends QueueMarker {
+    /** Quando o compromisso passou a ter o tipo e o lead atuais: a data do marco. Continua depois que a fila esvazia. */
+    validoEm?: Date | null
     fatos: IAppointmentFact[]
 }
 
@@ -105,7 +107,7 @@ const appointmentSchema = new Schema<IAppointment>(
         motivoCancelamento: { type: String, default: null },
         criadoPorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
         historico: { type: [historySchema], default: [] },
-        marketing: { type: new Schema<IAppointmentMarketing>({ ...queueMarkerFields, fatos: { type: [factSchema], default: [] } }, { _id: false }), default: undefined },
+        marketing: { type: new Schema<IAppointmentMarketing>({ ...queueMarkerFields, validoEm: { type: Date, default: null }, fatos: { type: [factSchema], default: [] } }, { _id: false }), default: undefined },
     },
     { collection: "appointments" },
 )

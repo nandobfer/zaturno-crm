@@ -26,16 +26,17 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('converter o lead — Fechou a venda (issue #86)', () => {
   it('a conversão leva o cliente sem dono ao responsável do lead', async () => {
-    await applyQuoteRules(companyCtx(['vendedor']), lead, { kind: 'convert', acceptedId: new Types.ObjectId(), revisao: { total: 0, itensAlteradosEm: null }, recusados: [], total: null })
+    await applyQuoteRules(companyCtx(['vendedor']), lead, { kind: 'convert', acceptedId: new Types.ObjectId(), composicao: [], recusados: [], total: null })
     expect(mocks.claimSale).toHaveBeenCalledWith(expect.anything(), { clientId: CLIENT, responsavelId: MARIA })
   })
 
   it('a aceitação devolve a cotação com o total gravado e a moeda, para o fato da venda (ZC-95)', async () => {
     const acceptedId = new Types.ObjectId()
     mocks.quoteAccept.mockReturnValue({ _id: acceptedId, total: 640 })
-    const plan = { kind: 'convert' as const, acceptedId, revisao: { total: 900, itensAlteradosEm: null }, recusados: [{ _id: new Types.ObjectId() }] as never, total: 640 }
+    const item = { _id: new Types.ObjectId(), quantidade: 2, precoUnitario: 320, subtotal: 640 }
+    const plan = { kind: 'convert' as const, acceptedId, composicao: [item], recusados: [{ _id: new Types.ObjectId() }] as never, total: 640 }
     expect(await acceptQuote(companyCtx(['vendedor']), plan, new Date())).toEqual({ quoteId: acceptedId, valor: 640, moeda: 'BRL' })
-    expect(mocks.quoteAccept.mock.calls[0]![0]).toMatchObject({ status: 'aberta', total: 900, itensAlteradosEm: null })
+    expect(mocks.quoteAccept.mock.calls[0]![0]).toMatchObject({ status: 'aberta', itens: { $size: 1, $all: [{ $elemMatch: item }] } })
     mocks.quoteAccept.mockReturnValue(null)
     mocks.quoteCount.mockResolvedValue(0)
     await expect(acceptQuote(companyCtx(['vendedor']), plan, new Date())).rejects.toMatchObject({ code: 'QUOTE_NOT_OPEN' })

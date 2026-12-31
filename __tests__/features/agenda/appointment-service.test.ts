@@ -98,7 +98,7 @@ describe('Compromissos (issue #89)', () => {
     mocks.leadExists = { _id: 'l' }
     const leadId = String(new Types.ObjectId())
     await createAppointment(sellerCtx(), input({ leadId }), NOW)
-    expect(mocks.appointments[1]!.marketing).toMatchObject({ estado: 'pendente', proximaEm: NOW, fatos: [{ acao: 'agendado', em: NOW, tipo: 'reuniao', inicioEm: new Date('2026-10-23T17:00:00Z') }] })
+    expect(mocks.appointments[1]!.marketing).toMatchObject({ estado: 'pendente', proximaEm: NOW, validoEm: NOW, fatos: [{ acao: 'agendado', em: NOW, tipo: 'reuniao', inicioEm: new Date('2026-10-23T17:00:00Z') }] })
   })
 
   it('cancelar com a leitura anterior a um vínculo devolve conflito, e repetir leva o cancelamento ao Marketing (ZC-95)', async () => {

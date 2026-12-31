@@ -3,11 +3,11 @@ import { Lead, type ILead } from "@/lib/db/models/Lead"
 import type { IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt, type IMarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
-import type { IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
+import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { ATTEMPT_PATHS, getRetentionPolicy } from "../../services/policy-service"
 import { activeConditions, type RetentionPolicy } from "../../utils/expiration"
 import { CONVERSION_CURRENCY, PROCESSING } from "../constants"
-import { assessForDestination, CONTRACT_VERSION, type ConversionEnvelope, type DeliveryAssessment, type DeliveryExecution, type DeliveryRequest, type DestinationConnector, type DestinationSignal } from "../destination-contract"
+import { assessForDestination, CONTRACT_VERSION, type ConversionEnvelope, type DeliveryAssessment, type DeliveryExecution, type DeliveryRequest, type DeliverySnapshot, type DestinationConnector, type DestinationSignal } from "../destination-contract"
 import { marketingAvailability, type MarketingAvailability } from "./availability"
 import { assessEligibility, loadLeadSignals, type LeadSignals } from "./conversion-eligibility"
 import { isAnyEventActive } from "./event-activity"
@@ -57,27 +57,31 @@ function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<Destinat
 }
 
 async function executionOf(delivery: IMarketingConversionDelivery, { policy, now, session }: DeliveryContext): Promise<DeliveryExecution> {
-    const attempts = (await MarketingConversionAttempt.find({ companyId: delivery.companyId, deliveryId: delivery._id, $and: activeConditions(policy, "retencaoEvidencias", ATTEMPT_PATHS, now) }, "numero resultado em", { session })
-        .sort({ numero: 1 })
-        .lean()) as Array<Pick<IMarketingConversionAttempt, "numero" | "resultado" | "em">>
+    const { companyId, conversionId, revisao, destino } = delivery
+    const deliveries = (await MarketingConversionDelivery.find({ companyId, conversionId, revisao, destino }, "modo", { session }).lean()) as Array<Pick<IMarketingConversionDelivery, "_id" | "modo">>
+    const modes = new Map(deliveries.map((item) => [String(item._id), item.modo]))
+    const attempts = (await MarketingConversionAttempt.find({ companyId, deliveryId: { $in: deliveries.map((item) => item._id) }, $and: activeConditions(policy, "retencaoEvidencias", ATTEMPT_PATHS, now) }, "deliveryId numero resultado em", { session })
+        .sort({ em: 1, _id: 1 })
+        .lean()) as Array<Pick<IMarketingConversionAttempt, "deliveryId" | "numero" | "resultado" | "em">>
     return {
         processamentoId: String(delivery._id),
         modo: delivery.modo,
         situacao: delivery.situacao,
         tentativa: (delivery.marketing.tentativas ?? 0) + 1,
         maxTentativas: PROCESSING.maxTentativas,
-        historico: attempts.map(({ numero, resultado, em }) => ({ numero, resultado, em })),
+        historico: attempts.map(({ deliveryId, numero, resultado, em }) => ({ modo: modes.get(String(deliveryId))!, numero, resultado, em })),
     }
 }
 
 /** Relê tudo do banco, fora da transação do pedido. `null` = a revisão deixou de valer. */
-async function revalidate({ _id, companyId, revisao }: IMarketingConversion, connector: DestinationConnector): Promise<DeliveryAssessment | null> {
+async function revalidate({ _id, companyId, revisao }: IMarketingConversion, connector: DestinationConnector): Promise<DeliverySnapshot | null> {
     const conversion = (await MarketingConversion.findOne({ _id, companyId, revisao, vigente: true }).lean()) as IMarketingConversion | null
     if (!conversion) return null
     const now = new Date()
     const lead = (await Lead.findOne({ _id: conversion.leadId, companyId }).lean()) as ILead | null
     const [availability, policy] = await Promise.all([marketingAvailability(String(companyId), now), getRetentionPolicy()])
-    return (await evaluateForDestination(conversion, lead, connector, { availability, policy, now })).avaliacao
+    const evaluation = await evaluateForDestination(conversion, lead, connector, { availability, policy, now })
+    return { envelope: envelopeOf(conversion, connector, evaluation), avaliacao: evaluation.avaliacao }
 }
 
 export async function buildDeliveryRequest(delivery: IMarketingConversionDelivery, conversion: IMarketingConversion, evaluation: DeliveryEvaluation, connector: DestinationConnector, context: DeliveryContext): Promise<DeliveryRequest> {

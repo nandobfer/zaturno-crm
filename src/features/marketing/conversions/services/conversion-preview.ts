@@ -43,11 +43,13 @@ async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEv
     if (acontecimento === "compromisso") {
         if (!agenda) return null
         const item = (await Appointment.findOne({ $and: [agenda, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
-        return item && { ocorridaEm: item.createdAt ?? item._id.getTimestamp(), caminho: "agenda", appointmentId: item._id, ...none }
+        return item && { ocorridaEm: item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp(), caminho: "agenda", appointmentId: item._id, ...none }
     }
     if (acontecimento === "primeira_cotacao") {
         const quote = (await Quote.findOne({ companyId, leadId: { $in: leadIds } }).sort({ createdAt: 1, _id: 1 }).lean()) as IQuote | null
-        return quote && { ocorridaEm: quote.createdAt ?? quote._id.getTimestamp(), caminho: "card", ...none }
+        if (!quote) return null
+        const event = (await LeadEvent.findOne({ companyId, leadId: lead._id, tipo: "cotacao", para: String(quote._id) }).lean()) as ILeadEvent | null
+        return { ocorridaEm: event?.em ?? quote.createdAt ?? quote._id.getTimestamp(), caminho: event?.caminho ?? "card", ...none }
     }
     if (lead.etapa !== SALE_STAGE) return null
     const sold = (await Quote.findOne({ companyId, leadId: { $in: leadIds }, status: "aceita" }).sort({ aceitaEm: -1, _id: -1 }).lean()) as IQuote | null

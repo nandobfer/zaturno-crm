@@ -27,7 +27,7 @@ const MAX_ATTEMPTS = 50
 export interface CommercialAccess {
     /** Valores só para quem alcança as cotações deste lead. */
     valores: boolean
-    /** Compromissos que a pessoa vê na Agenda; `null` = não usa a Agenda. */
+    /** Compromissos que a pessoa vê na Agenda; `null` = não usa a Agenda (`agenda.own`, como nas rotas dela). */
     agenda: Record<string, unknown> | null
 }
 
@@ -44,7 +44,7 @@ export async function openLead(ctx: CompanyContext, leadId: string): Promise<{ l
                 throw error
             },
         ))
-    const agenda = ctx.can("agenda.own") || ctx.can("agenda.team") ? await agendaItemFilter(ctx) : null
+    const agenda = ctx.can("agenda.own") ? await agendaItemFilter(ctx) : null
     return { lead, access: { valores, agenda } }
 }
 

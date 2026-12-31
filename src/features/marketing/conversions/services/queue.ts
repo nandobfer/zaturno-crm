@@ -25,12 +25,13 @@ export const QUEUE_WRITE = { middleware: false } as const
 
 const DONE = { "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null } as const
 
-export async function claimNext<T extends QueueItem>(model: Model<T>, dueAt: Date): Promise<{ item: T; token: string } | null> {
+/** `where` restringe a fila (ex.: só um modo de processamento). */
+export async function claimNext<T extends QueueItem>(model: Model<T>, dueAt: Date, where: object = {}): Promise<{ item: T; token: string } | null> {
     const token = randomUUID()
     const now = Date.now()
     const item = (await model
         .findOneAndUpdate(
-            { "marketing.estado": "pendente", "marketing.proximaEm": { $lte: dueAt }, $or: [{ "marketing.reservadaAte": null }, { "marketing.reservadaAte": { $lte: new Date(now) } }] } as never,
+            { ...where, "marketing.estado": "pendente", "marketing.proximaEm": { $lte: dueAt }, $or: [{ "marketing.reservadaAte": null }, { "marketing.reservadaAte": { $lte: new Date(now) } }] } as never,
             { $set: { "marketing.token": token, "marketing.reservadaAte": new Date(now + PROCESSING.reservaMs) } } as never,
             { sort: { "marketing.proximaEm": 1, _id: 1 }, returnDocument: "after", ...QUEUE_WRITE },
         )

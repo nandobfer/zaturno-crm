@@ -35,12 +35,17 @@ export const DEFINITION_STATUSES = ["ativo", "desativado", "atencao", "indisponi
 export type DefinitionStatus = (typeof DEFINITION_STATUSES)[number]
 export const DEFINITION_STATUS_LABELS: Record<DefinitionStatus, string> = { ativo: "Ativo", desativado: "Desativado", atencao: "Requer atenção", indisponivel: "Indisponível" }
 
-/** Situação do processamento de uma ocorrência em um destino. */
-export const DELIVERY_STATUSES = ["pendente", "simulado", "bloqueado", "falha", "cancelado", "substituido"] as const
+/** Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`: só destinos externos, ainda indisponíveis. */
+export const DELIVERY_STATUSES = ["pendente", "simulado", "validado", "enviado", "aceito", "processado", "atribuido", "bloqueado", "falha", "cancelado", "substituido"] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
     pendente: "Pendente",
     simulado: "Simulado",
+    validado: "Validado",
+    enviado: "Enviado",
+    aceito: "Aceito",
+    processado: "Processado",
+    atribuido: "Atribuído",
     bloqueado: "Bloqueado",
     falha: "Falha",
     cancelado: "Cancelado",

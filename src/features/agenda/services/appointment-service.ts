@@ -168,7 +168,7 @@ export async function createAppointment(ctx: CompanyContext, input: AppointmentD
         status: "agendado",
         criadoPorId: new Types.ObjectId(ctx.auth.userId),
         historico,
-        ...(leadId ? { marketing: { ...newMarker(now), fatos: [factOf("agendado", now, { tipo: input.tipo, leadId, inicioEm: brasiliaInstant(input.data, input.inicio) })] } } : {}),
+        ...(leadId ? { marketing: { ...newMarker(now), validoEm: now, fatos: [factOf("agendado", now, { tipo: input.tipo, leadId, inicioEm: brasiliaInstant(input.data, input.inicio) })] } } : {}),
     })
     item.set("_auditContext", createAuditContext(ctx.auth.authId))
     await item.save()
@@ -198,7 +198,7 @@ const FACT_FIELDS = ["tipo", "leadId", "inicioEm"] as const
 async function applyChange(ctx: CompanyContext, current: IAppointment, $set: Record<string, unknown>, entry: IAppointmentHistoryEntry): Promise<IAppointment> {
     const fact = factOfChange(current, $set, entry.em)
     // O fato entra na fila sem tirar os anteriores; quem estava processando perde a reserva e relê tudo.
-    const marker = fact ? Object.fromEntries(Object.entries(newMarker(entry.em)).map(([key, value]) => [`marketing.${key}`, value])) : {}
+    const marker = fact ? Object.fromEntries(Object.entries({ ...newMarker(entry.em), ...(fact.acao === "alterado" ? { validoEm: entry.em } : {}) }).map(([key, value]) => [`marketing.${key}`, value])) : {}
     const guarded = $set.status === "cancelado" || FACT_FIELDS.some((field) => field in $set)
     const snapshot = guarded ? { tipo: current.tipo, leadId: current.leadId ?? null, inicioEm: current.inicioEm } : {}
     const updated = (await Appointment.findOneAndUpdate(

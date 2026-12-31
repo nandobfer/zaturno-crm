@@ -16,6 +16,13 @@ export const DELIVERY_MODES = ["simulacao", "validacao_externa", "transmissao"] 
 export type DeliveryMode = (typeof DELIVERY_MODES)[number]
 export const AVAILABLE_MODES = ["simulacao"] as const satisfies readonly DeliveryMode[]
 
+/** Resultados positivos de cada modo. Na transmissão: enviado à plataforma, aceito, processado e atribuído a um anúncio. */
+export const MODE_RESULTS = {
+    simulacao: ["simulado"],
+    validacao_externa: ["validado"],
+    transmissao: ["enviado", "aceito", "processado", "atribuido"],
+} as const satisfies Record<DeliveryMode, readonly DeliveryStatus[]>
+
 export interface DestinationRef {
     /** Canal (ex.: `simulacao_local`). */
     canal: string
@@ -80,24 +87,30 @@ export interface DeliveryExecution {
     /** Número desta tentativa. */
     tentativa: number
     maxTentativas: number
-    historico: Array<{ numero: number; resultado: DeliveryStatus; em: Date }>
+    /** Tentativas desta revisão neste destino, em todos os modos; `numero` conta dentro do modo. */
+    historico: Array<{ modo: DeliveryMode; numero: number; resultado: DeliveryStatus; em: Date }>
 }
 
-export interface DeliveryRequest {
+/** Dados e avaliação lidos juntos: um nunca vale com o outro de outra leitura. */
+export interface DeliverySnapshot {
     envelope: ConversionEnvelope
     avaliacao: DeliveryAssessment
+}
+
+export interface DeliveryRequest extends DeliverySnapshot {
     execucao: DeliveryExecution
     /**
-     * Relê plano, evento, contato, autorizações, sinais e prazo. Obrigatório logo antes de cada transmissão: a avaliação
-     * recebida pode ter ficado velha. `null` = a revisão foi cancelada ou substituída: não envie. O simulador dispensa porque avalia e grava na mesma transação.
+     * Relê plano, evento, contato, autorizações, sinais, origem e prazo. Obrigatório logo antes de cada transmissão, que
+     * usa o `envelope` devolvido aqui e descarta o recebido. `null` = a revisão foi cancelada ou substituída: não envie.
+     * O simulador dispensa porque avalia e grava na mesma transação.
      */
-    revalidar: () => Promise<DeliveryAssessment | null>
+    revalidar: () => Promise<DeliverySnapshot | null>
 }
 
 /** O que cada destino implementa. Recebe só o contrato; nunca os documentos do banco. */
-export interface DestinationConnector<Outcome extends DestinationOutcome = DestinationOutcome> {
+export interface DestinationConnector<Mode extends DeliveryMode = DeliveryMode, Outcome extends DestinationOutcome<Mode> = DestinationOutcome<Mode>> {
     destino: DestinationRef
-    modo: DeliveryMode
+    modo: Mode
     capacidades: DestinationCapabilities
     processar: (request: DeliveryRequest) => Promise<Outcome>
 }
@@ -122,17 +135,22 @@ export function assessForDestination(
     }
 }
 
+/** Conclusão com o resultado próprio do modo: uma transmissão nunca se registra como simulação, nem o contrário. */
+export type CompletedOutcome<Mode extends DeliveryMode = DeliveryMode> = Mode extends DeliveryMode
+    ? { tipo: "concluido"; modo: Mode; situacao: (typeof MODE_RESULTS)[Mode][number] | "bloqueado"; impedimentos: Impediment[] }
+    : never
+
 /** `incerto`: a plataforma pode ter recebido. O conector precisa conferir antes de repetir. */
-export type DestinationOutcome =
-    | { tipo: "concluido"; situacao: Extract<DeliveryStatus, "simulado" | "bloqueado">; impedimentos: Impediment[] }
+export type DestinationOutcome<Mode extends DeliveryMode = DeliveryMode> =
+    | CompletedOutcome<Mode>
     | { tipo: "aguardar"; motivo: string }
     | { tipo: "falha"; definitiva: boolean; motivo: string }
     | { tipo: "incerto"; motivo: string }
 
 /** Único destino disponível: não chama nenhuma plataforma. */
-export const LOCAL_CONNECTOR: DestinationConnector<Extract<DestinationOutcome, { tipo: "concluido" }>> = {
+export const LOCAL_CONNECTOR: DestinationConnector<"simulacao", CompletedOutcome<"simulacao">> = {
     destino: LOCAL_DESTINATION,
     modo: "simulacao",
     capacidades: { prazoDias: null, sinaisMinimos: [], ajustes: ["nenhum", "cancelamento", "substituicao"] },
-    processar: async ({ avaliacao }) => ({ tipo: "concluido", situacao: avaliacao.elegivel ? "simulado" : "bloqueado", impedimentos: avaliacao.impedimentos }),
+    processar: async ({ avaliacao }) => ({ tipo: "concluido", modo: "simulacao", situacao: avaliacao.elegivel ? "simulado" : "bloqueado", impedimentos: avaliacao.impedimentos }),
 }

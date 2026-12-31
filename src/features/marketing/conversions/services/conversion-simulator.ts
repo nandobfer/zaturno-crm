@@ -18,7 +18,7 @@ import { finish, LostReservation, readHeld } from "./queue"
  */
 
 export interface SimulationResult {
-    outcome: DestinationOutcome
+    outcome: DestinationOutcome<"simulacao">
     lead: ILead | null
     ocorridaEm: Date | null
 }
