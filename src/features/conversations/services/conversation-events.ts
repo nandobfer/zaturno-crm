@@ -23,7 +23,7 @@ const totalUnread = (conversation: Pick<IConversation, "naoLidas">) => (conversa
 
 /** `conversation-updated` nos canais de lista (sem filial → só `-all`). */
 export async function publishConversationUpdated(conversation: IConversation) {
-    await publishCompanyEvent({
+    return publishCompanyEvent({
         companyId: String(conversation.companyId),
         filialId: conversation.filialId ? String(conversation.filialId) : null,
         event: "conversation-updated",
@@ -51,7 +51,7 @@ export async function publishToConversation(conversation: Pick<IConversation, "_
  * `automatica` marca a atribuição pela regra da carteira (sem alguém clicar em Assumir).
  */
 export async function publishConversationOwnership(conversation: IConversation, event: "conversation-taken" | "conversation-released", extra: { automatica?: boolean } = {}) {
-    await publishCompanyEvent({
+    return publishCompanyEvent({
         companyId: String(conversation.companyId),
         filialId: conversation.filialId ? String(conversation.filialId) : null,
         event,

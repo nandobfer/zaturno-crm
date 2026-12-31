@@ -16,6 +16,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { findScopedClient } from "@/features/clients/services/client-access"
 import { registerClient } from "@/features/clients/services/client-service"
 import { applyOptOut } from "@/features/whatsapp/services/opt-out-service"
+import { publishClientBolsaoChanged } from "@/features/clients/services/client-bolsao-events"
 import { publishLeadMoved } from "@/features/funnel/services/lead-access"
 import { onOptOut } from "@/features/funnel/services/lead-automation"
 import { findOpenLead } from "@/features/funnel/services/lead-creation-service"
@@ -152,7 +153,7 @@ async function applyPortfolioOnLink(ctx: CompanyContext, conversationId: Types.O
         return
     }
     if (!client.vendedorId) {
-        await setClientSeller(ctx.companyId, client._id, String(conversation.responsavelId), { userId: ctx.auth.userId, authId: ctx.auth.authId }, "vinculo")
+        await setClientSeller(ctx.companyId, client._id, String(conversation.responsavelId), { userId: ctx.auth.userId, authId: ctx.auth.authId }, "vinculo", { somenteSemVendedor: true })
     }
 }
 
@@ -269,7 +270,10 @@ interface FinishLinkInput {
     semCliente: Types.ObjectId[]
     optOutEm: Date | null
     converter: boolean
-    /** Conversas, lead e os eventos dos dois são gravados numa transação só, junto com esta conferência. */
+    /**
+     * Conversas, lead e os eventos dos dois são gravados numa transação só, junto com esta conferência. A carteira e os
+     * avisos ficam para quem confere (`settleContactLink`), que os repete até saírem.
+     */
     juntoCom?: JoinedWrite
 }
 
@@ -315,14 +319,15 @@ async function finishLink(ctx: CompanyContext, { contactId, targetContactId, cli
         antes: { clientId: null },
         depois: { clientId: String(client._id), mesclado: String(targetContactId) !== String(contactId), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
     })
+    if (juntoCom) return leadResult
     for (const id of conversationIds) await applyPortfolioOnLink(ctx, id, client)
     for (const id of conversationIds) await publishConversationUpdated((await Conversation.findById(id).lean()) as IConversation)
     return leadResult
 }
 
 /**
- * Refaz o que vem depois de gravar o vínculo e pode ter se perdido: a carteira e os avisos das conversas e do lead.
- * Repetir não muda nada nem duplica o histórico, que é gravado junto com o vínculo.
+ * O que vem depois de gravar o vínculo com `juntoCom`: a carteira e os avisos das conversas, do cliente e do lead. Lança
+ * se algum aviso não sair. Repetir não muda nada nem duplica o histórico, que é gravado junto com o vínculo.
  */
 export async function settleContactLink(ctx: CompanyContext, contactId: Types.ObjectId): Promise<void> {
     const contact = await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).select("clientId").lean()
@@ -331,9 +336,17 @@ export async function settleContactLink(ctx: CompanyContext, contactId: Types.Ob
     const linked = { companyId: ctx.companyId, contactId, clientId: client._id }
     const conversations = (await Conversation.find(linked).select("_id").lean()) as Pick<IConversation, "_id">[]
     for (const { _id } of conversations) await applyPortfolioOnLink(ctx, _id, client)
-    for (const conversation of (await Conversation.find(linked).lean()) as IConversation[]) await publishConversationUpdated(conversation)
+    const sent: boolean[] = []
+    for (const conversation of (await Conversation.find(linked).lean()) as IConversation[]) {
+        sent.push(await publishConversationUpdated(conversation))
+        // A conversa aberta e a lista de clientes ouvem estes: a carteira os publica só uma vez, na troca.
+        if (conversation.responsavelId) sent.push(await publishConversationOwnership(conversation, "conversation-taken"))
+    }
+    const current = await Client.findOne({ _id: client._id, companyId: ctx.companyId }).select("vendedorId filialId").lean()
+    if (current) sent.push(await publishClientBolsaoChanged(ctx.companyId, { _id: client._id, filialId: current.filialId ?? null }, !current.vendedorId))
     const lead = await findOpenLead(ctx.companyId, { clientId: client._id })
-    if (lead) await publishLeadMoved(lead)
+    if (lead) sent.push(await publishLeadMoved(lead))
+    if (sent.includes(false)) throw new Error("Aviso do vínculo não entregue")
 }
 
 /**
