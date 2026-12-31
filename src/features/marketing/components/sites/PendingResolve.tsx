@@ -79,6 +79,7 @@ export function PendingResolve({ item, onBack, onClose }: { item: PendingSubmiss
                         )}
                         <form
                             className="space-y-3"
+                            noValidate
                             onSubmit={(event) => {
                                 event.preventDefault()
                                 attempt({ acao: "corrigir_celular", celular })

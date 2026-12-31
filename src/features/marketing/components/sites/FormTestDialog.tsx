@@ -44,6 +44,7 @@ export function FormTestDialog({ site, item, onClose }: { site: MarketingSiteDto
         >
             <form
                 id="marketing-form-test"
+                noValidate
                 className="space-y-4"
                 onSubmit={(event) => {
                     event.preventDefault()
