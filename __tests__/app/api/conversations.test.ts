@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   messageFindOne: vi.fn(),
   messageUpdateMany: vi.fn(),
   contactUpdateOne: vi.fn(),
+  contactDeleteOne: vi.fn(),
   clientFindOne: vi.fn(),
   sendOutbound: vi.fn(),
   events: vi.fn(),
@@ -36,6 +37,8 @@ vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info:
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/funnel/services/lead-link-service', () => ({ attachContactLeadToClient: mocks.attachLead }))
+// Jornada publicitária (ZC-93): coberta em __tests__/features/marketing.
+vi.mock('@/features/marketing/services/journey-merge', () => ({ mergeContactMarketing: vi.fn(), mergeConversationJourney: vi.fn() }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),
@@ -64,7 +67,7 @@ vi.mock('@/lib/db/models/Contact', () => ({
   Contact: {
     findOne: (filter: Record<string, unknown>) => chain(() => (filter.celular ? null : mocks.contact)),
     updateOne: mocks.contactUpdateOne,
-    deleteOne: vi.fn(),
+    deleteOne: mocks.contactDeleteOne,
     exists: vi.fn(async () => null),
   },
 }))
@@ -217,6 +220,11 @@ describe('assumir e devolver', () => {
 })
 
 describe('vincular contato não identificado', () => {
+  beforeEach(() => {
+    mocks.contactUpdateOne.mockResolvedValue({ matchedCount: 1 })
+    mocks.contactDeleteOne.mockResolvedValue({ deletedCount: 1 })
+  })
+
   it('preserva a conversa, aplica a filial do cliente e leva o lead do contato ao cliente (só "Vincular")', async () => {
     mocks.attachLead.mockResolvedValue({ leadId: 'lead-1', mesclado: false })
     mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: null, celular: '5541999990000' }
@@ -249,7 +257,7 @@ describe('vincular contato não identificado', () => {
     const spy = vi.spyOn(Contact, 'findOne').mockImplementation(((filter: Record<string, unknown>) => chain(() => (filter.celular ? { _id: 'ct-existente', clientId: 'cl9' } : mocks.contact))) as never)
     mocks.existingConversations = [{ _id: 'conv-mesmo-numero', contactId: 'ct-existente', whatsappNumberId: NUMBER }]
     const result = await linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f' })
-    expect(mocks.convDeleteOne).toHaveBeenCalledWith({ _id: CONV })
+    expect(mocks.convDeleteOne).toHaveBeenCalledWith({ _id: CONV }, expect.anything())
     expect(result.conversationId).toBe('conv-mesmo-numero')
     // Conversa de outro número: só troca de contato, nada é apagado.
     vi.clearAllMocks()
@@ -258,9 +266,30 @@ describe('vincular contato não identificado', () => {
     mocks.clientFindOne.mockReturnValue({ _id: 'cl9', companyId: IDS.companyA, filialId: IDS.branch1, vendedorId: null, razaoSocial: 'Acme', optOut: null })
     const other = await linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f' })
     expect(mocks.convDeleteOne).not.toHaveBeenCalled()
-    expect(mocks.convUpdateOne).toHaveBeenCalledWith({ _id: CONV }, { $set: { contactId: 'ct-existente' } })
+    expect(mocks.convUpdateOne).toHaveBeenCalledWith({ _id: CONV }, { $set: { contactId: 'ct-existente' } }, expect.anything())
     expect(other.conversationId).toBe(CONV)
     spy.mockRestore()
+  })
+
+  it('outra pessoa vinculou o contato no meio do caminho → 409, sem tocar na conversa nem no lead', async () => {
+    mocks.contact = { _id: 'ct1', companyId: IDS.companyA, clientId: null, celular: '5541999990000' }
+    mocks.conversation = { ...mocks.conversation!, clientId: null, filialId: null }
+    mocks.clientFindOne.mockReturnValue({ _id: 'cl9', companyId: IDS.companyA, filialId: IDS.branch1, vendedorId: null, razaoSocial: 'Acme', optOut: null })
+    mocks.contactUpdateOne.mockResolvedValue({ matchedCount: 0 })
+    const link = () => linkContact(companyCtx(['gerente']), 'a0000000000000000000000a', { clientId: 'f0000000000000000000000f' })
+    await expect(link()).rejects.toMatchObject({ status: 409, code: 'ALREADY_LINKED' })
+    expect(mocks.contactUpdateOne.mock.calls[0]![0]).toMatchObject({ _id: 'ct1', clientId: null })
+
+    // Cliente que já tem contato com o mesmo celular: a disputa é pela remoção do contato.
+    const { Contact } = await import('@/lib/db/models/Contact')
+    const spy = vi.spyOn(Contact, 'findOne').mockImplementation(((filter: Record<string, unknown>) => chain(() => (filter.celular ? { _id: 'ct-existente', clientId: 'cl9' } : mocks.contact))) as never)
+    mocks.contactDeleteOne.mockResolvedValue({ deletedCount: 0 })
+    await expect(link()).rejects.toMatchObject({ status: 409, code: 'ALREADY_LINKED' })
+    spy.mockRestore()
+
+    expect(mocks.convUpdateOne).not.toHaveBeenCalled()
+    expect(mocks.convDeleteOne).not.toHaveBeenCalled()
+    expect(mocks.attachLead).not.toHaveBeenCalled()
   })
 
   it('contato já vinculado → 409', async () => {

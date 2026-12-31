@@ -79,6 +79,8 @@ cadastro do cliente (ou é unido ao contato de mesmo celular).
 - Cliente já com lead em andamento → **mescla**: os `LeadEvent` vão para o lead do cliente, o lead
   do contato é removido (AuditLog `EXCLUIR` com `mescladoEm`, evento `mescla`, `lead-updated`
   com `removido`), e o responsável do contato só entra se o do cliente estiver vazio.
+- Dois vínculos simultâneos do mesmo contato: só o primeiro vale; o outro recebe 409 `ALREADY_LINKED` e nada dele é gravado
+  no contato, na conversa ou no lead.
 - "Vincular e converter": o lead resultante na coluna de entrada vai para a de `resposta` (caminho
   `vinculo`); sem lead nenhum, cria o do cliente já na coluna de resposta (sem ela, na de entrada). Opt-out
   pendente do contato passa ao cliente e move o lead para Opt-out.

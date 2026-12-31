@@ -41,8 +41,7 @@ const interaction = (leadId: Types.ObjectId, contactId: Types.ObjectId, day: num
   autorizacao: { manifestadaEm: NOW, validaAte: new Date(NOW.getTime() + 300 * DAY), politicaVersao: 1 },
 })
 
-async function seedLead(extra: Record<string, unknown> = {}) {
-  const _id = new Types.ObjectId()
+async function seedLead({ _id = new Types.ObjectId(), ...extra }: Record<string, unknown> & { _id?: Types.ObjectId } = {}) {
   await Lead.collection.insertOne({ _id, companyId, codigo: `L-${String(_id)}`, etapa: 'prospeccao', emAndamento: true, ...extra })
   return _id
 }
@@ -170,6 +169,39 @@ describe.skipIf(!URI)('origem publicitária no MongoDB real', () => {
     const saved = await MarketingInteraction.find({ companyId }).lean()
     expect(saved.map((item) => String(item.leadId))).toEqual([String(b)])
     expect(String((await Lead.findById(b).lean())?.origemMarketing?.ultima?.interacaoId)).toBe(String(saved[0]!._id))
+  })
+
+  it('duas mesclas do mesmo lead com destinos diferentes: só uma vale, e a retomada encontra um único sobrevivente', async () => {
+    const a = new Types.ObjectId()
+    const { contactId, messageId } = await seedPending({ leadId: a })
+    const [clientB, clientC] = [new Types.ObjectId(), new Types.ObjectId()]
+    await seedLead({ _id: a, contactId, clientId: null, respondeuEm: NOW })
+    const b = await seedLead({ clientId: clientB, etapa: 'venda_quente', respondeuEm: NOW })
+    const c = await seedLead({ clientId: clientC, etapa: 'venda_quente', respondeuEm: NOW })
+    await LeadEvent.collection.insertOne({ companyId, leadId: a, tipo: 'criacao' })
+    const attach = (clientId: Types.ObjectId) => attachContactLeadToClient(adminCtx(), { contactId, targetContactId: contactId, client: { _id: clientId, filialId: null }, converter: false })
+
+    // A mescla com C já leu A; antes da transação dela, a mescla com B conclui.
+    const find = Lead.findOne.bind(Lead)
+    const spy = vi.spyOn(Lead, 'findOne')
+      .mockImplementationOnce(((...args: Parameters<typeof find>) => find(...args)) as never)
+      .mockImplementationOnce(((...args: Parameters<typeof find>) => ({
+        lean: async () => {
+          const lead = await find(...args).lean()
+          await attach(clientB)
+          return lead
+        },
+      })) as never)
+    await expect(attach(clientC)).rejects.toMatchObject({ status: 409, code: 'ALREADY_LINKED' })
+    spy.mockRestore()
+
+    expect((await Lead.find({ leadsAbsorvidos: a }).lean()).map((lead) => String(lead._id))).toEqual([String(b)])
+    expect(await LeadEvent.countDocuments({ leadId: c })).toBe(0)
+    // A entrada grava o id antigo só agora; a retomada chega ao sobrevivente.
+    await Message.collection.updateOne({ _id: messageId }, { $set: { 'marketing.leadId': a } })
+    await settleOpportunity((await Message.findById(messageId).lean()) as never, { _id: contactId, clientId: clientB, filialId: null, optOutEm: null } as never, { skip: false })
+    await recoverPendingOrigins(new Date(NOW.getTime() + 600_000))
+    expect((await MarketingInteraction.find({ companyId }).lean()).map((item) => String(item.leadId))).toEqual([String(b)])
   })
 
   it('eliminação entre a leitura e a escrita da autorização: a associação não recria interação nem evidência', async () => {

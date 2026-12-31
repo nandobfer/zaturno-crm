@@ -189,7 +189,8 @@ export async function linkContact(
     if (!Types.ObjectId.isValid(contactId)) throw new DomainError(404, "Contato não encontrado")
     const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
     if (!contact) throw new DomainError(404, "Contato não encontrado")
-    if (contact.clientId) throw new DomainError(409, "Este contato já está vinculado a um cliente", "ALREADY_LINKED")
+    const alreadyLinked = () => new DomainError(409, "Este contato já está vinculado a um cliente", "ALREADY_LINKED")
+    if (contact.clientId) throw alreadyLinked()
     const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId: contact._id }).sort({ ultimaMensagemEm: -1 }).lean()) as IConversation[]
     for (const item of conversations) await findScopedConversation(ctx, String(item._id))
 
@@ -203,6 +204,9 @@ export async function linkContact(
 
     if (existing) {
         await inTransaction(async (session) => {
+            // De dois vínculos simultâneos do mesmo contato, só o primeiro segue; o outro é desfeito inteiro.
+            const removed = await Contact.deleteOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { session })
+            if (removed.deletedCount === 0) throw alreadyLinked()
             for (const [index, conversation] of conversations.entries()) {
                 const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id, whatsappNumberId: conversation.whatsappNumberId ?? null }, null, { session }).lean()) as IConversation | null
                 if (target) {
@@ -217,11 +221,11 @@ export async function linkContact(
             }
             // Autorizações e jornada seguem o contato que fica, sem valer além do que cada um autorizou (ZC-93).
             await mergeContactMarketing(ctx.companyId, contact._id, existing._id, session)
-            await Contact.deleteOne({ _id: contact._id }, { session })
         })
     } else {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
-        await Contact.updateOne({ _id: contact._id }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })
+        const linked = await Contact.updateOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })
+        if (linked.matchedCount === 0) throw alreadyLinked()
     }
     for (const id of targetConversationIds) {
         await Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })

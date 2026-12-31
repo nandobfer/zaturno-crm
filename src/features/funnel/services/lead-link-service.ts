@@ -5,6 +5,7 @@ import { recordAudit } from "@/lib/audit/record"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import type { CompanyContext } from "@/lib/auth/context"
+import { DomainError } from "@/lib/auth/company-route"
 import { inTransaction } from "@/lib/db/transaction"
 import { linkJourney, mergeJourney } from "@/features/marketing/services/journey-merge"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
@@ -47,12 +48,17 @@ async function publishLeadRemoved(lead: ILead) {
     })
 }
 
+/** O lead do contato já saiu por outro vínculo: a transação é desfeita e nada muda. */
+const alreadyLinked = () => new DomainError(409, "Este contato acabou de ser vinculado por outra pessoa. Atualize e tente novamente.", "ALREADY_LINKED")
+
 async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promise<ILead> {
     // O temporário só sai junto com a troca dos vínculos dele (ZC-93): ou tudo é gravado, ou nada.
     const merged = await inTransaction(async (session) => {
+        // Remover vem primeiro: de dois vínculos simultâneos, só quem remove o temporário fica com o histórico dele.
+        const removed = await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId, clientId: null }, { session })
+        if (removed.deletedCount === 0) throw alreadyLinked()
         await LeadEvent.updateMany({ companyId: ctx.companyId, leadId: temp._id }, { $set: { leadId: target._id } }, { session })
         await mergeJourney(ctx.companyId, temp._id, { leadId: target._id, clientId: target.clientId }, session)
-        await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId }, { session })
         const absorbed = [...(temp.mensagemOrigemId ? [temp.mensagemOrigemId] : []), ...(temp.mensagensAbsorvidas ?? [])]
         // Redirecionamento durável: uma mensagem em processamento ainda pode gravar o id do temporário depois daqui.
         await Lead.updateOne(
@@ -93,7 +99,8 @@ async function transfer(ctx: CompanyContext, temp: ILead, input: AttachLeadInput
                 _auditContext: createAuditContext(ctx.auth.authId),
             },
             { returnDocument: "after", session },
-        ).lean()) as ILead
+        ).lean()) as ILead | null
+        if (!lead) throw alreadyLinked()
         await linkJourney(ctx.companyId, temp._id, { clientId: input.client._id, contactId: input.targetContactId }, session)
         return lead
     })
