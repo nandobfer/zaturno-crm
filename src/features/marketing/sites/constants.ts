@@ -123,6 +123,8 @@ export const FORM_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,59}$/
 export const REFERENCE_STATES = ["pendente", "usada", "revogada", "expirada"] as const
 export type ReferenceState = (typeof REFERENCE_STATES)[number]
 export const REFERENCE = {
+    /** Marca do CRM: sem ela, "Ref:" é uma referência comercial da pessoa e fica no texto. O `v1.js` usa a mesma. */
+    prefixo: "Ref: ZT-",
     tamanho: 10,
     /** Base32 sem I, L, O e U. */
     alfabeto: "0123456789ABCDEFGHJKMNPQRSTVWXYZ",

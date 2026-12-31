@@ -3,6 +3,7 @@ import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingFor
 import type { IMarketingSite } from "@/lib/db/models/MarketingSite"
 import { MarketingWhatsAppButton, type IMarketingWhatsAppButton } from "@/lib/db/models/MarketingWhatsAppButton"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
+import { loggerFor } from "@/lib/logger"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { currentText, isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { captureSchema, consentProofSchema, diagnosticSchema, referenceSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "../schemas"
@@ -26,6 +27,13 @@ async function publicButtons(site: IMarketingSite, coleta: boolean) {
         return destination?.situacao === "disponivel" && destination.telefone ? [{ id: identificador, seletor, telefone: destination.telefone, mensagem, detectado: Boolean(detectadoEm) }] : []
     })
 }
+
+/** Falha nos botões ou nos números não derruba os formulários: sem eles, os links seguem como o site escreveu. */
+const availableButtons = (site: IMarketingSite, coleta: boolean) =>
+    publicButtons(site, coleta).catch((error: unknown) => {
+        loggerFor({ companyId: String(site.companyId), module: "marketing" }).warn({ err: error }, "[marketing] Botões de WhatsApp fora da configuração do site")
+        return []
+    })
 
 /** Configuração lida pelo script; também confirma a instalação. */
 export const configRoute = publicSiteRoute({
@@ -55,7 +63,7 @@ export const configRoute = publicSiteRoute({
             armazenamentoDias: storageDays(policy),
             manifestacaoRevogada: revogada,
             formularios: forms.map(({ identificador, seletor, confirmacao, confirmacaoValor, mapeamento }) => ({ id: identificador, seletor, confirmacao, confirmacaoValor, mapeamento })),
-            whatsapp: await publicButtons(site, coleta),
+            whatsapp: await availableButtons(site, coleta),
         })
     },
 })
@@ -88,7 +96,7 @@ export const referenceRoute = publicSiteRoute({
     handler: async ({ req, site, caller }) => {
         const body = await parsePublicBody(req, referenceSchema)
         assertSession(site, caller, body.sessao)
-        return ok(await issueReference(site, body, trafficKey(req.headers, String(site.companyId))))
+        return ok(await issueReference(site, body, { endereco: caller.tipo === "navegador" ? caller.origem : "", trafego: trafficKey(req.headers, String(site.companyId)) }))
     },
 })
 

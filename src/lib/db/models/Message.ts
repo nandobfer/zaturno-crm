@@ -169,7 +169,7 @@ export interface MessageMarketing {
     origem: { classificacao: OriginClass; titulo: string | null; registravel: boolean } | null
     evidencia: EncryptedSecret | null
     /** Referência do site encontrada na mensagem (ZC-97), só pela impressão; `null` = mais de uma, sem como escolher. */
-    referencia?: { hash: string | null } | null
+    referencia?: { hash: string | null; telefone?: string | null } | null
     tentativas: number
 }
 

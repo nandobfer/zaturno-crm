@@ -15,7 +15,7 @@ import { deliverInbound, type InboundTarget } from "../../inbound/inbound-servic
 import { routeInboundInCompany } from "../../inbound/routing"
 import { normalizeWebInbound } from "../../inbound/web-normalizer"
 import type { NormalizedInbound } from "../../inbound/normalizer"
-import { FROM_ME_SETTLE_MS, jidNumber, STATUS_BROADCAST_JID } from "../constants"
+import { FROM_ME_SETTLE_MS, isPersonJid, jidNumber, STATUS_BROADCAST_JID } from "../constants"
 import { evolutionWebhookBodySchema, type EvolutionWebhookBody } from "../evolution-dto"
 import { parseEvolutionMessage, type ParsedMessage } from "../message"
 import { markWebMessageRead } from "../read-receipt"
@@ -81,13 +81,14 @@ export async function unmarkSeen(id: string): Promise<void> {
     await WhatsAppWebSeenEvent.deleteOne({ _id: id })
 }
 
-/** Alvo de recebimento da instância (mesmo fluxo da Meta, sem janela de 24 h). */
-export function webInboundTarget(instance: IWhatsAppWebInstance, celular: string): InboundTarget {
+/** Alvo de recebimento da instância (mesmo fluxo da Meta, sem janela de 24 h). `sender` = telefone conectado, segundo o evento. */
+export function webInboundTarget(instance: IWhatsAppWebInstance, celular: string, sender?: string | null): InboundTarget {
     return {
         companyId: instance.companyId,
         numberId: instance._id,
         canal: "web",
         channelRef: `web:${String(instance._id)}`,
+        telefone: sender && isPersonJid(sender) ? jidNumber(sender) : (instance.numero ?? null),
         confirmacaoLeitura: instance.confirmacaoLeitura ?? "nao_enviar",
         markRead: async (channelMessageId) => {
             await markWebMessageRead(instance, celular, channelMessageId, instance.digitando === true)
@@ -168,7 +169,7 @@ async function companyActive(companyId: Types.ObjectId): Promise<boolean> {
     return (await Company.exists({ _id: companyId, ativa: true })) !== null
 }
 
-async function handleMessages(instance: IWhatsAppWebInstance, data: unknown): Promise<string> {
+async function handleMessages(instance: IWhatsAppWebInstance, data: unknown, sender?: string | null): Promise<string> {
     if (instance.ativo === false) return "Mensagens descartadas: instância desativada"
     if (!(await companyActive(instance.companyId))) return "Mensagens descartadas: empresa inativa"
     let entregues = 0
@@ -184,7 +185,7 @@ async function handleMessages(instance: IWhatsAppWebInstance, data: unknown): Pr
                 if ((await recordPhoneMessage(instance, parsed, inbound)) === "registrada") entregues += 1
                 continue
             }
-            const outcome = await deliverInbound(webInboundTarget(instance, jidNumber(parsed.chatJid)), { from: jidNumber(parsed.chatJid), displayName: parsed.pushName }, inbound)
+            const outcome = await deliverInbound(webInboundTarget(instance, jidNumber(parsed.chatJid), sender), { from: jidNumber(parsed.chatJid), displayName: parsed.pushName }, inbound)
             if (outcome === "processada") entregues += 1
         } catch (error) {
             // Falha no processamento: a mensagem não pode ficar marcada como vista (perderíamos o reenvio por 7 dias). O
@@ -247,7 +248,7 @@ export async function processWhatsAppWebEvent(instance: IWhatsAppWebInstance, bo
         } else if (event === "QRCODE_UPDATED") {
             message = await handleQr(instance, body.data)
         } else if (event === "MESSAGES_UPSERT") {
-            message = await handleMessages(instance, body.data)
+            message = await handleMessages(instance, body.data, body.sender)
         } else if (event === "MESSAGES_UPDATE") {
             message = await handleStatuses(instance, body.data)
         } else {

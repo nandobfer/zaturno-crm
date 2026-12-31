@@ -473,8 +473,8 @@
             var saved = savedRefs()[refSlot(button)]
             if (!saved || !saved.r) return url
             var text = target.searchParams.get("text") || button.mensagem || ""
-            if (/^[ \t]*Ref: ?[0-9A-Z]{10}(?=\s|$)/m.test(text)) return url
-            var message = text.trim() ? text + "\n\nRef: " + saved.r : "Ref: " + saved.r
+            if (/^[ \t]*Ref: ZT-[0-9A-Z]{10}[ \t\r]*$/m.test(text)) return url
+            var message = (text.trim() ? text + "\n\n" : "") + "Ref: ZT-" + saved.r
             var parts = url.split("#")
             var at = parts[0].indexOf("?")
             var kept = at < 0 ? [] : parts[0].slice(at + 1).split("&").filter(function (part) { return part && part.split("=")[0] !== "text" })

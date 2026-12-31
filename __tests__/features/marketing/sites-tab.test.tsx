@@ -119,7 +119,7 @@ describe('Configurações › Marketing › Sites e formulários', () => {
     const dialog = within(screen.getByRole('dialog'))
     fireEvent.change(dialog.getByLabelText(/Mensagem inicial/), { target: { value: 'Quero comprar' } })
     const preview = within(dialog.getByRole('region', { name: 'Prévia da mensagem' }))
-    await waitFor(() => expect(preview.getByText(/Quero comprar\s+Ref: A7K2M9PX4Q/)).toBeTruthy())
+    await waitFor(() => expect(preview.getByText(/Quero comprar\s+Ref: ZT-A7K2M9PX4Q/)).toBeTruthy())
     expect(preview.queryByRole('link')).toBeNull()
     fireEvent.submit(document.getElementById('marketing-button-form')!)
     await waitFor(() => expect(mocks.updateButton).toHaveBeenCalledWith(expect.objectContaining({ siteId: 's1', id: 'b1', versao: 2, mensagem: 'Quero comprar' })))

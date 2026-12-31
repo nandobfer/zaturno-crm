@@ -21,6 +21,7 @@ vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<objec
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }), isCollectionEnabled: async () => true }))
 vi.mock('@/features/whatsapp/numbers/directory', async (original) => ({ ...(await original<object>()), findSendingNumber: async (_company: string, id: string) => ({ canal: 'meta', id, companyId: mocks.companyId, ativo: true, removido: false, titulo: 'Vendas', number: { phoneNumberId: 'PN1', displayPhoneNumber: '+55 45 99988-7766' }, ...mocks.destino }) }))
 
+import { Contact } from '@/lib/db/models/Contact'
 import { Conversation } from '@/lib/db/models/Conversation'
 import { Lead } from '@/lib/db/models/Lead'
 import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
@@ -63,9 +64,10 @@ const ID = (letter: string) => letter.repeat(20)
 async function receive(codigos: string[], options: { criado?: boolean; leadId?: Types.ObjectId; contactId?: Types.ObjectId; ref?: string; recebidaEm?: Date } = {}) {
   const [_id, conversationId] = [new Types.ObjectId(), new Types.ObjectId()]
   const { criado = true, leadId = new Types.ObjectId(), contactId = new Types.ObjectId(), ref = 'PN1', recebidaEm = new Date() } = options
+  await Contact.collection.insertOne({ _id: contactId, companyId, nome: 'Maria', celular: '5545999887766', clientId: null, optOutEm: null } as never)
   await Conversation.collection.insertOne({ _id: conversationId, companyId, contactId, whatsappNumberId: NUMBER } as never)
   if (!options.leadId) await Lead.collection.insertOne({ _id: leadId, companyId, contactId, clientId: null, etapa: 'lead', mensagemOrigemId: criado ? _id : null, createdAt: new Date() } as never)
-  const referencia = await referenceCandidate({ companyId: String(companyId), numberId: String(NUMBER), from: String(contactId), codigos })
+  const referencia = await referenceCandidate({ companyId: String(companyId), numberId: String(NUMBER), telefone: null, from: String(contactId), codigos })
   await Message.collection.insertOne({
     _id, companyId, conversationId, direcao: 'entrada', autor: 'cliente', tipo: 'text', conteudo: { texto: 'Olá' }, enviadaEm: recebidaEm, recebidaEm, roteamento: { phoneNumberId: ref },
     marketing: { estado: 'pendente', resolvida: true, leadId, criado, origem: null, evidencia: null, referencia, tentativas: 0 },

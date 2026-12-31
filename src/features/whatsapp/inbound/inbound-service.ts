@@ -73,6 +73,8 @@ export interface InboundTarget {
     canal: WhatsAppChannel
     /** Referência do canal gravada no roteamento (Phone number ID da Meta; `web:{id}` no WhatsApp Web). */
     channelRef: string
+    /** WhatsApp Web: telefone conectado que recebeu. A instância continua a mesma quando troca de telefone. */
+    telefone?: string | null
     confirmacaoLeitura: ReadReceiptMode
     /** Confirma a leitura (com "Digitando", quando ligado) pelo canal do número. */
     markRead: (channelMessageId: string) => Promise<void>
@@ -140,7 +142,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
           })
         : null
     // ZC-97: a referência do site fica só pela impressão, até a oportunidade ser resolvida.
-    const referencia = marketing && (await referenceCandidate({ companyId, numberId: String(target.numberId), from: celular, codigos: inbound.referencias }))
+    const referencia = marketing && (await referenceCandidate({ companyId, numberId: String(target.numberId), telefone: target.telefone ?? null, from: celular, codigos: inbound.referencias }))
     if (marketing && referencia) marketing.referencia = referencia
 
     const claim = newRoutingClaim()

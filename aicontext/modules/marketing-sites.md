@@ -83,27 +83,28 @@ A rotina `marketing-retencao` retoma envios parados e descarta os vencidos.
 
 ## Botões de WhatsApp e referência (ZC-97)
 
-Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: XXXXXXXXXX`. O CRM não envia mensagem nem cria lead por isso.
+Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: ZT-XXXXXXXXXX`, sozinho na linha. A marca `ZT-` é só do CRM: outra "Ref:" que a pessoa escreva é dela e fica no texto. O CRM não envia mensagem nem cria lead por isso.
 
 **Cadastro** (`marketing_whatsapp_buttons`): identificador imutável, seletor CSS ou `data-zaturno-whatsapp`, número de destino (Meta ou WhatsApp Web, pelo diretório de números) e mensagem inicial. Nasce pausado; ativar exige plano e destino disponível. Instância que não cria leads não emite nem associa. O teste usa uma referência de exemplo, sem gravar nem abrir o WhatsApp.
 
-**No site**: o script pede a referência antes do clique, só com autorização e ao menos uma visita de campanha, e a acrescenta ao texto que o link já tem (a mensagem do cadastro vale quando não há texto). A navegação nunca espera nem é cancelada: sem referência, o link segue como o site escreveu. Link com número diferente do cadastro não é alterado e gera o problema `whatsapp_outro_numero`. Botão aberto por código usa `zaturnoMarketing.whatsapp(id, url)`.
+**No site**: o script pede a referência antes do clique, só com autorização e ao menos uma visita de campanha, e a acrescenta ao texto que o link já tem (a mensagem do cadastro vale quando não há texto). Se os botões ou os números não puderem ser lidos, a configuração sai sem eles e os formulários seguem normais. A navegação nunca espera nem é cancelada: sem referência, o link segue como o site escreveu. Link com número diferente do cadastro não é alterado e gera o problema `whatsapp_outro_numero`. Botão aberto por código usa `zaturnoMarketing.whatsapp(id, url)`.
 
 **Emissão** (`marketing_whatsapp_references`):
 - 10 caracteres em Base32 sem I, L, O e U, sempre com letra e número. O banco guarda só a impressão (HMAC por empresa); as visitas ficam cifradas.
+- Exige a autorização dada no endereço que chama. Comprovante de outro endereço do site só acompanha se a origem dele chegou por uma travessia concluída (`marketing_web_manifestations.travessias`) e com as mesmas finalidades.
 - Vale até 24 horas, limitada também pela autorização e pelos prazos da política, para uma mensagem e para o número da emissão.
-- Repetir a `solicitacao` devolve o mesmo código; com outro botão ou outra visita, 409.
+- Repetir a `solicitacao` devolve o mesmo código; com outro botão ou outra visita, 409. A contagem do botão é gravada na mesma transação.
 - Limites em `REFERENCE_LIMITS`: por tráfego, site, empresa e geral.
 
 **Na mensagem recebida**:
 1. `separateReference` tira a linha da referência nos dois canais, antes de gravar: conversa, prévia, descadastro, campanhas e agentes só veem o texto da pessoa. Vale também para histórico e ecos, que nunca associam. Mensagem só com a referência vira "Contato pelo site".
 2. A mensagem guarda só a impressão (`marketing.referencia`). O reconhecimento é exato; com duas referências diferentes, nenhuma é escolhida.
-3. `settleOrigin` chama `redeemReference` depois da origem nativa, com a oportunidade já resolvida. Numa transação: confere prazo pela chegada da mensagem, número, site e botão, consome a referência, grava a autorização e as visitas.
+3. `settleOrigin` chama `redeemReference` depois da origem nativa, com a oportunidade já resolvida. Numa transação: confere prazo pela chegada da mensagem, número, telefone que recebeu (a instância de WhatsApp Web pode trocar de telefone), site, botão e descadastro do contato ou do cliente, consome a referência, grava a autorização e as visitas.
 4. Recusa definitiva (`inelegivel`, `invalida`, `ambigua`, `vencida`, `utilizada`, `bloqueada`, `destino_divergente`) não consome a referência nem atrapalha o atendimento. Falha temporária é retomada pela rotina `marketing-retencao`.
 
 **Jornada**: canal "WhatsApp via site", classe `campanha_site`. Anúncio de WhatsApp confirmado pela Meta continua sendo a aquisição, e a visita entra como interação posterior. Visita já registrada por formulário não se repete: só ganha o vínculo (`vinculo`). Sem referência, a tela diz que não há evidência, nunca que a pessoa não veio do site.
 
-**Autorização**: vale só para aquela referência (`MarketingConsent.referenciaId`). Revogar invalida as pendentes e bloqueia as já associadas; eliminar o contato apaga as referências dele.
+**Autorização**: vale só para aquela referência (`MarketingConsent.referenciaId`). Revogar invalida as pendentes, bloqueia as já associadas e avisa a jornada aberta, mesmo quando só o vínculo deixa de valer; eliminar o contato apaga as referências dele.
 
 Os totais do botão (emitidas e confirmadas) só aparecem para quem vê a origem sem recorte de filial ou carteira. Referência emitida sem conversa é normal, não é falha.
 
@@ -127,4 +128,4 @@ Google Ads, Meta Ads e Manual. Preserva os parâmetros existentes, a codificaç�
 
 ## Testes
 
-`__tests__/features/marketing/{sites-rules,site-script,site-script-whatsapp,whatsapp-reference,site-credential-route,sites-tab,link-builder}.test.*` e `{sites-mongo,whatsapp-reference-mongo}.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI os pula).
+`__tests__/features/marketing/{sites-rules,site-script,site-script-whatsapp,whatsapp-reference,whatsapp-reference-delivery,site-credential-route,sites-tab,link-builder}.test.*` e `{sites-mongo,whatsapp-reference-mongo}.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI os pula).

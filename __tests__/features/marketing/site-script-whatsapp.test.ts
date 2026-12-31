@@ -95,7 +95,7 @@ describe('botão de WhatsApp', () => {
     expect(issued()[0]!.body).toMatchObject({ sessao: 'sessao', botao: 'orcamento', atribuicao: { comprovante: 'comprovante-1', visitas: [{ utm: { campaign: 'Verao' } }] } })
     const event = click()
     expect(event.defaultPrevented).toBe(false)
-    expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ${CODE}`)
+    expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ZT-${CODE}`)
     expect(link().href).toContain(`https://wa.me/${PHONE}?`)
     click()
     expect(textOf(link().href)!.split('Ref:')).toHaveLength(2)
@@ -105,7 +105,7 @@ describe('botão de WhatsApp', () => {
     page(`https://api.whatsapp.com/send?phone=${PHONE}&type=phone_number`)
     await load()
     click()
-    expect(textOf(link().href)).toBe(`Mensagem do cadastro\n\nRef: ${CODE}`)
+    expect(textOf(link().href)).toBe(`Mensagem do cadastro\n\nRef: ZT-${CODE}`)
     expect(link().href).toContain(`phone=${PHONE}&type=phone_number&text=`)
   })
 
@@ -135,7 +135,7 @@ describe('botão de WhatsApp', () => {
     page('https://wa.me/554599887766')
     await load()
     click()
-    expect(textOf(link().href)).toContain(`Ref: ${CODE}`)
+    expect(textOf(link().href)).toContain(`Ref: ZT-${CODE}`)
   })
 
   it('recarregar reaproveita a referência; campanha nova pede outra', async () => {
@@ -155,7 +155,7 @@ describe('botão de WhatsApp', () => {
     await load()
     expect(issued().map((item) => item.body!.solicitacao)).toEqual([issued()[0]!.body!.solicitacao, issued()[0]!.body!.solicitacao])
     click()
-    expect(textOf(link().href)).toContain(`Ref: ${CODE}`)
+    expect(textOf(link().href)).toContain(`Ref: ZT-${CODE}`)
   })
 
   it('revogar apaga a referência guardada e o link volta a sair sem ela', async () => {
@@ -178,13 +178,13 @@ describe('botão de WhatsApp', () => {
     expect(issued()).toHaveLength(1)
     expect(requests.find((item) => item.path === '/diagnostico')?.body).toMatchObject({ botoes: ['orcamento'] })
     click()
-    expect(textOf(link().href)).toBe(`Ref: ${CODE}`)
+    expect(textOf(link().href)).toBe(`Ref: ZT-${CODE}`)
   })
 
   it('site que abre por código pede o endereço; botão desconhecido devolve o original', async () => {
     await load()
     const url = `https://wa.me/${PHONE}`
-    expect(textOf(win.zaturnoMarketing.whatsapp('orcamento', url))).toContain(`Ref: ${CODE}`)
+    expect(textOf(win.zaturnoMarketing.whatsapp('orcamento', url))).toContain(`Ref: ZT-${CODE}`)
     expect(win.zaturnoMarketing.whatsapp('outro', url)).toBe(url)
   })
 })

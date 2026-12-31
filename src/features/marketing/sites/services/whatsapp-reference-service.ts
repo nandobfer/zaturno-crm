@@ -2,7 +2,7 @@ import { observeReferenceIssued } from "@/lib/analytics/metrics"
 import { DomainError } from "@/lib/auth/company-route"
 import { encryptSecret } from "@/lib/crypto/secretBox"
 import { inTransaction } from "@/lib/db/transaction"
-import { loggerFor } from "@/lib/logger"
+import { samePhone } from "@/features/whatsapp/evolution/phone"
 import type { IMarketingSite } from "@/lib/db/models/MarketingSite"
 import { MarketingWhatsAppButton, type IMarketingWhatsAppButton } from "@/lib/db/models/MarketingWhatsAppButton"
 import { MarketingWhatsAppReference, type IMarketingWhatsAppReference } from "@/lib/db/models/MarketingWhatsAppReference"
@@ -14,7 +14,7 @@ import { codeFromDigest } from "../utils/whatsapp-reference"
 import { isAdvertisingVisit } from "../utils/visits"
 import { consumeDailyQuota, consumeSiteRate } from "./rate-limit"
 import { fingerprint, hashCredential, referenceDigest } from "./signing"
-import { attributionFromProof, lockManifestation, permittedOrigin, type WebAttribution } from "./web-consent"
+import { attributionFromProof, hasCrossings, lockManifestation, permittedOrigin, proofAddress, sameChoice, type WebAttribution } from "./web-consent"
 import { findDestination, type WhatsAppDestination } from "./whatsapp-destination"
 
 /**
@@ -53,17 +53,32 @@ interface Prepared {
     expiraEm: Date
 }
 
-/** A origem que a referência carrega, só com comprovantes válidos do site e ao menos uma visita publicitária. */
-async function prepare(site: IMarketingSite, { atribuicao, outrosComprovantes }: ReferenceInput, policy: RetentionPolicy, now: Date): Promise<Prepared | null> {
+/**
+ * A escolha feita no endereço que chama é obrigatória. Comprovante de outro endereço só acompanha, e só se a origem dele
+ * chegou aqui por uma travessia concluída, com as mesmas finalidades.
+ */
+async function coveredBy(site: IMarketingSite, proofs: readonly { comprovante: string; origem: WebAttribution }[], endereco: string): Promise<boolean> {
+    const local = proofs.find((item) => proofAddress(site, item.comprovante) === endereco)?.origem
+    if (!local || !proofs.every((item) => sameChoice(item.origem, local))) return false
+    return hasCrossings(site.companyId, local.manifestacaoId, proofs.map((item) => item.origem.manifestacaoId).filter((id) => id !== local.manifestacaoId))
+}
+
+/** A origem que a referência carrega, só com a autorização do endereço que chama e ao menos uma visita publicitária. */
+async function prepare(site: IMarketingSite, { atribuicao, outrosComprovantes }: ReferenceInput, endereco: string, policy: RetentionPolicy, now: Date): Promise<Prepared | null> {
     const proven = attributionFromProof(site, atribuicao, now)
     if (!proven) return null
-    const others = outrosComprovantes.map((comprovante) => attributionFromProof(site, { comprovante, visitas: [] }, now))
-    if (others.includes(null)) return null
+    const given = [{ comprovante: atribuicao.comprovante, origem: proven }]
+    for (const comprovante of outrosComprovantes) {
+        const origem = attributionFromProof(site, { comprovante, visitas: [] }, now)
+        if (!origem) return null
+        given.push({ comprovante, origem })
+    }
+    if (!(await coveredBy(site, given, endereco))) return null
     const permitted = await permittedOrigin(String(site.companyId), proven)
     const visitas = (permitted?.visitas ?? []).filter(isAdvertisingVisit).sort((a, b) => Date.parse(a.em) - Date.parse(b.em))
     const last = visitas.at(-1)
     if (!permitted || !last) return null
-    const proofs = [proven, ...others.filter((item) => item !== null)]
+    const proofs = given.map((item) => item.origem)
     const manifestadaEm = proofs.map((item) => item.manifestadaEm).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!
     const visitaEm = new Date(last.em)
     const limits = [now.getTime() + REFERENCE.validadeMs, newExpiry(policy, "validadeAutorizacao", new Date(manifestadaEm)).venceEm.getTime(), ...(["retencaoEvidencias", "retencaoJornada"] as const).map((field) => newExpiry(policy, field, visitaEm).venceEm.getTime())]
@@ -77,7 +92,7 @@ const conflict = () => new DomainError(409, "Este identificador já foi usado em
 
 /** Repetição da mesma solicitação: devolve o mesmo código enquanto ele puder ser usado. */
 function repeated(site: IMarketingSite, existing: IMarketingWhatsAppReference, button: IMarketingWhatsAppButton, destination: WhatsAppDestination, prepared: Prepared, now: Date): ReferenceDto {
-    const same = String(existing.buttonId) === String(button._id) && existing.destinoRef === destination.ref && existing.visitaId === prepared.visitaId && prepared.manifestacoes.every((id) => existing.manifestacoes.includes(id))
+    const same = String(existing.buttonId) === String(button._id) && existing.destinoRef === destination.ref && samePhone(existing.destinoTelefone, destination.telefone) && existing.visitaId === prepared.visitaId && prepared.manifestacoes.every((id) => existing.manifestacoes.includes(id))
     if (!same) throw conflict()
     if (existing.estado !== "pendente" || existing.expiraEm <= now) return NONE
     for (const code of codesOf(site, existing.solicitacao)) if (referenceHash(String(site.companyId), code) === existing.codigoHash) return { referencia: code, expiraEm: existing.expiraEm.toISOString() }
@@ -94,13 +109,14 @@ async function consumeLimits(site: IMarketingSite, trafego: string, now: Date): 
     if (!(await consumeDailyQuota(null, "referencias", REFERENCE_LIMITS.geralPorDia, now))) throw new ReferenceLimitError()
 }
 
-export async function issueReference(site: IMarketingSite, input: ReferenceInput, trafego: string, now = new Date()): Promise<ReferenceDto> {
+/** `endereco` = endereço do site que fez a chamada, já conferido pela rota. */
+export async function issueReference(site: IMarketingSite, input: ReferenceInput, { endereco, trafego }: { endereco: string; trafego: string }, now = new Date()): Promise<ReferenceDto> {
     const companyId = String(site.companyId)
     const button = (await MarketingWhatsAppButton.findOne({ companyId: site.companyId, siteId: site._id, identificador: input.botao }).lean()) as IMarketingWhatsAppButton | null
     if (!button) throw new DomainError(404, "Botão não encontrado neste site", "BUTTON_NOT_FOUND")
     if (!site.ativo || !button.ativo) return NONE
     const policy = await getRetentionPolicy()
-    const prepared = await prepare(site, input, policy, now)
+    const prepared = await prepare(site, input, endereco, policy, now)
     if (!prepared) return NONE
     const destination = await findDestination(companyId, String(button.whatsappNumberId))
     if (destination?.situacao !== "disponivel" || !destination.telefone) return NONE
@@ -142,11 +158,12 @@ export async function issueReference(site: IMarketingSite, input: ReferenceInput
                     ],
                     { session },
                 )
+                // Junto da referência: a repetição devolve o mesmo código e não teria como corrigir a contagem.
+                await MarketingWhatsAppButton.updateOne({ _id: button._id, companyId: site.companyId }, { $inc: { emitidas: 1 }, $set: { detectadoEm: now } }, { session })
                 return true
             })
             if (!created) return NONE
             observeReferenceIssued()
-            await MarketingWhatsAppButton.updateOne({ _id: button._id, companyId: site.companyId }, { $inc: { emitidas: 1 }, $set: { detectadoEm: now } }).catch((error: unknown) => loggerFor({ companyId, module: "marketing" }).warn({ err: error }, "[marketing] Contagem da referência não gravada"))
             return { referencia: code, expiraEm: expiraEm.toISOString() }
         } catch (error) {
             if ((error as { code?: number }).code !== 11000) throw error

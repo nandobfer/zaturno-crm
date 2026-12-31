@@ -135,6 +135,21 @@ export async function lockManifestation(companyId: Types.ObjectId, origin: Pick<
     return !manifestation?.revogadaEm
 }
 
+/** As mesmas finalidades, com os mesmos textos: só assim a escolha de um endereço aceita a origem de outro. */
+export const sameChoice = (a: Pick<WebAttribution, "textos">, b: Pick<WebAttribution, "textos">) => a.textos.atribuicao === b.textos.atribuicao && a.textos.compartilhamento === b.textos.compartilhamento
+
+/** Registra a travessia concluída na manifestação do destino. */
+export async function recordCrossing(companyId: Types.ObjectId, destino: string, saida: string, session?: ClientSession): Promise<void> {
+    await MarketingWebManifestation.updateOne({ companyId, manifestacaoId: destino }, { $addToSet: { travessias: saida } }, { session })
+}
+
+/** A manifestação do endereço recebeu, por travessia, a origem de todas estas? */
+export async function hasCrossings(companyId: Types.ObjectId, destino: string, saidas: readonly string[]): Promise<boolean> {
+    if (saidas.length === 0) return true
+    const manifestation = (await MarketingWebManifestation.findOne({ companyId, manifestacaoId: destino }, "travessias").lean()) as { travessias?: string[] } | null
+    return saidas.every((id) => manifestation?.travessias?.includes(id))
+}
+
 export const serverManifestation = (publicId: string, submissaoId: string) => `api:${publicId}:${submissaoId}`
 
 export async function isManifestationRevoked(companyId: string, manifestacaoId: string): Promise<boolean> {

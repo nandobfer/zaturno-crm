@@ -128,7 +128,7 @@ describe('processInboundEvent', () => {
     mocks.collection.mockResolvedValueOnce(true)
     const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
     vi.mocked(handleInboundForAgent).mockResolvedValueOnce('ignorada')
-    const text = { id: 'wamid.97', from: '5541999999999', type: 'text', text: { body: 'Oi\n\nRef: A7K2M9PX4Q' } }
+    const text = { id: 'wamid.97', from: '5541999999999', type: 'text', text: { body: 'Oi\n\nRef: ZT-A7K2M9PX4Q' } }
     expect(await processInboundEvent({ ...event, message: text })).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
     vi.unstubAllEnvs()
     const { Message } = await import('@/lib/db/models/Message')
