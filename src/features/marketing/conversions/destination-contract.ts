@@ -6,9 +6,10 @@ import type { ConversionFact, DeliveryStatus, ExternalAdjustment, Impediment } f
  * (E07) e Conversion Leads (E10). Independente de provedor; mudança incompatível sobe `CONTRACT_VERSION`.
  *
  * `delivery-request.ts` monta o pedido e cada destino implementa `DestinationConnector`: o avaliador local
- * (`LOCAL_CONNECTOR`) e a Meta Ads — WhatsApp (`destinations/meta-whatsapp`). O modo faz parte da chave do processamento:
- * ativar uma plataforma não transmite simulações antigas. Versão 2: `origem` separa o caminho do registro no CRM do canal
- * comprovado da conversão.
+ * (`LOCAL_CONNECTOR`) e a Meta Ads — WhatsApp (`destinations/meta-whatsapp`). O Google Ads envia em lote e tem a própria
+ * rotina (`src/features/marketing/google-ads`), sobre a mesma avaliação e o mesmo envelope. O modo faz parte da chave do
+ * processamento: ativar uma plataforma não transmite simulações antigas. Versão 2: `origem` separa o caminho do registro no
+ * CRM do canal comprovado da conversão.
  */
 export const CONTRACT_VERSION = 2
 
@@ -19,7 +20,7 @@ export type DeliveryMode = (typeof DELIVERY_MODES)[number]
 export const MODE_RESULTS = {
     simulacao: ["simulado"],
     validacao_externa: ["validado"],
-    transmissao: ["enviado", "aceito", "processado", "atribuido"],
+    transmissao: ["enviado", "aceito", "processando", "processado", "processado_avisos", "atribuido"],
 } as const satisfies Record<DeliveryMode, readonly DeliveryStatus[]>
 
 export interface DestinationRef {

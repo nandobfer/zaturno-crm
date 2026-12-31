@@ -4,6 +4,7 @@ import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import type { IMarketingEventVersion } from "@/lib/db/models/MarketingEventVersion"
+import { enqueueGoogleDeliveries } from "../../google-ads/services/enqueue"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { ConversionFact, DeliveryStatus, RevisionReason } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
@@ -82,6 +83,7 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
         { session },
     )
     await enqueueMetaDeliveries({ companyId, conversionId, revisao, acontecimento: fact.acontecimento, eventos, ocorridaEm: fact.ocorridaEm }, now, session)
+    await enqueueGoogleDeliveries({ companyId, conversionId, revisao, eventoIds: eventos.map((event) => event.definitionId), ocorridaEm: fact.ocorridaEm }, now, session)
     return "registrada"
 }
 

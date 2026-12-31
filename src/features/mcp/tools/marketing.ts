@@ -6,6 +6,7 @@ import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eve
 import { metaFormActiveSchema, metaFormConfigureSchema, metaFormSimulateSchema, metaReceiptQuerySchema } from "@/features/marketing/meta-lead-ads/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { marketingGoogleTools } from "./marketing-google-ads"
 import { marketingSiteTools } from "./marketing-sites"
 
 /**
@@ -39,7 +40,7 @@ const leadId = { id: objectIdParam("Id do lead") }
 const eventsRoute = () => import("@/app/api/[slug]/marketing/events/route")
 const eventRoute = () => import("@/app/api/[slug]/marketing/events/[eventId]/route")
 
-/** Eventos comerciais e conversões (ZC-95), com a situação em cada destino externo. */
+/** Eventos comerciais e conversões (ZC-95), com a situação em cada destino. O envio ao Google Ads fica em `marketing-google-ads.ts`. */
 const conversionTools: McpToolDef[] = [
     routeTool({
         name: "marketing_eventos_listar",
@@ -116,7 +117,7 @@ const conversionTools: McpToolDef[] = [
     routeTool({
         name: "marketing_conversoes_listar",
         title: "Conversões do lead",
-        description: "Marcos comerciais reconhecidos na oportunidade, do mais recente para o mais antigo, com a situação e os impedimentos. Simulado = avaliado só no CRM. destinos traz a situação em cada vínculo da Meta: aceito = a Meta recebeu, não quer dizer atribuído ao anúncio. Valores só para quem vê cotações.",
+        description: "Marcos comerciais reconhecidos na oportunidade, do mais recente para o mais antigo, com a situação e os impedimentos. Simulado = avaliado só no CRM. destinos traz a situação em cada vínculo da Meta: aceito = a Meta recebeu, não quer dizer atribuído ao anúncio. Os envios ao Google Ads ficam em google, no diagnóstico (marketing_conversao_ler). Valores só para quem vê cotações.",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],
@@ -128,7 +129,7 @@ const conversionTools: McpToolDef[] = [
     routeTool({
         name: "marketing_conversao_ler",
         title: "Diagnóstico da conversão",
-        description: "Uma conversão do lead com a origem publicitária autorizada, as revisões (cancelamento, reabertura e reconversão) e as tentativas.",
+        description: "Uma conversão do lead com a origem publicitária autorizada, as revisões (cancelamento, reabertura e reconversão), as tentativas, a situação em cada vínculo da Meta (destinos) e em cada ação do Google Ads (google).",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],
@@ -448,6 +449,7 @@ export const marketingTools: McpToolDef[] = [
     ...conversionTools,
     ...metaWhatsAppTools,
     ...marketingSiteTools,
+    ...marketingGoogleTools,
     routeTool({
         name: "marketing_jornada_ler",
         title: "Origem e jornada do lead",

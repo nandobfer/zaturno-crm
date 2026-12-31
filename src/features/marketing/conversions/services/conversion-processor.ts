@@ -156,7 +156,7 @@ async function run(startedAt: Date): Promise<string> {
         return settleFacts(processLeadEvent(event, token, await factsContext(event)))
     })
     const appointments = await drain(Appointment, startedAt, deadline, async (appointment, token) => settleFacts(processAppointment(appointment, token, await factsContext(appointment))))
-    // As ocorrências registradas acima já entram nesta mesma rodada. A avaliação local vem antes e não depende da Meta.
+    // As ocorrências registradas acima já entram nesta mesma rodada. A avaliação local vem antes e não depende da Meta. O Google Ads tem a própria rotina.
     const deliveries = await drain(MarketingConversionDelivery, new Date(), deadline, evaluate, evaluationFailed, { destino: destinationKey(LOCAL_DESTINATION), modo: "simulacao" })
     await markInterruptedDispatches(await getRetentionPolicy())
     const meta = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta, deliveryFailed, { conexaoId: { $type: "objectId" } })
