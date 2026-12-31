@@ -8,12 +8,25 @@ import { toolDescriptor } from '@/features/mcp/server/handler'
 /** ZC-93: as ferramentas de Marketing espelham as rotas reais; as que mudam autorização ou apagam dado são destrutivas. */
 
 const CONTACT = '/[slug]/contacts/[contactId]/marketing'
+const LEAD_ADS = '/[slug]/marketing/meta-lead-ads'
 const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
 const META = '/[slug]/marketing/meta-whatsapp/connections'
 const SITES = '/[slug]/marketing/sites'
 const GOOGLE = '/[slug]/marketing/google-ads'
 const EXPECTED = [
+  ['marketing_meta_paginas_listar', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}`],
+  ['marketing_meta_pagina_verificar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/verify`],
+  ['marketing_meta_pagina_sincronizar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/sync`],
+  ['marketing_meta_pagina_desconectar', 'destructive', 'marketing.configure', `DELETE ${LEAD_ADS}/pages/[id]`],
+  ['marketing_meta_formularios_listar', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}/forms`],
+  ['marketing_meta_formulario_ler', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}/forms/[id]`],
+  ['marketing_meta_formulario_configurar', 'destructive', 'marketing.configure', `PUT ${LEAD_ADS}/forms/[id]`],
+  ['marketing_meta_formulario_ativar', 'destructive', 'marketing.configure', `PUT ${LEAD_ADS}/forms/[id]/active`],
+  ['marketing_meta_formulario_simular', 'read', 'marketing.configure', `POST ${LEAD_ADS}/forms/[id]/simulate`],
+  ['marketing_meta_recebimentos_listar', 'read', 'marketing.view', `GET ${LEAD_ADS}/receipts`],
+  ['marketing_meta_recebimento_recuperar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/receipts/[id]/retry`],
+  ['marketing_formularios_listar', 'read', 'marketing.view', 'GET /[slug]/marketing/forms'],
   ['marketing_eventos_listar', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}`],
   ['marketing_eventos_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/options`],
   ['marketing_evento_ler', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/[eventId]`],

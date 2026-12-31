@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { Activity, Globe, Link2, Megaphone, SlidersHorizontal } from "lucide-react"
+import { Activity, ClipboardList, Globe, Link2, Megaphone, SlidersHorizontal } from "lucide-react"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
@@ -11,16 +11,17 @@ import { MARKETING_SETTINGS_TABS, settingsPath, type MarketingSettingsSubTab } f
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { useMarketingRealtime } from "../../hooks/useMarketing"
 import { MarketingGoogleAdsTab } from "../google-ads/MarketingGoogleAdsTab"
+import { MetaLeadAdsTab } from "../meta-lead-ads/MetaLeadAdsTab"
 import { MarketingLinksTab } from "../links/MarketingLinksTab"
 import { MetaWhatsAppTab } from "../meta-whatsapp/MetaWhatsAppTab"
 import { MarketingSitesTab } from "../sites/MarketingSitesTab"
 import { MarketingConversionsTab } from "./MarketingConversionsTab"
 import { MarketingGeneralTab } from "./MarketingGeneralTab"
 
-const ICONS = { geral: SlidersHorizontal, conversoes: Activity, sites: Globe, links: Link2, "meta-whatsapp": Megaphone, "google-ads": Megaphone } as const
+const ICONS = { geral: SlidersHorizontal, conversoes: Activity, "formularios-meta": ClipboardList, sites: Globe, links: Link2, "meta-whatsapp": Megaphone, "google-ads": Megaphone } as const
 const TABS: IntegrationTabDef<MarketingSettingsSubTab>[] = MARKETING_SETTINGS_TABS.map(({ id, label }) => ({ id, label, icon: ICONS[id] }))
 
-/** Configurações › Marketing: Geral (ZC-93), Conversões (ZC-95), Sites e formulários e Gerador de links (ZC-94), Meta Ads — WhatsApp (ZC-100) e Google Ads (ZC-98), cada uma no caminho; sem sub-aba, abre a primeira que a pessoa pode ver. */
+/** Configurações › Marketing: Geral (ZC-93), Conversões (ZC-95), Sites e formulários e Gerador de links (ZC-94), Meta Ads — WhatsApp (ZC-100), Formulários da Meta (ZC-96) e Google Ads (ZC-98), cada uma no caminho; sem sub-aba, abre a primeira que a pessoa pode ver. */
 export function MarketingSettingsTab() {
     useMarketingRealtime()
     const { canAny, isLoading } = usePermissions()
@@ -36,6 +37,7 @@ export function MarketingSettingsTab() {
             {tab === "links" && <MarketingLinksTab />}
             {tab === "meta-whatsapp" && <MetaWhatsAppTab />}
             {tab === "google-ads" && <MarketingGoogleAdsTab />}
+            {tab === "formularios-meta" && <MetaLeadAdsTab />}
         </IntegrationTabs>
     )
 }

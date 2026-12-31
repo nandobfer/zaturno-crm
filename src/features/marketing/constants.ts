@@ -1,10 +1,11 @@
 /** Marketing (ZC-93): vocabulário da origem publicitária, da autorização e dos prazos. Módulo PURO: tela e servidor. */
 
-export const ORIGIN_CLASSES = ["anuncio_whatsapp", "publicacao", "organica", "campanha_site", "desconhecida", "nao_confirmada", "restrita", "anunciante_nao_confirmado"] as const
+export const ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "desconhecida", "nao_confirmada", "restrita", "anunciante_nao_confirmado"] as const
 export type OriginClass = (typeof ORIGIN_CLASSES)[number]
 
 export const ORIGIN_LABELS: Record<OriginClass, string> = {
     anuncio_whatsapp: "Anúncio do WhatsApp",
+    formulario_meta: "Formulário da Meta",
     publicacao: "Publicação",
     organica: "Orgânica",
     campanha_site: "Campanha no site",
@@ -16,6 +17,7 @@ export const ORIGIN_LABELS: Record<OriginClass, string> = {
 
 export const ORIGIN_HINTS: Record<OriginClass, string> = {
     anuncio_whatsapp: "O contato chegou por um anúncio que abre conversa no WhatsApp.",
+    formulario_meta: "O contato preencheu um formulário instantâneo do Facebook ou do Instagram.",
     publicacao: "O contato chegou por uma publicação comum, sem anúncio pago.",
     organica: "A origem informada é orgânica, sem anúncio.",
     campanha_site: "O contato visitou o site por um link de campanha e enviou um formulário.",
@@ -26,14 +28,15 @@ export const ORIGIN_HINTS: Record<OriginClass, string> = {
 }
 
 /** Classes que só existem numa interação registrada (as demais vivem só no resumo do lead). */
-export const RECORDED_ORIGIN_CLASSES = ["anuncio_whatsapp", "publicacao", "organica", "campanha_site", "nao_confirmada", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
+export const RECORDED_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "nao_confirmada", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
 /** Classes que contam como origem conhecida na jornada (primeira e última). */
-export const KNOWN_ORIGIN_CLASSES = ["anuncio_whatsapp", "publicacao", "organica", "campanha_site", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
+export const KNOWN_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
 /** Classes contadas como origem identificada na telemetria (sem ambiguidade). */
-export const IDENTIFIED_ORIGIN_CLASSES: readonly OriginClass[] = ["anuncio_whatsapp", "publicacao", "organica", "campanha_site"]
+export const IDENTIFIED_ORIGIN_CLASSES: readonly OriginClass[] = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site"]
 
-export const INTERACTION_CHANNELS = ["whatsapp", "site"] as const
+export const INTERACTION_CHANNELS = ["whatsapp", "site", "formulario_meta"] as const
 export type InteractionChannel = (typeof INTERACTION_CHANNELS)[number]
+export const INTERACTION_CHANNEL_LABELS: Record<InteractionChannel, string> = { whatsapp: "WhatsApp", site: "Site", formulario_meta: "Formulário da Meta" }
 /** Plataforma comprovada pelo identificador de clique; `outra` = só a parametrização do link. */
 export const INTERACTION_SOURCES = ["meta", "google", "outra"] as const
 export type InteractionSource = (typeof INTERACTION_SOURCES)[number]

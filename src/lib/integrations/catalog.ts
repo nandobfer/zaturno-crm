@@ -183,6 +183,8 @@ export const MARKETING_JOB_ID = "marketing-retencao"
 export const MARKETING_CONVERSIONS_JOB_ID = "marketing-conversoes"
 /** Envia, valida e acompanha as conversões do Google Ads (ZC-98). */
 export const MARKETING_GOOGLE_ADS_JOB_ID = "marketing-google-ads"
+/** Fila dos formulários da Meta: retoma recebimentos pendentes (ZC-96). */
+export const MARKETING_LEAD_ADS_JOB_ID = "marketing-formularios-meta"
 export const MORNING_SUMMARY_JOB_ID = "resumo-matinal"
 export const VISITS_JOB_ID = "visitas"
 export const ALERTS_JOB_ID = "central-de-alertas"
@@ -351,6 +353,14 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         // Google Ads (ZC-98): só envia nos vínculos que a empresa ativou.
         id: MARKETING_GOOGLE_ADS_JOB_ID,
         label: "Marketing — Google Ads",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
+        enabled: true,
+    },
+    {
+        // Formulários da Meta (ZC-96): o recebimento já processa na hora; aqui voltam as retentativas e o que parou.
+        id: MARKETING_LEAD_ADS_JOB_ID,
+        label: "Marketing — Formulários da Meta",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
         enabled: true,
@@ -724,6 +734,13 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
                 defaultValue: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
                 placeholder: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
             },
+            {
+                key: "leadAdsConfigId",
+                label: "Config ID dos formulários (Lead Ads)",
+                description: "ID da configuração do Login do Facebook para Empresas usada para conectar páginas e receber os formulários instantâneos. Separada da do Cadastro incorporado.",
+                kind: "text",
+                placeholder: "Somente dígitos",
+            },
         ],
         secretFields: [
             {
@@ -736,6 +753,11 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
                 key: "zaturnoAppSecret",
                 label: "App Secret do Zaturno",
                 description: "Troca o código do Cadastro incorporado pelo token do número e valida a assinatura de eventos que não citam nenhum número cadastrado. Trocar este segredo exige reconectar os números do Cadastro incorporado.",
+            },
+            {
+                key: "leadAdsVerifyToken",
+                label: "Token de verificação dos formulários (Lead Ads)",
+                description: "O mesmo valor informado na Meta ao cadastrar o webhook de Página em /api/webhooks/meta-lead-ads (hub.verify_token)",
             },
         ],
     },

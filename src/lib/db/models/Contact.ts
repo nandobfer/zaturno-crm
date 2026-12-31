@@ -26,6 +26,10 @@ const contactSchema = new Schema(
         principal: { type: Boolean, default: false },
         /** Opt-out pedido por contato ainda NÃO identificado; propagado ao cliente no vínculo. */
         optOutEm: { type: Date, default: null },
+        /** Última eliminação dos dados publicitários (ZC-96): nada anterior a ela volta por uma retomada. */
+        marketingEliminadoEm: { type: Date },
+        /** Só serializa as manifestações de Marketing do contato (`lockContactConsents`). */
+        marketingRevisao: { type: Number },
     },
     { collection: "contacts" },
 )

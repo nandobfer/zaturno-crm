@@ -3,6 +3,7 @@ import type { AuthContext } from "@/lib/auth/context"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { consentRegisterSchema, consentRevokeSchema, journeyQuerySchema, marketingSettingsPatchSchema, policyImpactSchema, policyUpdateSchema } from "@/features/marketing/schemas"
 import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eventUpdateSchema } from "@/features/marketing/conversions/schemas"
+import { metaFormActiveSchema, metaFormConfigureSchema, metaFormSimulateSchema, metaReceiptQuerySchema } from "@/features/marketing/meta-lead-ads/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 import { marketingGoogleTools } from "./marketing-google-ads"
@@ -151,6 +152,158 @@ const conversionTools: McpToolDef[] = [
     }),
 ]
 
+const LEAD_ADS = "/[slug]/marketing/meta-lead-ads"
+const metaPageId = { id: objectIdParam("Id da página (marketing_meta_paginas_listar)") }
+const metaFormId = { id: objectIdParam("Id do formulário (marketing_meta_formularios_listar)") }
+
+/** Formulários instantâneos da Meta (ZC-96). Conectar página cria acesso: só pela tela. */
+const leadAdsTools: McpToolDef[] = [
+    routeTool({
+        name: "marketing_meta_paginas_listar",
+        title: "Páginas da Meta conectadas",
+        description: "Páginas do Facebook/Instagram conectadas para receber formulários instantâneos, com o estado do acesso. Conectar uma página só é possível pela tela: /{empresa}/configuracoes/marketing/formularios-meta.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: LEAD_ADS,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_pagina_verificar",
+        title: "Verificar página da Meta",
+        description: "Confere na Meta o acesso aos formulários e a assinatura da página.",
+        dominio: "marketing",
+        risco: "write",
+        permissoes: ["marketing.configure"],
+        input: z.object(metaPageId),
+        method: "POST",
+        path: `${LEAD_ADS}/pages/[id]/verify`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/pages/[id]/verify/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_pagina_sincronizar",
+        title: "Atualizar formulários da página",
+        description: "Relê na Meta os formulários da página e as perguntas deles.",
+        dominio: "marketing",
+        risco: "write",
+        permissoes: ["marketing.configure"],
+        input: z.object(metaPageId),
+        method: "POST",
+        path: `${LEAD_ADS}/pages/[id]/sync`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/pages/[id]/sync/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_pagina_desconectar",
+        title: "Desconectar página da Meta",
+        description: "Apaga o acesso da página, pausa os formulários dela e cancela os recebimentos que ainda não viraram oportunidade. Para voltar, é preciso conectar pela tela.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object(metaPageId),
+        method: "DELETE",
+        path: `${LEAD_ADS}/pages/[id]`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/pages/[id]/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_formularios_listar",
+        title: "Formulários da Meta",
+        description: "Formulários das páginas conectadas: ativo ou pausado, configurado, perguntas a revisar e pendências.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: `${LEAD_ADS}/forms`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/forms/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_formulario_ler",
+        title: "Formulário da Meta",
+        description: "Perguntas e caixas de autorização do formulário, configuração atual, versao usada para alterar e as opções de campos, colunas, filiais e vendedores.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object(metaFormId),
+        method: "GET",
+        path: `${LEAD_ADS}/forms/[id]`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/forms/[id]/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_formulario_configurar",
+        title: "Configurar formulário da Meta",
+        description: "Grava o mapeamento das perguntas, as caixas de autorização, a coluna, a filial e a distribuição. Substitui a configuração inteira: leia antes com marketing_meta_formulario_ler e envie a versao. Reprocessa o que esperava por correção. Exige acesso a todas as filiais e carteiras.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...metaFormId, ...shapeOf(metaFormConfigureSchema) }),
+        method: "PUT",
+        path: `${LEAD_ADS}/forms/[id]`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/forms/[id]/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_formulario_ativar",
+        title: "Ativar ou pausar formulário da Meta",
+        description: "Ativar passa a criar oportunidades com os envios dali em diante; pausar para de receber e mantém a configuração. Exige a versao lida.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...metaFormId, ...shapeOf(metaFormActiveSchema) }),
+        method: "PUT",
+        path: `${LEAD_ADS}/forms/[id]/active`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/forms/[id]/active/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_formulario_simular",
+        title: "Simular formulário da Meta",
+        description: "Mostra com respostas fictícias quais campos seriam preenchidos, a coluna, a filial e quem receberia. Não grava nada nem chama a Meta. Nunca use dados reais.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...metaFormId, ...shapeOf(metaFormSimulateSchema) }),
+        method: "POST",
+        path: `${LEAD_ADS}/forms/[id]/simulate`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/forms/[id]/simulate/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_recebimentos_listar",
+        title: "Recebimentos de formulários",
+        description: "Envios recebidos, com a situação, o que falta corrigir e a oportunidade criada, sem as respostas da pessoa.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object(shapeOf(metaReceiptQuerySchema)),
+        method: "GET",
+        path: `${LEAD_ADS}/receipts`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/receipts/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_recebimento_recuperar",
+        title: "Tentar de novo um recebimento",
+        description: "Põe de volta na fila um recebimento pendente depois de corrigida a causa. Nunca cria outra oportunidade para o mesmo envio.",
+        dominio: "marketing",
+        risco: "write",
+        permissoes: ["marketing.configure"],
+        input: z.object({ id: objectIdParam("Id do recebimento (marketing_meta_recebimentos_listar)") }),
+        method: "POST",
+        path: `${LEAD_ADS}/receipts/[id]/retry`,
+        load: () => import("@/app/api/[slug]/marketing/meta-lead-ads/receipts/[id]/retry/route"),
+    }),
+    routeTool({
+        name: "marketing_formularios_listar",
+        title: "Formulários que trouxeram leads",
+        description: "Formulários da Meta dos leads que a pessoa alcança; o id serve ao filtro formularioMarketing de funil_listar_leads e funil_tabela_leads.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object({}),
+        method: "GET",
+        path: "/[slug]/marketing/forms",
+        load: () => import("@/app/api/[slug]/marketing/forms/route"),
+    }),
+]
+
 const META = "/[slug]/marketing/meta-whatsapp/connections"
 const connectionId = { connectionId: objectIdParam("Id do vínculo (marketing_meta_whatsapp_listar)") }
 const conversionId = { ...leadId, conversionId: objectIdParam("Id da conversão") }
@@ -292,6 +445,7 @@ const metaWhatsAppTools: McpToolDef[] = [
 ]
 
 export const marketingTools: McpToolDef[] = [
+    ...leadAdsTools,
     ...conversionTools,
     ...metaWhatsAppTools,
     ...marketingSiteTools,

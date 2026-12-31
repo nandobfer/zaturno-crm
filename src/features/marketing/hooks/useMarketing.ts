@@ -16,6 +16,7 @@ export const marketingKeys = {
     all: (slug: string) => ["marketing", slug] as const,
     settings: (slug: string) => ["marketing", slug, "settings"] as const,
     campaigns: (slug: string) => ["marketing", slug, "campaigns"] as const,
+    forms: (slug: string) => ["marketing", slug, "forms"] as const,
     journey: (slug: string, leadId: string, page: number) => ["marketing", slug, "journey", leadId, page] as const,
     consents: (slug: string, contactId: string) => ["marketing", slug, "consents", contactId] as const,
     privacy: (slug: string, contactId: string) => ["marketing", slug, "privacy", contactId] as const,
@@ -39,6 +40,16 @@ export function useMarketingCampaigns(enabled: boolean) {
     return useQuery({
         queryKey: marketingKeys.campaigns(slug),
         queryFn: async () => unwrapApi((await api.get<ApiResponse<OriginReferenceDto[]>>(`/${slug}/marketing/campaigns`)).data),
+        enabled: Boolean(slug) && enabled,
+    })
+}
+
+/** Formulários da Meta dos leads que a pessoa alcança (filtro do funil). */
+export function useMarketingForms(enabled: boolean) {
+    const slug = useCompanySlug()
+    return useQuery({
+        queryKey: marketingKeys.forms(slug),
+        queryFn: async () => unwrapApi((await api.get<ApiResponse<OriginReferenceDto[]>>(`/${slug}/marketing/forms`)).data),
         enabled: Boolean(slug) && enabled,
     })
 }

@@ -8,6 +8,14 @@ export const companyBranchChannel = (companyId: string, branchId: string) =>
     `private-company-${companyId}-branch-${branchId}`
 export const companyConversationChannel = (companyId: string, conversationId: string) =>
     `private-company-${companyId}-conversation-${conversationId}`
+/** Configuração de Marketing (páginas e formulários): quem consulta ou configura o Marketing. */
+export const companyMarketingChannel = (companyId: string) => `private-company-${companyId}-marketing`
+/**
+ * Recebimentos de formulários: a empresa inteira ou, para quem tem limite, os das oportunidades de uma filial (`all` =
+ * qualquer) e de um responsável (`all` = qualquer, `none` = sem responsável).
+ */
+export const companyMarketingReceiptsChannel = (companyId: string, alcance?: { filial: string; responsavel: string }) =>
+    `private-company-${companyId}-marketing-receipts${alcance ? `-${alcance.filial}-${alcance.responsavel}` : ""}`
 export const userChannel = (userId: string) => `private-user-${userId}`
 export const integrationChannel = (id: string) => `private-integration-${id}`
 /** Canal GLOBAL do painel de cursos do Aprender (administração; sem dado de empresa). */
