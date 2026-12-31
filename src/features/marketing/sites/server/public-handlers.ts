@@ -14,8 +14,10 @@ export const configRoute = publicSiteRoute({
     canal: "navegador",
     handler: async ({ req, site, caller }) => {
         const companyId = String(site.companyId)
-        await markCommunication(site)
-        const manifestacao = new URL(req.url).searchParams.get("manifestacao")
+        const { searchParams } = new URL(req.url)
+        // Renovar a sessão acompanha um envio: contar como comunicação revelaria o movimento de outra filial.
+        if (!searchParams.has("renovacao")) await markCommunication(site)
+        const manifestacao = searchParams.get("manifestacao")
         const [forms, coleta, settings, policy, revogada] = await Promise.all([
             site.ativo ? (MarketingForm.find({ companyId: site.companyId, siteId: site._id, ativo: true }).lean() as Promise<IMarketingForm[]>) : [],
             isCollectionEnabled(companyId),
@@ -76,7 +78,7 @@ export const transferRedeemRoute = publicSiteRoute({
     handler: async ({ req, site, caller }) => {
         const body = await parsePublicBody(req, transferRedeemSchema)
         assertSession(site, caller, body.sessao)
-        return ok({ origem: caller.tipo === "navegador" ? await redeemTransfer(site, body.codigo, caller.origem) : null })
+        return ok(caller.tipo === "navegador" ? await redeemTransfer(site, body, caller.origem) : { origem: null, encerrada: true })
     },
 })
 

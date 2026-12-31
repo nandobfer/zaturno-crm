@@ -32,7 +32,7 @@ export const siteUpdateSchema = z.strictObject({ versao, nome: siteShape.nome.op
 export type SiteUpdateInput = z.input<typeof siteUpdateSchema>
 export type SiteUpdateData = z.output<typeof siteUpdateSchema>
 
-const confirmacao = z.string().min(20).max(200).describe("Prova de uso único devolvida por /credential/confirmation")
+const confirmacao = z.string().min(20).max(600).describe("Prova assinada e de uso único devolvida por /credential/confirmation")
 export const credentialConfirmationSchema = z.strictObject({ operacao: z.enum(CREDENTIAL_OPERATIONS) })
 export const credentialIssueSchema = z.strictObject({ operacao: z.enum(["emitir", "trocar"]), confirmacao })
 export const credentialRevokeSchema = z.strictObject({ confirmacao })
@@ -168,7 +168,8 @@ export const transferSchema = z.strictObject({
     atribuicao: attributionSchema,
 })
 export type TransferInput = z.output<typeof transferSchema>
-export const transferRedeemSchema = z.strictObject({ sessao: signed, codigo: transferCode })
+export const transferRedeemSchema = z.strictObject({ sessao: signed, codigo: transferCode, comprovante: signed.describe("Comprovante da autorização dada no destino: a origem só sai com as mesmas finalidades e textos") })
+export type TransferRedeemInput = z.output<typeof transferRedeemSchema>
 
 export const pendingQuerySchema = z.object({ siteId: objectId.optional(), formId: objectId.optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) })
 export type PendingQuery = z.output<typeof pendingQuerySchema>

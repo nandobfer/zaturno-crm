@@ -51,7 +51,7 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/config": {
         get: {
             ...browser("Configuração do script", "Formulários ativos, textos vigentes, se a origem pode ser guardada e a sessão temporária das demais chamadas."),
-            parameters: [...parameters(false), { name: "manifestacao", in: "query", required: false, description: "Manifestação guardada no navegador; a resposta diz se foi revogada.", schema: { type: "string" } }],
+            parameters: [...parameters(false), { name: "manifestacao", in: "query", required: false, description: "Manifestação guardada no navegador; a resposta diz se foi revogada.", schema: { type: "string" } }, { name: "renovacao", in: "query", required: false, description: "Presente quando o script só renova a sessão: não conta como nova comunicação do site.", schema: { type: "string" } }],
             responses: { "200": { description: "Configuração", content: json({ type: "object", properties: { success: { const: true }, data: { type: "object" } } }) }, "403": ORIGIN, "404": NOT_FOUND, "429": RATE_LIMITED },
         },
     },
@@ -95,11 +95,11 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/transferencia/resgatar": {
         post: {
-            ...browser("Receber a origem levada pelo código", "Vale uma vez e só no endereço de destino. `origem` vem nula com código desconhecido, vencido, já usado ou de autorização revogada."),
+            ...browser("Receber a origem levada pelo código", "Vale uma vez, só no endereço de destino e só com o comprovante da autorização dada nele, com as mesmas finalidades e textos da saída. `origem` nula com `encerrada: false` indica que o código ainda não chegou: repita até 5 minutos. Com `encerrada: true`, não repita."),
             parameters: parameters(false),
-            requestBody: body("MarketingTransferenciaResgate", { sessao: "sessao-devolvida-por-config", codigo: TRANSFER_CODE }),
+            requestBody: body("MarketingTransferenciaResgate", { sessao: "sessao-devolvida-por-config", codigo: TRANSFER_CODE, comprovante: "comprovante-obtido-no-destino" }),
             responses: {
-                "200": { description: "Origem", content: json({ type: "object" }, { success: true, data: { origem: { comprovante: "comprovante-assinado", manifestacaoId: "b3BhY28", manifestadaEm: "2026-12-20T13:04:58.000Z", expiraEm: "2027-03-20T13:04:58.000Z", textos: { atribuicao: 2 }, visitas: [VISIT] } } }) },
+                "200": { description: "Origem", content: json({ type: "object" }, { success: true, data: { origem: { comprovante: "comprovante-assinado", manifestacaoId: "b3BhY28", manifestadaEm: "2026-12-20T13:04:58.000Z", expiraEm: "2027-03-20T13:04:58.000Z", textos: { atribuicao: 2 }, visitas: [VISIT] }, encerrada: true } }) },
                 "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "429": RATE_LIMITED,
             },
         },

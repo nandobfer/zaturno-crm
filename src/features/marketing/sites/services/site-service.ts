@@ -13,7 +13,7 @@ import type { SiteCreateData, SiteUpdateData } from "../schemas"
 import type { MarketingSiteDto } from "../types"
 import { editConflict, findSite } from "./site-access"
 import { getSite } from "./site-query"
-import { hashCredential, opaqueId } from "./signing"
+import { hashCredential, opaqueId, readSigned, safeEqual, signPayload } from "./signing"
 
 /** Cadastro dos sites (ZC-94). Nasce sem receber; ligar exige o Marketing no plano, pausar é sempre possível. */
 const auditView = ({ nome, origens, ativo }: Pick<IMarketingSite, "nome" | "origens" | "ativo">) => ({ nome, origens, ativo })
@@ -55,6 +55,17 @@ interface CredentialProof {
     /** Impressão da sessão que pediu a confirmação. */
     sessao: string
 }
+/** Conteúdo assinado da prova: tudo a que ela fica presa. */
+interface ProofPayload {
+    /** Número de uso único. */
+    n: string
+    c: string
+    s: string
+    o: CredentialOperation
+    q: string
+    /** Vencimento, em milissegundos. */
+    e: number
+}
 const sessionOf = (ctx: CompanyContext, sessao: string) => hashCredential(`${ctx.auth.userId}:${sessao}`)
 
 /** A operação precisa combinar com o estado do site: emitir só sem credencial, trocar e revogar só com ela. */
@@ -64,54 +75,63 @@ function assertOperation(site: Pick<IMarketingSite, "credencial">, operacao: Cre
 }
 
 /** Abre a confirmação de uma operação; a anterior, se houver, deixa de valer. */
-export async function confirmCredentialOperation(ctx: CompanyContext, siteId: string, operacao: CredentialOperation, sessao: string, now = new Date()): Promise<{ confirmacao: string }> {
+export async function confirmCredentialOperation(ctx: CompanyContext, siteId: string, operacao: CredentialOperation, sessao: string): Promise<{ confirmacao: string }> {
     await assertCanConfigureMarketing(ctx)
     const site = await findSite(ctx, siteId)
     assertOperation(site, operacao)
-    const confirmacao = opaqueId(32)
+    const payload: ProofPayload = { n: opaqueId(32), c: ctx.companyId, s: siteId, o: operacao, q: sessionOf(ctx, sessao), e: Date.now() + CREDENTIAL_CONFIRMATION_MS }
+    const confirmacao = signPayload("credencial", { ...payload })
     await MarketingSite.updateOne(
         { _id: site._id, companyId: ctx.companyId },
-        { $set: { confirmacaoCredencial: { hash: hashCredential(confirmacao), operacao, sessao: sessionOf(ctx, sessao), expiraEm: new Date(now.getTime() + CREDENTIAL_CONFIRMATION_MS) } } },
+        { $set: { confirmacaoCredencial: { hash: hashCredential(payload.n), operacao, sessao: payload.q, expiraEm: new Date(payload.e) } } },
     )
     return { confirmacao }
 }
 
-/** Grava a operação e gasta a confirmação na mesma escrita: sem ela, a credencial atual continua valendo. */
-async function changeCredential(ctx: CompanyContext, site: IMarketingSite, operacao: CredentialOperation, proof: CredentialProof, changes: Record<string, unknown>, now: Date): Promise<void> {
+const invalidConfirmation = () => new DomainError(403, "Confirmação inválida, vencida ou já usada. Confirme de novo.", "CONFIRMATION_INVALID")
+
+/**
+ * Confere a assinatura e gasta a confirmação na mesma escrita da operação: sem ela, a credencial atual continua valendo.
+ * O vencimento usa o relógio do banco (`$$NOW`) no momento da escrita, não o do início da chamada.
+ */
+async function changeCredential(ctx: CompanyContext, site: IMarketingSite, operacao: CredentialOperation, proof: CredentialProof, changes: Record<string, unknown>): Promise<void> {
+    const signed = readSigned<ProofPayload>("credencial", proof.confirmacao)
+    const sessao = sessionOf(ctx, proof.sessao)
+    if (!signed || !safeEqual(signed.q, sessao) || signed.c !== ctx.companyId || signed.s !== String(site._id) || signed.o !== operacao || signed.e <= Date.now()) throw invalidConfirmation()
     const saved = await MarketingSite.updateOne(
         {
             _id: site._id,
             companyId: ctx.companyId,
             "credencial.hash": site.credencial?.hash ?? null,
-            "confirmacaoCredencial.hash": hashCredential(proof.confirmacao),
+            "confirmacaoCredencial.hash": hashCredential(signed.n),
             "confirmacaoCredencial.operacao": operacao,
-            "confirmacaoCredencial.sessao": sessionOf(ctx, proof.sessao),
-            "confirmacaoCredencial.expiraEm": { $gt: now },
+            "confirmacaoCredencial.sessao": sessao,
+            $expr: { $gt: ["$confirmacaoCredencial.expiraEm", "$$NOW"] },
         },
         { $set: { ...changes, confirmacaoCredencial: null } },
     )
-    if (saved.matchedCount === 0) throw new DomainError(403, "Confirmação inválida, vencida ou já usada. Confirme de novo.", "CONFIRMATION_INVALID")
+    if (saved.matchedCount === 0) throw invalidConfirmation()
 }
 
 /** Emite ou troca a credencial: a anterior para de valer na hora e o valor só existe nesta resposta. */
-export async function issueCredential(ctx: CompanyContext, siteId: string, { operacao, ...proof }: CredentialProof & { operacao: "emitir" | "trocar" }, now = new Date()): Promise<{ credencial: string; site: MarketingSiteDto }> {
+export async function issueCredential(ctx: CompanyContext, siteId: string, { operacao, ...proof }: CredentialProof & { operacao: "emitir" | "trocar" }): Promise<{ credencial: string; site: MarketingSiteDto }> {
     await assertCanConfigureMarketing(ctx)
     const before = await findSite(ctx, siteId)
     assertOperation(before, operacao)
     await assertPlanForActivation(ctx.companyId)
     const credencial = `${CREDENTIAL_PREFIX}${randomBytes(32).toString("base64url")}`
     const prefixo = credencial.slice(0, CREDENTIAL_PREFIX.length + 6)
-    await changeCredential(ctx, before, operacao, proof, { credencial: { prefixo, hash: hashCredential(credencial), criadaEm: now, criadaPor: ctx.auth.userId }, ...(before.problema?.categoria === "credencial_invalida" ? { problema: null } : {}) }, now)
+    await changeCredential(ctx, before, operacao, proof, { credencial: { prefixo, hash: hashCredential(credencial), criadaEm: new Date(), criadaPor: ctx.auth.userId }, ...(before.problema?.categoria === "credencial_invalida" ? { problema: null } : {}) })
     await audit(ctx, "MarketingSiteCredencial", siteId, before.credencial ? "ATUALIZAR" : "CRIAR", before.credencial ? { prefixo: before.credencial.prefixo } : undefined, { prefixo })
     await publishMarketingUpdated(ctx.companyId)
     return { credencial, site: await getSite(ctx, siteId) }
 }
 
-export async function revokeCredential(ctx: CompanyContext, siteId: string, proof: CredentialProof, now = new Date()): Promise<MarketingSiteDto> {
+export async function revokeCredential(ctx: CompanyContext, siteId: string, proof: CredentialProof): Promise<MarketingSiteDto> {
     await assertCanConfigureMarketing(ctx)
     const before = await findSite(ctx, siteId)
     assertOperation(before, "revogar")
-    await changeCredential(ctx, before, "revogar", proof, { credencial: null }, now)
+    await changeCredential(ctx, before, "revogar", proof, { credencial: null })
     await audit(ctx, "MarketingSiteCredencial", siteId, "EXCLUIR", { prefixo: before.credencial!.prefixo })
     await publishMarketingUpdated(ctx.companyId)
     return getSite(ctx, siteId)

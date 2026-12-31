@@ -17,7 +17,11 @@
     var RELOAD_MS = 30 * 60 * 1000
     var DAY_MS = 86400000
     var MAX_VISITS = 20
+    var CLAIM_KEY = "zaturno:travessia:" + SITE
     var TRANSFER = "zt_origem"
+    var TRANSFER_MS = 5 * 60 * 1000
+    /* Página de sucesso: identificador do envio aceito, devolvido pelo site. */
+    var ACCEPTED = "zt_envio"
     var UTMS = ["source", "medium", "campaign", "term", "content", "id"]
     var CLICKS = ["gclid", "gbraid", "wbraid", "fbclid"]
 
@@ -43,7 +47,10 @@
     var consentSeq = 0
     /* A escolha atual do visitante, informada pelo site nesta página. A autorização guardada sozinha não basta. */
     var allowed = false
-    var claimPromise = null
+    /* Muda a cada revogação: resposta de travessia pedida antes dela não entra mais. */
+    var claimSeq = 0
+    var claiming = false
+    var completing = {}
     var lastAttempt = {}
     var sent = {}
     var reported = {}
@@ -92,8 +99,8 @@
     function loadConfig(force) {
         if (configPromise && !force) return configPromise
         var store = read("localStorage", STORE_KEY)
-        var query = store && store.m ? "?manifestacao=" + encodeURIComponent(store.m) : ""
-        configPromise = fetch(API + "/config" + query, { mode: "cors", credentials: "omit" })
+        var query = [store && store.m ? "manifestacao=" + encodeURIComponent(store.m) : "", force ? "renovacao=1" : ""].filter(Boolean).join("&")
+        configPromise = fetch(API + "/config" + (query ? "?" + query : ""), { mode: "cors", credentials: "omit" })
             .then(function (response) {
                 if (!response.ok) throw new Error("config")
                 return response.json()
@@ -103,6 +110,7 @@
                 clockOffset = Date.parse(config.agora) - Date.now()
                 var current = read("localStorage", STORE_KEY)
                 if (current && (!config.coleta || (config.manifestacaoRevogada && store && current.m === store.m))) clearOrigin()
+                if (!config.compartilhamento) dropShared()
                 return config
             })
         configPromise.catch(function () { configPromise = null })
@@ -146,12 +154,29 @@
     }
     function clearOrigin() {
         write("localStorage", STORE_KEY, null)
+        /* Envio já entregue que só esperava a origem não tem mais o que esperar. */
         var all = pendings()
-        var ids = Object.keys(all)
-        if (ids.length) {
-            ids.forEach(function (id) { delete all[id].a })
-            write("sessionStorage", PENDING_KEY, all)
+        Object.keys(all).forEach(function (id) { if (all[id].e) savePending(id, null) })
+        fillAll()
+    }
+    /* Os cookies da Meta servem só ao compartilhamento: vale a autorização de agora, não a de quando foram lidos. */
+    function sharing(store) {
+        return Boolean(store.share && config.compartilhamento)
+    }
+    function withoutShared(visit) {
+        var copy = JSON.parse(JSON.stringify(visit))
+        if (copy.cliques) {
+            delete copy.cliques.fbc
+            delete copy.cliques.fbp
         }
+        return copy
+    }
+    function dropShared() {
+        var store = read("localStorage", STORE_KEY)
+        if (!store || !store.share) return
+        store.share = false
+        store.v.forEach(function (item) { item.d = withoutShared(item.d) })
+        write("localStorage", STORE_KEY, store)
         fillAll()
     }
     function sendRevocations() {
@@ -167,23 +192,36 @@
                 .catch(function () {})
         })
     }
-    function revoke() {
+    function queueRevocations(list) {
+        var key = STORE_KEY + ":revogar"
+        write("localStorage", key, (read("localStorage", key) || []).concat(list))
+        sendRevocations()
+    }
+    /* `keepCode`: mudar a escolha não descarta o código de travessia ainda não usado; retirar a autorização, sim. */
+    function revoke(keepCode) {
         consentSeq++
+        claimSeq++
+        claiming = false
         allowed = false
+        if (keepCode !== true) endClaim()
         var store = read("localStorage", STORE_KEY)
         clearOrigin()
-        if (!store || !store.c) return
-        var key = STORE_KEY + ":revogar"
-        write("localStorage", key, (read("localStorage", key) || []).concat(store.c, store.o || []))
-        sendRevocations()
+        if (store && store.c) queueRevocations([store.c].concat(store.o || []))
+    }
+    /* Escolha atual confirmada: captura, busca a origem de outro endereço e completa envios que saíram sem ela. */
+    function accept() {
+        allowed = true
+        captureVisit()
+        claim()
+        complete()
     }
     function consent(input) {
         input = input || {}
         if (!input.atribuicao) return revoke()
+        if (!input.compartilhamento) dropShared()
         var seq = ++consentSeq
         loadConfig()
-            .then(claim)
-            .then(function (pack) {
+            .then(function () {
                 if (seq !== consentSeq || !config.coleta) return
                 var share = Boolean(input.compartilhamento) && Boolean(config.compartilhamento)
                 var given = input.textos || {}
@@ -193,14 +231,11 @@
                 var store = storedOrigin()
                 /* Mudou a escolha: a autorização anterior deixa de valer antes de pedir a nova. */
                 if (store && store.k !== signature) {
-                    revoke()
+                    revoke(true)
                     seq = consentSeq
+                    store = null
                 }
-                if (pack) adopt(pack, share, textos, signature)
-                if (storedOrigin()) {
-                    allowed = true
-                    return captureVisit()
-                }
+                if (store) return accept()
                 return postWithSession("/consentimento", function (sessao) {
                     return { sessao: sessao, atribuicao: true, compartilhamento: share, textos: textos, referencia: String(input.referencia || "").slice(0, 200) }
                 })
@@ -217,8 +252,7 @@
                         /* Vale o que o CRM concedeu, não o que foi pedido. */
                         var granted = Boolean(result.data.finalidades && result.data.finalidades.compartilhamento)
                         write("localStorage", STORE_KEY, { c: result.data.comprovante, m: result.data.manifestacaoId, em: start, exp: start + days * DAY_MS, k: signature, share: granted, v: [] })
-                        allowed = true
-                        captureVisit()
+                        accept()
                     })
             })
             .catch(function () {})
@@ -232,44 +266,64 @@
         var rest = parts.filter(function (part) { return part.indexOf(TRANSFER + "=") !== 0 }).join("&")
         history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash)
         var code = found.slice(TRANSFER.length + 1)
-        return /^[\w-]{32,64}$/.test(code) ? code : null
+        return /^[\w-]{32,64}$/.test(code) ? { codigo: code, ate: Date.now() + TRANSFER_MS } : null
     }
-    /* A página de saída grava enquanto esta abre: tenta de novo por pouco tempo. */
-    function redeem(code, attempt) {
-        return postWithSession("/transferencia/resgatar", function (sessao) { return { sessao: sessao, codigo: code } })
-            .then(function (response) { return response.ok ? response.json() : null })
-            .then(function (result) {
-                if (!result || result.data.origem || attempt >= 3) return result && result.data.origem
-                return new Promise(function (resolve) { setTimeout(resolve, 400) }).then(function () { return redeem(code, attempt + 1) })
-            })
+    function claimCode() {
+        var code = incoming || read("sessionStorage", CLAIM_KEY)
+        return code && code.ate > Date.now() ? code : null
     }
-    /* Só depois da autorização neste endereço. */
+    function endClaim() {
+        incoming = null
+        claiming = false
+        if (read("sessionStorage", CLAIM_KEY)) write("sessionStorage", CLAIM_KEY, null)
+    }
+    /* Só depois da autorização neste endereço. O código acompanha a aba até vencer, mesmo trocando de página. */
     function claim() {
-        if (!incoming || !config.coleta) return null
-        claimPromise = claimPromise || redeem(incoming, 0).catch(function () { return null })
-        return claimPromise
+        var code = claimCode()
+        if (!code || claiming) return
+        claiming = true
+        write("sessionStorage", CLAIM_KEY, code)
+        redeem(code.codigo, claimSeq, 400)
     }
-    /* A origem recebida só entra se a escolha daqui for a mesma de lá. */
-    function adopt(pack, share, textos, signature) {
-        if (Boolean(pack.textos.compartilhamento) !== share || pack.textos.atribuicao !== textos.atribuicao) return
-        if (share && pack.textos.compartilhamento !== textos.compartilhamento) return
+    /* A página de saída pode ainda estar gravando: repete, cada vez mais espaçado, até o prazo do código. */
+    function redeem(code, seq, delay) {
+        postWithSession("/transferencia/resgatar", function (sessao) { return { sessao: sessao, codigo: code, comprovante: originStore().c } })
+            .then(function (response) {
+                if (response.ok) return response.json()
+                return response.status === 429 || response.status >= 500 ? null : { data: { origem: null, encerrada: true } }
+            })
+            .catch(function () { return null })
+            .then(function (result) {
+                var pack = result && result.data.origem
+                /* Revogado enquanto a resposta chegava: a origem recebida não entra e também é revogada. */
+                if (seq !== claimSeq || (pack && !originStore())) return pack && queueRevocations([pack.comprovante])
+                if (pack) adopt(pack)
+                if (pack || (result && result.data.encerrada) || !claimCode()) {
+                    endClaim()
+                    fillAll()
+                    return complete()
+                }
+                setTimeout(function () { if (seq === claimSeq) redeem(code, seq, Math.min(delay * 2, 15000)) }, delay)
+            })
+            .catch(function () {})
+    }
+    /* O CRM só entrega a origem quando a escolha daqui é a mesma de lá. */
+    function adopt(pack) {
+        var own = originStore()
         var received = {
-            c: pack.comprovante, m: pack.manifestacaoId, em: Date.parse(pack.manifestadaEm), exp: Date.parse(pack.expiraEm), k: signature, share: share,
-            v: pack.visitas.map(function (visit) { return { s: "", t: Date.parse(visit.em), d: visit } }),
+            c: pack.comprovante, m: pack.manifestacaoId, em: Date.parse(pack.manifestadaEm), exp: Date.parse(pack.expiraEm),
+            v: pack.visitas.map(function (visit) { return { s: "", t: Date.parse(visit.em), d: sharing(own) ? visit : withoutShared(visit) } }),
         }
-        var own = storedOrigin()
-        if (own) {
-            /* O comprovante mais antigo cobre as visitas dos dois; o outro é revogado junto, se for o caso. */
-            var older = own.em <= received.em ? own : received
-            var newer = older === own ? received : own
-            var known = own.v.map(function (item) { return item.d.id })
-            var visits = own.v.concat(received.v.filter(function (item) { return known.indexOf(item.d.id) < 0 }))
-            visits.sort(function (a, b) { return a.t - b.t })
-            if (visits.length > MAX_VISITS) visits.splice(1, visits.length - MAX_VISITS)
-            received = { c: older.c, m: older.m, em: older.em, exp: older.exp, k: signature, share: share, v: visits, o: own.o || [] }
-            if (newer.m !== older.m && received.o.indexOf(newer.c) < 0) received.o = received.o.concat(newer.c)
-        }
-        write("localStorage", STORE_KEY, received)
+        /* O comprovante mais antigo cobre as visitas dos dois; o outro é revogado junto, se for o caso. */
+        var older = own.em <= received.em ? own : received
+        var newer = older === own ? received : own
+        var known = own.v.map(function (item) { return item.d.id })
+        var visits = own.v.concat(received.v.filter(function (item) { return known.indexOf(item.d.id) < 0 }))
+        visits.sort(function (a, b) { return a.t - b.t })
+        if (visits.length > MAX_VISITS) visits.splice(1, visits.length - MAX_VISITS)
+        var others = own.o || []
+        if (newer.m !== older.m && others.indexOf(newer.c) < 0) others = others.concat(newer.c)
+        write("localStorage", STORE_KEY, { c: older.c, m: older.m, em: older.em, exp: older.exp, k: own.k, share: own.share, v: visits, o: others })
     }
     /* Devolve o endereço com o código, só para outro endereço autorizado deste site e com origem a levar. */
     function handoff(url) {
@@ -278,8 +332,9 @@
             var target = new URL(url, location.href)
             if (!store || !store.v.length || target.origin === location.origin || (config.destinos || []).indexOf(target.origin) < 0) return url
             var code = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (byte) { return (byte + 256).toString(16).slice(1) }).join("")
-            var pack = attribution()
             postWithSession("/transferencia", function (sessao) {
+                var pack = attribution()
+                if (!pack) throw new Error("origem")
                 return { sessao: sessao, codigo: code, destino: target.origin, expiraEm: new Date(store.exp).toISOString(), atribuicao: pack }
             }).catch(function () {})
             var parts = target.href.split("#")
@@ -331,7 +386,7 @@
         var signature = JSON.stringify(visit)
         var last = store.v[store.v.length - 1]
         if (last && last.s === signature && now() - last.t < RELOAD_MS) return fillAll()
-        if (store.share) {
+        if (sharing(store)) {
             ;["fbc", "fbp"].forEach(function (name) {
                 var text = cookie("_" + name)
                 if (text && text.length <= 500) visit.cliques[name] = text
@@ -349,7 +404,7 @@
     }
     function attribution() {
         var store = originStore()
-        return store ? { comprovante: store.c, visitas: store.v.map(function (item) { return item.d }) } : null
+        return store ? { comprovante: store.c, visitas: store.v.map(function (item) { return sharing(store) ? item.d : withoutShared(item.d) }) } : null
     }
 
     /* Formulários */
@@ -438,6 +493,11 @@
             .filter(function (id) { return all[id].f === formId && !all[id].ok })
             .sort(function (a, b) { return all[b].n - all[a].n })
     }
+    /* Hora do envio no relógio do CRM: a origem anexada depois só leva visitas anteriores a ela. */
+    function attemptTime() {
+        var store = originStore()
+        return Math.max(now(), store ? store.em : 0)
+    }
     /* Cada tentativa tem o próprio identificador; repetir os mesmos dados sem confirmação reaproveita o mesmo. */
     function prepare(form, element) {
         var id = newId()
@@ -448,28 +508,61 @@
             var open = openAttempts(form.id)
             id = open.filter(function (item) { return JSON.stringify(all[item].campos) === content })[0] || id
             var newest = open.length ? all[open[0]].n : 0
-            /* `a`: a origem autorizada no momento do envio, para a página de confirmação que abre antes do aviso de cookies. */
-            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, a: attribution() })
+            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, w: attemptTime() })
         }
         lastAttempt[form.id] = id
         fill(element, form, id)
         return id
     }
+    function deliver(id, pending, origin) {
+        return postWithSession("/formularios/" + encodeURIComponent(pending.f) + "/captura", function (sessao) {
+            return { sessao: sessao, submissaoId: id, campos: pending.campos, atribuicao: origin() }
+        })
+    }
+    /* O contato segue na hora. Sem a escolha desta página ele vai sem origem, que entra depois, se for autorizada. */
     function send(id, pending) {
+        var origin = null
         sent[id] = true
-        postWithSession("/formularios/" + encodeURIComponent(pending.f) + "/captura", function (sessao) {
-            var current = pendings()[id]
-            return { sessao: sessao, submissaoId: id, campos: pending.campos, atribuicao: config.coleta ? attribution() || (current && current.a) || null : null }
+        deliver(id, pending, function () {
+            origin = attribution()
+            if (origin && !origin.visitas.length && claimCode()) origin = null
+            return origin
         })
             .then(function (response) {
                 /* Limite ou falha do CRM: fica guardado e a próxima página tenta de novo. */
                 if (response.status === 429 || response.status >= 500) return
-                savePending(id, null)
+                if (origin || !config.coleta || !(storedOrigin() || claimCode())) return savePending(id, null)
+                pending.e = true
+                savePending(id, pending)
+                complete()
             })
             .catch(function () {})
     }
+    /* Repete o envio já entregue, com o mesmo identificador, só para levar a origem autorizada. */
+    function complete() {
+        if (!originStore()) return
+        var all = pendings()
+        Object.keys(all).forEach(function (id) {
+            var pending = all[id]
+            if (!pending.e || completing[id]) return
+            function origin() {
+                var pack = attribution()
+                if (!pack) throw new Error("origem")
+                pack.visitas = pack.visitas.filter(function (visit) { return Date.parse(visit.em) <= pending.w })
+                return pack
+            }
+            if (!origin().visitas.length) return claimCode() ? undefined : savePending(id, null)
+            completing[id] = true
+            deliver(id, pending, origin)
+                .then(function (response) {
+                    delete completing[id]
+                    if (response.status !== 429 && response.status < 500) savePending(id, null)
+                })
+                .catch(function () { delete completing[id] })
+        })
+    }
     /* Só depois do sucesso do formulário, e só a tentativa que o site aceitou. */
-    function confirm(formId, data, byPage) {
+    function confirm(formId, data) {
         loadConfig()
             .then(function () {
                 if (!config.ativo) return
@@ -482,17 +575,15 @@
                 if (id && (sent[id] || (all[id] && all[id].ok))) return
                 if (data && data.campos) {
                     id = id || (open.length === 1 ? open[0] : newId())
-                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, a: attribution() }
+                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, w: attemptTime() }
                 } else if (!id) {
                     if (!open.length) {
                         if (Object.keys(all).some(function (item) { return all[item].f === formId && all[item].ok })) return
                         return problem("confirmacao_sem_dados", formId)
                     }
                     /* Com mais de uma em aberto não dá para saber qual foi aceita: nenhuma é enviada no lugar da outra. */
-                    if (open.length > 1 && !byPage) return problem("confirmacao_ambigua", formId)
+                    if (open.length > 1) return problem("confirmacao_ambigua", formId)
                     id = open[0]
-                    /* Quem chegou à página de sucesso foi o último envio; os anteriores não foram aceitos. */
-                    open.slice(1).forEach(function (item) { savePending(item, null) })
                 }
                 var pending = all[id]
                 if (!pending || pending.f !== formId) return problem("confirmacao_sem_dados", formId)
@@ -508,8 +599,10 @@
     function checkSuccessPage() {
         forms().forEach(function (form) {
             if (form.confirmacao !== "pagina_sucesso" || trimPath(form.confirmacaoValor) !== trimPath(location.pathname)) return
+            var open = openAttempts(form.id)
+            var accepted = new URLSearchParams(location.search).get(ACCEPTED)
             /* Abrir a página de agradecimento sem um envio antes não confirma nada. */
-            if (openAttempts(form.id).length) confirm(form.id, null, true)
+            if (accepted ? open.indexOf(accepted) >= 0 : open.length) confirm(form.id, accepted ? { submissaoId: accepted } : null)
         })
     }
     function onSubmit(event) {
@@ -561,7 +654,7 @@
 
     var api = {
         consentimento: consent,
-        revogar: revoke,
+        revogar: function () { revoke() },
         confirmar: function (formId, data) { confirm(formId, data) },
         /* Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. */
         envio: function (formId) { return lastAttempt[formId] || null },
@@ -609,7 +702,7 @@
                 onNavigate()
                 fillAll()
                 var all = pendings()
-                Object.keys(all).forEach(function (id) { if (all[id].ok) send(id, all[id]) })
+                Object.keys(all).forEach(function (id) { if (all[id].ok && !all[id].e) send(id, all[id]) })
                 waiting.splice(0).forEach(function (callback) { safe(callback) })
             })
             .catch(function () {})

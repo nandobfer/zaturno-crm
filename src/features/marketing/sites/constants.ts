@@ -16,7 +16,7 @@ export const CONFIRMATION_LABELS: Record<ConfirmationMode, string> = {
 }
 export const CONFIRMATION_HINTS: Record<ConfirmationMode, string> = {
     evento: "O site avisa o script quando o formulário foi aceito.",
-    pagina_sucesso: "O envio é confirmado quando o visitante chega à página de agradecimento.",
+    pagina_sucesso: "O envio é confirmado quando o visitante chega à página de agradecimento. Acrescente ?zt_envio= com o valor do campo oculto zaturno_submissao para indicar o envio aceito.",
     gtm: "Um evento do dataLayer confirma que o formulário foi aceito.",
     api: "O servidor do site envia os dados com a credencial privada. O script só preenche os campos ocultos.",
 }
@@ -50,7 +50,7 @@ export const SITE_PROBLEM_LABELS: Record<SiteProblem, { titulo: string; orientac
     armazenamento_indisponivel: { titulo: "Armazenamento do navegador bloqueado", orientacao: "A origem não acompanha a navegação nesses visitantes. Os envios continuam chegando." },
     instalacao_duplicada: { titulo: "Script instalado mais de uma vez", orientacao: "Mantenha só uma instalação: direta ou pelo Google Tag Manager." },
     confirmacao_sem_dados: { titulo: "Confirmação sem os dados do formulário", orientacao: "O sucesso foi avisado sem um envio antes. Confira o evento ou a página de confirmação." },
-    confirmacao_ambigua: { titulo: "Confirmação sem o identificador do envio", orientacao: "Havia mais de um envio em aberto e nenhum foi registrado. Informe o submissaoId na confirmação, como no código de instalação." },
+    confirmacao_ambigua: { titulo: "Confirmação sem o identificador do envio", orientacao: "Havia mais de um envio em aberto e nenhum foi registrado. Informe o submissaoId na confirmação, ou zt_envio no endereço da página de sucesso." },
     origem_nao_autorizada: { titulo: "Chamada de um domínio não autorizado", orientacao: "Inclua o endereço completo do site nos domínios autorizados, com https e, se houver, www." },
     formulario_desconhecido: { titulo: "Formulário desconhecido ou pausado", orientacao: "Confira o identificador usado no site e se o formulário está ativo." },
     credencial_invalida: { titulo: "Credencial privada recusada", orientacao: "Atualize a credencial no servidor do site ou gere uma nova." },
