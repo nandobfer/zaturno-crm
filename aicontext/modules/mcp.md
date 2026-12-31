@@ -688,3 +688,7 @@ assistente, a URL sai do texto do modelo e o arquivo vira cartão no chat. O dow
 
 OAuth do MCP (cliente sem colar token) pode conviver com o token pessoal: o Bearer continua aceito em `/api/mcp`.
 `whatsapp_numeros_envio_listar` expõe a mesma lista resumida de números ativos da tela e usa as mesmas permissões alternativas, sem credenciais.
+
+## Domínio `marketing` (ZC-93)
+
+`src/features/mcp/tools/marketing.ts`: jornada, campanhas publicitárias, configuração, autorização e privacidade (rotas reais) e os prazos globais (`marketing_prazos_ler|simular|alterar`, `custom` sobre o serviço da tela). Registrar, revogar, configurar, alterar prazos e eliminar são destrutivas, com confirmação. `funil_listar_leads` e `funil_tabela_leads` aceitam os filtros publicitários.

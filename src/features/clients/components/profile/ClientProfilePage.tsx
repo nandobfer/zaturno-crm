@@ -26,6 +26,7 @@ import { formatDocument } from "../../utils/document"
 import { ContactsSection } from "./ContactsSection"
 import { ConversationPreviewCard } from "./ConversationPreviewCard"
 import { ClientStartConversationButton } from "@/features/conversations/components/new-conversation/ClientStartConversationButton"
+import { JourneySection } from "@/features/marketing/components/journey/JourneySection"
 import { HistorySection } from "./HistorySection"
 import { MemoriesSection } from "./MemoriesSection"
 import { ClientAgentMemories } from "@/features/sales-agent/components/memories/ClientAgentMemories"
@@ -99,6 +100,7 @@ export function ClientProfilePage({ clientId, backSearch }: { clientId: string; 
                             <StageSection lead={client.lead} onChanged={refresh} />
                             <QuotesSection lead={client.lead} onPropose={setWizardQuoteId} />
                             <ProposalsSection lead={client.lead} wizardQuoteId={wizardQuoteId} onOpenWizard={setWizardQuoteId} onCloseWizard={() => setWizardQuoteId(undefined)} onChanged={refresh} />
+                            <JourneySection leadId={client.lead?.id ?? null} contacts={client.contatos} />
                             <HistorySection leadId={client.lead?.id ?? null} />
                         </div>
                         <div className="space-y-4">

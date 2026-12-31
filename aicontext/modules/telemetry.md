@@ -41,3 +41,5 @@ externa `prometheus-network`, sem publicar 9464 no host. Apenas `GET /metrics` d
 
 Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falhas por operação:
 `sum by (operation) (rate(zaturno_operations_total{outcome="error"}[5m]))`.
+
+`ads_origem` (ZC-93) conta a origem publicitária por oportunidade criada, com os motivos da ausência em `zaturno_ads_origem_ausente_total{motivo}`; `ads_origem_retomada` mede as retomadas. Ver `marketing.md`.

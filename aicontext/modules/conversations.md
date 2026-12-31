@@ -740,3 +740,7 @@ ao reconectar) e faz polling de 30 s sem Pusher.
 
 `__tests__/features/conversations/{reply-others,sender-profile,conversation-transfer,assign-ui,bolsao-rule,seller-eligibility,conversation-assignment,bolsao-take,bolsao-migration,bolsao-ui,opt-out,business-time,composer-guards,ConversationView,media-rules,optimistic,send-media,MessageBubbleMedia}.test.*`,
 `__tests__/features/whatsapp/outbound.test.ts`, `__tests__/app/api/conversations.test.ts`.
+
+## Contexto do anúncio no balão (ZC-93)
+
+O balão mostra só o título e o tipo ("Veio de um anúncio", "Veio de uma publicação" ou origem não confirmada), sem link. `message-dto.ts` remove o identificador do clique e as URLs, também das mensagens antigas. Ver `marketing.md`.

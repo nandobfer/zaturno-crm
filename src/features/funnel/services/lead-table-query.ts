@@ -45,7 +45,7 @@ import { earliestOfferEnd, loadOfferEnds } from "./quote-offer-end"
  * só para a página.
  */
 
-const LIGHT_FIELDS = "_id companyId clientId contactId filialId etapa ordem responsavelId campanhaOrigemId interesse motivoPerda ultimaMovimentacaoEm ultimaAtribuicaoEm respondeuEm"
+const LIGHT_FIELDS = "_id companyId clientId contactId filialId etapa ordem responsavelId campanhaOrigemId interesse motivoPerda ultimaMovimentacaoEm ultimaAtribuicaoEm respondeuEm origemMarketing"
 
 export type LightLead = ILead
 
@@ -335,7 +335,7 @@ export async function buildLeadRows(ctx: CompanyContext, leads: LightLead[], fac
     const [cc, clients, branches, campaigns] = await Promise.all([
         // A Lista tem as próprias colunas de campos (`campos`) e não mostra telefone: o card vem sem os campos
         // do kanban e sem a consulta do contato principal.
-        loadCardContext(companyId, leads),
+        loadCardContext(companyId, leads, { leitor: ctx }),
         clientIds.length ? Client.find({ companyId, _id: { $in: clientIds } }).select(`_id documento cidade uf ${camposSelect}`).lean() : [],
         branchIds.length ? Branch.find({ companyId, _id: { $in: branchIds } }).select("_id nome").lean() : [],
         campaignIds.length ? Campaign.find({ companyId, _id: { $in: campaignIds } }).select("_id nome").lean() : [],

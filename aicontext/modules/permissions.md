@@ -533,3 +533,6 @@ de negócio em `src/features/roles/services/role-service.ts`.
   outra empresa: 404) e repete a permissão do tipo e as extras gravadas no registro (`dashboard.ranking` quando o
   arquivo leva a tabela do ranking — um CSV de outra tabela não a exige; quem perdeu qualquer uma: 403). Ver `reports.md`.
 
+## Marketing (ZC-93)
+
+Folhas `marketing.view`, `marketing.configure`, `marketing.manage_sends` (reservada para os envios das próximas entregas, sem tela), `marketing.consent` e `marketing.privacy`, mais `integrations.marketing.view`/`edit`. São independentes entre si e nenhuma foi concedida aos perfis existentes. Consultar a jornada exige também alcançar o lead ou o contato (filial e carteira); configurar exige todas as filiais.

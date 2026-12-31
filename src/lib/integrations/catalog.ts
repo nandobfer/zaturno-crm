@@ -85,6 +85,7 @@ export const INTEGRATION_IDS = [
     "tema",
     "meta",
     "evolution",
+    "marketing",
     "planos",
     "termos",
     "landing",
@@ -751,6 +752,17 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
                 required: true,
             },
         ],
+    },
+    {
+        // Marketing (ZC-93): os prazos ficam na política versionada (`marketing_policies`), fora dos campos da central.
+        id: "marketing",
+        name: "Marketing",
+        description: "Prazos globais da autorização publicitária e da retenção dos dados de origem dos leads",
+        permissions: { view: "integrations.marketing.view", edit: "integrations.marketing.edit" },
+        streamsDebugOverPusher: true,
+        apiDocs: false,
+        publicFields: [],
+        secretFields: [],
     },
     {
         // Planos da página inicial (ZC-9; módulo `/planos` da biblioteca desde a ZC-76): `platform_plans`, rota `planos/settings`.

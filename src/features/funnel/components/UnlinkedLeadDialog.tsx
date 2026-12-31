@@ -9,6 +9,7 @@ import { dialogPanelMotion } from "@/features/cadastros/motion/dialog-panel-moti
 import { formatPhone } from "@/features/clients/utils/phone"
 import { LinkContactDialog } from "@/features/conversations/components/LinkContactDialog"
 import { HistorySection } from "@/features/clients/components/profile/HistorySection"
+import { JourneySection } from "@/features/marketing/components/journey/JourneySection"
 import { useFunnelBoard } from "../hooks/useFunnelBoard"
 import type { LeadCardDto } from "../types"
 
@@ -34,7 +35,7 @@ export function UnlinkedLeadDialog({ card, onClose, canLink, onOpenChat, onLinke
     return (
         <>
             <Dialog open={open && !linking} onOpenChange={(value) => !value && onClose()}>
-                <DialogContent className="max-w-lg overflow-hidden p-0">
+                <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto p-0">
                     {card && (
                         <motion.div {...dialogPanelMotion} className="space-y-4 p-6">
                             <DialogHeader>
@@ -54,6 +55,7 @@ export function UnlinkedLeadDialog({ card, onClose, canLink, onOpenChat, onLinke
                                     <dd>{card.responsavelNome ?? "Sem responsável"}</dd>
                                 </div>
                             </dl>
+                            <JourneySection leadId={card.id} contacts={card.contactId ? [{ id: card.contactId, nome: card.razaoSocial }] : []} />
                             <HistorySection leadId={card.id} />
                             <div className="flex flex-wrap justify-end gap-2">
                                 {card.conversationId && (

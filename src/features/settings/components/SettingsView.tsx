@@ -2,7 +2,7 @@
 
 import { useEffect, type ComponentType } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, MessageCircle, Package, Award, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
+import { BarChart3, Bell, Bot, Briefcase, ClipboardList, Database, FileSignature, Megaphone, MessageCircle, Package, Award, Pickaxe, Sparkles, Target, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { EmptyState } from "@/components/zaturno/empty-state"
@@ -22,6 +22,7 @@ import { WhatsAppSettingsTab } from "./whatsapp/WhatsAppSettingsTab"
 import { SalesSettingsTab } from "@/features/proposals/components/settings/SalesSettingsTab"
 import { SalesAgentSettingsTab } from "@/features/sales-agent/components/settings/SalesAgentSettingsTab"
 import { ClassificadorSettingsTab } from "@/features/classificador/components/settings/ClassificadorSettingsTab"
+import { MarketingSettingsTab } from "@/features/marketing/components/settings/MarketingSettingsTab"
 import { GarimpeiroSettingsTab } from "@/features/garimpeiro/components/settings/GarimpeiroSettingsTab"
 import { useGarimpeiroSettings } from "@/features/garimpeiro/hooks/useGarimpeiro"
 import { PortfolioSettingsTab } from "@/features/agenda/components/settings/PortfolioSettingsTab"
@@ -44,6 +45,7 @@ const ICONS: Record<SettingsTab, LucideIcon> = {
     vendas: FileSignature,
     agente: Bot,
     classificador: Award,
+    marketing: Megaphone,
     garimpeiro: Pickaxe,
 }
 
@@ -61,6 +63,7 @@ const PANELS: Record<SettingsTab, ComponentType> = {
     vendas: SalesSettingsTab,
     agente: SalesAgentSettingsTab,
     classificador: ClassificadorSettingsTab,
+    marketing: MarketingSettingsTab,
     garimpeiro: GarimpeiroSettingsTab,
 }
 

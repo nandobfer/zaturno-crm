@@ -12,6 +12,8 @@ import type { CompanyBranchOption, CompanyMemberOption } from "@/features/compan
 import type { FunnelFilters as FunnelFiltersValues } from "../hooks/useFunnel"
 import type { FunnelViewMode } from "../hooks/useFunnelPreferences"
 import { IDLE_BUCKETS, QUOTE_FILTERS, WINDOW_FILTERS } from "../utils/lead-table"
+import { INTERACTION_KINDS, ORIGIN_CLASSES } from "@/features/marketing/constants"
+import { OriginFilters } from "@/features/marketing/components/journey/OriginFilters"
 import { FunnelListFilters } from "./list/FunnelListFilters"
 import { UNCLOSED_PERIOD_SHORTCUTS, UNCLOSED_REASONS, UNCLOSED_SITUATIONS } from "@/features/unclosed-quotes/constants"
 import { UNCLOSED_PERIOD_BETWEEN } from "@/features/unclosed-quotes/utils/unclosed-params"
@@ -25,6 +27,9 @@ export const FUNNEL_FILTER_SCHEMA: UrlFilterSchema<FunnelFiltersValues> = {
     ate: urlFilterCodecs.string(),
     quentes: urlFilterCodecs.string(),
     encerrada: urlFilterCodecs.string(),
+    origem: urlFilterCodecs.string<string>(ORIGIN_CLASSES),
+    campanhaPub: urlFilterCodecs.string(),
+    interacao: urlFilterCodecs.string<string>(INTERACTION_KINDS),
     ordenar: urlFilterCodecs.string(["ordem", "interesse"]),
     // Etapas são as colunas do quadro da empresa (ZC-29): a chave é livre aqui e conferida na tela/API.
     etapa: urlFilterCodecs.strings<string>(),
@@ -111,6 +116,7 @@ export function FunnelFilters({ values, onChange, onClear, total, branches, memb
                             />
                         </FilterGroup>
                     )}
+                    <OriginFilters origem={values.origem} campanha={values.campanhaPub} interacao={values.interacao} onChange={({ origem, campanha, interacao }) => set({ origem, campanhaPub: campanha, interacao })} />
                 </>
             }
             display={{

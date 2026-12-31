@@ -33,7 +33,7 @@ export const funilTools: McpToolDef[] = [
         name: "funil_listar_leads",
         title: "Listar leads do funil",
         description:
-            "Cards do funil por coluna (etapa) no escopo, com contagens, 'Em cotação' e desfechos. Filtros: busca, filial, campanha, responsável ('sem' = sem responsável), período de/ate, interesse mínimo e campanha encerrada; ordenar por ordem do funil ou interesse.",
+            "Cards do funil por coluna (etapa) no escopo, com contagens, 'Em cotação' e desfechos. Filtros: busca, filial, campanha, responsável ('sem' = sem responsável), período de/ate, interesse mínimo, campanha encerrada e origem publicitária (origemMarketing, campanhaMarketing e tipoInteracao, que exigem marketing.view); ordenar por ordem do funil ou interesse.",
         dominio: "funil",
         risco: "read",
         permissoes: ["funnel.view"],

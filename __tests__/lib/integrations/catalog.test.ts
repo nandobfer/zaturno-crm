@@ -15,7 +15,7 @@ import { KEY_RING_INTEGRATION_IDS } from '@/lib/integrations/key-ring'
 
 describe('catálogo de integrações do CRM', () => {
   it('traz exatamente as integrações ativas do CRM (cópia do Smart Desk)', () => {
-    expect([...INTEGRATION_IDS]).toEqual(['auth', 'perfix', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai_providers', 'ai', 'ai_opencode', 'ai_gemini', 'ai_anthropic', 'ai_openai', 'ai_deepseek', 'ai_opencode_go', 'ai_command_code', 'ai_jev', 'ai_vercel_gateway', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'fx_ptax', 'models_dev'])
+    expect([...INTEGRATION_IDS]).toEqual(['auth', 'perfix', 'pusher', 'smtp', 'storage_s3', 'crm_api', 'crons', 'cep', 'ai_providers', 'ai', 'ai_opencode', 'ai_gemini', 'ai_anthropic', 'ai_openai', 'ai_deepseek', 'ai_opencode_go', 'ai_command_code', 'ai_jev', 'ai_vercel_gateway', 'atendimento', 'engramind', 'tema', 'meta', 'evolution', 'marketing', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'fx_ptax', 'models_dev'])
   })
 
   it('Autenticação: Google (Client ID + secret, com fallback do .env) e duração da sessão do dndicas por padrão', () => {
@@ -56,7 +56,7 @@ describe('catálogo de integrações do CRM', () => {
 
   it('lib v0.21.0: as integrações sem API para explorar saem com `apiDocs: false`; as demais seguem sem o campo', () => {
     const withoutDocs = INTEGRATIONS.filter((def) => def.apiDocs === false).map((def) => def.id)
-    expect(withoutDocs).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'tema', 'termos', 'landing'])
+    expect(withoutDocs).toEqual(['auth', 'pusher', 'smtp', 'storage_s3', 'tema', 'marketing', 'termos', 'landing'])
     expect(getIntegrationDef('crm_api').apiDocs).toBeUndefined()
     // ZC-82: nenhuma delas tem a chave de explorar (o card não aparece e a chave não teria efeito).
     expect(INTEGRATIONS.filter((def) => def.apiDocs === false && def.permissions.explore).map((def) => def.id)).toEqual([])
@@ -124,9 +124,9 @@ describe('catálogo de integrações do CRM', () => {
     expect([...AI_TABS]).toEqual(['agente-vendedor', 'agente-classificador', 'agente-garimpeiro', 'assistente', 'resumo', 'transcricao', 'leitura-documentos', 'custos'])
   })
 
-  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos, Exa.ai, Perfix e, desde a ZC-82, Autenticação, Pusher, SMTP e Storage S3 não têm API para explorar)', () => {
+  it('cada integração tem visualizar, editar e explorar no catálogo, exigindo a visualização (Tema, Marketing, Evolution API, Planos, Termos, Landing Page, Guias, Pagamentos, Exa.ai, Perfix e, desde a ZC-82, Autenticação, Pusher, SMTP e Storage S3 não têm API para explorar)', () => {
     for (const def of INTEGRATIONS) {
-      if (['tema', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'perfix', 'auth', 'pusher', 'smtp', 'storage_s3'].includes(def.id)) expect(def.permissions.explore).toBeUndefined()
+      if (['tema', 'marketing', 'evolution', 'planos', 'termos', 'landing', 'guides', 'pagamentos', 'exa', 'perfix', 'auth', 'pusher', 'smtp', 'storage_s3'].includes(def.id)) expect(def.permissions.explore).toBeUndefined()
       else expect(def.permissions.explore, def.id).toMatch(/^integrations\.[a-z0-9_]+\.explore$/)
       for (const key of [def.permissions.view, def.permissions.edit, def.permissions.explore].filter((key) => key !== undefined)) expect(catalog.isKnownKey(key), key).toBe(true)
       expect(catalog.requiredViewFor(def.permissions.edit)).toBe(def.permissions.view)

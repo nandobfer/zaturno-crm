@@ -55,6 +55,8 @@ export interface LeadCardDto {
     camposFunil: import("@/features/custom-fields/types").CustomFieldValues
     /** Lead trazido pelo Agente Garimpeiro (ZC-50): só esses mostram "Desqualificar"; ausente nos demais. */
     garimpagem?: import("@/features/garimpeiro/types").LeadGarimpagemDto | null
+    /** Selo da origem publicitária (ZC-93); ausente sem `marketing.view` ou em lead que nunca passou pelo Marketing. */
+    origemMarketing?: import("@/features/marketing/types").LeadOriginBadgeDto | null
 }
 
 /** Linha da visão Lista: o card + o que a lista compara e ordena. */

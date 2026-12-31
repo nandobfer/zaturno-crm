@@ -768,3 +768,7 @@ o `client-updated` dos escritores em `__tests__/app/api/{clients,clients-import}
 `__tests__/app/api/{leads,leads-import,quotes,quote-send}.test.ts`, `__tests__/features/funnel/offer-window.test.ts`,
 `__tests__/lib/db/{funnel-lead-entries,funnel-columns,funnel-move-justification}-migration.test.ts` e
 `__tests__/lib/db/lead-open-flag.test.ts` (ganchos e índices de `emAndamento`).
+
+## Origem publicitária (ZC-93)
+
+Com `marketing.view`, o card mostra o selo da aquisição e os filtros ganham **Origem**, **Campanha publicitária** e **Momento da origem** (`origem`, `campanhaPub` e `interacao` na URL; `origemMarketing`, `campanhaMarketing` e `tipoInteracao` na API). Valem no Kanban, na Lista, nas contagens e nas ações por filtro, sobre a mesma interação, e são independentes de "Campanha de origem" (campanha interna). Filtrar sem a permissão responde 403. O lead sem cliente mostra a seção "Origem e jornada" no diálogo. Ver `marketing.md`.

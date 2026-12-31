@@ -28,6 +28,7 @@ vi.mock('@/features/proposals/components/settings/SalesSettingsTab', () => ({ Sa
 vi.mock('@/features/sales-agent/components/settings/SalesAgentSettingsTab', () => ({ SalesAgentSettingsTab: () => null }))
 vi.mock('@/features/classificador/components/settings/ClassificadorSettingsTab', () => ({ ClassificadorSettingsTab: () => null }))
 vi.mock('@/features/agenda/components/settings/PortfolioSettingsTab', () => ({ PortfolioSettingsTab: () => null }))
+vi.mock('@/features/marketing/components/settings/MarketingSettingsTab', () => ({ MarketingSettingsTab: () => <p>Aba Marketing</p> }))
 vi.mock('@/features/garimpeiro/components/settings/GarimpeiroSettingsTab', () => ({ GarimpeiroSettingsTab: () => null }))
 vi.mock('@/features/garimpeiro/hooks/useGarimpeiro', () => ({ useGarimpeiroSettings: () => ({ data: undefined }) }))
 
@@ -51,6 +52,16 @@ describe('Configurações — cada aba no caminho (ZC-27)', () => {
     expect(screen.getByText('Aba Fontes')).toBeTruthy()
     expect(screen.getByRole('tab', { name: /Fontes de dados/ }).getAttribute('aria-selected')).toBe('true')
     expect(tabRouter.replace).not.toHaveBeenCalled()
+  })
+
+  it('ZC-93: /{empresa}/configuracoes/marketing abre para quem consulta ou configura e some para os demais', () => {
+    mocks.can.mockImplementation((key) => key === 'marketing.configure')
+    const view = open(`${BASE}/marketing`)
+    expect(screen.getByText('Aba Marketing')).toBeTruthy()
+    view.unmount()
+    mocks.can.mockImplementation((key) => key === 'data_sources.view')
+    open(`${BASE}/marketing`)
+    expect(screen.queryByText('Aba Marketing')).toBeNull()
   })
 
   it('o caminho-base redireciona para a primeira aba visível (WhatsApp; sem ela, Fontes de dados)', () => {
