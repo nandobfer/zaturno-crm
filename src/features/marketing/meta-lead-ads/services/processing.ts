@@ -36,19 +36,34 @@ import { countOpportunity, countPending, countRead } from "./telemetry"
  */
 type Outcome = { estado: ReceiptState; motivo: ReceiptReason; campos?: string[] } | { retry: ReceiptReason }
 
-const DUE = { returnDocument: "after", sort: { proximaEm: 1 } } as const
+/** O recebimento reservado e como ele estava antes, para devolvê-lo sem deixar rastro. */
+type Reserved = IMarketingMetaReceipt & { antes: Pick<IMarketingMetaReceipt, "estado" | "proximaEm" | "tentativas"> }
+
+async function reserve(where: object, now: Date, set: { estado?: ReceiptState } = {}): Promise<Reserved | null> {
+    const reserva = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs), ...set }
+    const before = (await MarketingMetaReceipt.findOneAndUpdate(where, { $set: reserva, $inc: { tentativas: 1 } }, { returnDocument: "before", sort: { proximaEm: 1 } }).lean()) as IMarketingMetaReceipt | null
+    if (!before) return null
+    const { estado, proximaEm, tentativas } = before
+    return { ...before, ...reserva, tentativas: tentativas + 1, antes: { estado, proximaEm, tentativas } }
+}
+
+/** A execução ainda pode começar trabalho? Quem processa um recebimento avulso não tem esse limite. */
+type InTime = () => boolean
+const semLimite: InTime = () => true
+
+/** O que houve na vez de uma fila. `devolvido` = o tempo acabou durante a reserva, antes de começar. */
+type Turn = "vazia" | "feito" | "devolvido"
 
 /** Novos e retomadas se alternam a cada reserva, também entre execuções: muito movimento em um não deixa o outro sem vez. */
 let retomadaPrimeiro = false
 
-async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<IMarketingMetaReceipt | null> {
+async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<Reserved | null> {
     const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null } }
-    const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
-    const fresh = () => MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: null }, { $set: { ...reserve, estado: "processando" }, $inc: { tentativas: 1 } }, DUE).lean()
-    const resumed = () => MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: { $ne: null } }, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean()
+    const fresh = () => reserve({ ...due, leadId: null }, now, { estado: "processando" })
+    const resumed = () => reserve({ ...due, leadId: { $ne: null } }, now)
     const [first, second] = retomadaPrimeiro ? [resumed, fresh] : [fresh, resumed]
     if (!id) retomadaPrimeiro = !retomadaPrimeiro
-    return ((await first()) ?? (await second())) as IMarketingMetaReceipt | null
+    return (await first()) ?? (await second())
 }
 
 /**
@@ -74,15 +89,18 @@ async function settleLink(receipt: IMarketingMetaReceipt): Promise<boolean> {
     }
 }
 
-/** O próximo vínculo por concluir de quem não passa mais por `claim`: ficha pronta, prazo encerrado ou dados eliminados. `false` = nenhum. */
-async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<boolean> {
+/** O próximo vínculo por concluir de quem não passa mais por `claim`: ficha pronta, prazo encerrado ou dados eliminados. */
+async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"], inTime = semLimite): Promise<Turn> {
     const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, vinculoContatoId: { $ne: null }, $or: [{ leadgenId: null }, overdueReceipts(await getRetentionPolicy(), now)] }
-    const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
-    const receipt = (await MarketingMetaReceipt.findOneAndUpdate(due, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean()) as IMarketingMetaReceipt | null
-    if (!receipt) return false
+    const receipt = await reserve(due, now)
+    if (!receipt) return "vazia"
+    if (!inTime()) {
+        await release(receipt, receipt.antes)
+        return "devolvido"
+    }
     const settled = await settleLink(receipt)
     await release(receipt, { proximaEm: settled ? null : nextAttempt(receipt.tentativas, now) })
-    return true
+    return "feito"
 }
 
 /** Solta a reserva; `false` = outro executor (ou um cancelamento) já mudou o recebimento. */
@@ -121,7 +139,8 @@ interface Loaded {
     provaPendente: boolean
 }
 
-async function load(receipt: IMarketingMetaReceipt, page: IMarketingMetaPage | null, now: Date): Promise<Loaded | Outcome> {
+/** `null` = o tempo da execução acabou antes de consultar a Meta. A resposta e a estrutura do formulário são uma consulta só. */
+async function load(receipt: IMarketingMetaReceipt, page: IMarketingMetaPage | null, now: Date, inTime: InTime): Promise<Loaded | Outcome | null> {
     const where = { companyId: receipt.companyId, pageId: receipt.pageId }
     if (page?.estado === "desconectada" && !receipt.leadId) return { estado: "cancelado", motivo: "pagina_desconectada" }
     if (page?.estado !== "operacional" || !page.accessToken) return { estado: "reconexao", motivo: "pagina_desconectada" }
@@ -129,6 +148,7 @@ async function load(receipt: IMarketingMetaReceipt, page: IMarketingMetaPage | n
     if (!stored?.configuracao) return { estado: "mapeamento", motivo: "formulario_sem_configuracao" }
     const token = decryptSecret(page.accessToken)
     const leadgenId = decryptSecret(receipt.leadgenId!)
+    if (!inTime()) return null
     const read = await readSubmission(leadgenId, token)
     if (!read.ok) {
         if (read.falha === "acesso") await markPageForReconnection(page, "acesso")
@@ -244,26 +264,38 @@ async function resumeIfRenewed(receipt: IMarketingMetaReceipt, consulted: IMarke
     await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, estado: "reconexao", token: null }, { $set: { estado: "retentativa", proximaEm: now, tentativas: 0 } })
 }
 
-async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promise<void> {
-    let receipt = claimed
+/** `false` = devolvido à fila como estava, porque o tempo da execução acabou antes da consulta à Meta. */
+async function processReceipt(claimed: Reserved, now: Date, inTime = semLimite): Promise<boolean> {
+    let receipt: IMarketingMetaReceipt = claimed
+    /** Vínculo que já veio por concluir e ainda não teve a sua vez aqui. */
+    let vinculoAnterior = Boolean(receipt.vinculoContatoId)
     const started = Date.now()
     /** A hora de agora: o prazo pode acabar enquanto a Meta responde. */
     const at = () => new Date(now.getTime() + Date.now() - started)
     const log = loggerFor({ companyId: String(receipt.companyId), module: "marketing" })
     try {
-        // Não usa nada da Meta: vale mesmo com a página fora do ar. Se falhar, a ficha e a origem seguem assim mesmo.
-        if (receipt.vinculoContatoId) await settleLink(receipt)
-        if (await leadAdsUnavailable(String(receipt.companyId))) return await finish(receipt, { retry: "marketing_indisponivel" }, now)
+        const unavailable = await leadAdsUnavailable(String(receipt.companyId))
         const page = (await MarketingMetaPage.findOne({ companyId: receipt.companyId, pageId: receipt.pageId }).lean()) as IMarketingMetaPage | null
-        const loaded = await load(receipt, page, now)
+        const loaded = unavailable ? ({ retry: "marketing_indisponivel" } as const) : await load(receipt, page, now, inTime)
+        if (!loaded) {
+            await release(receipt, claimed.antes)
+            return false
+        }
+        // Vale mesmo com a página fora do ar. Vem depois da consulta: avisos lentos não gastam o tempo dela, e se falhar a
+        // ficha e a origem seguem assim mesmo.
+        if (vinculoAnterior) await settleLink(receipt)
+        vinculoAnterior = false
         if (isOutcome(loaded)) {
             await finish(receipt, loaded, now)
             if ("estado" in loaded && loaded.estado === "reconexao" && !receipt.leadId) await resumeIfRenewed(receipt, page, loaded.motivo, now)
-            return
+            return true
         }
         if (!receipt.leadId) {
             const resolved = await resolve(receipt, loaded, at)
-            if (isOutcome(resolved)) return await finish(receipt, resolved, now)
+            if (isOutcome(resolved)) {
+                await finish(receipt, resolved, now)
+                return true
+            }
             countOpportunity(receipt, resolved.criado, new Date())
             receipt = { ...receipt, leadId: resolved.leadId }
             const resolvido = (await MarketingMetaReceipt.findOne({ _id: receipt._id, companyId: receipt.companyId }).lean()) as IMarketingMetaReceipt | null
@@ -276,20 +308,22 @@ async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promis
         if (receipt.origemPendente && loaded.provaPendente) {
             // A oportunidade já está no funil; a autorização espera a Meta confirmar o texto da caixa.
             await release(receipt, { ...ficha, proximaEm: nextAttempt(receipt.tentativas, now) })
-            return
+            return true
         }
         const manterId = ficha.fichaPendente.length > 0
         if (receipt.origemPendente) await associateSubmission({ receipt, form: loaded.form, paginaNome: loaded.page.nome, leadgenId: loaded.leadgenId, submission: loaded.submission, manterId }, at())
         await release(receipt, { ...ficha, ...(settled ? { tentativas: 0 } : { proximaEm: nextAttempt(receipt.tentativas, now) }), ...(manterId ? {} : { leadgenId: null }) })
         log.info({ recebimentoId: String(receipt._id), leadId: String(receipt.leadId), criado: receipt.criado }, "[lead-ads] Recebimento concluído")
     } catch (error) {
-        if (error instanceof LostReceiptError) return
+        if (error instanceof LostReceiptError) return true
         // Só o tipo do erro: a mensagem pode trazer a resposta da pessoa.
         log.error({ recebimentoId: String(receipt._id), erro: error instanceof Error ? error.name : "desconhecido", code: (error as { code?: unknown })?.code }, "[lead-ads] Falha ao processar o recebimento: a rotina tenta de novo")
+        if (vinculoAnterior) await settleLink(receipt)
         await finish(receipt, { retry: "falha_temporaria" }, now)
     } finally {
         await publishReceiptsUpdated(String(receipt.companyId), receipt.leadId).catch(() => undefined)
     }
+    return true
 }
 
 /** Acabou o prazo de recuperação ou o do controle de repetição. */
@@ -309,29 +343,34 @@ let running: Promise<number> | null = null
 /** Vínculos e recebimentos se alternam, também entre execuções: um só, lento, pode gastar o tempo todo de uma delas. */
 let vezDoVinculo = true
 
-/** Cada fila tem o seu limite por execução, e nada começa depois do prazo. */
+/** Cada fila tem o seu limite por execução, e nada começa depois do prazo: o que a reserva demorou a trazer volta à fila. */
 async function drain(): Promise<number> {
     await dbConnect()
     const deadline = Date.now() + LEAD_ADS.orcamentoMs
+    const inTime = () => Date.now() < deadline
     let links = 0
     let done = 0
     // Duas vezes seguidas sem trabalho: as duas filas acabaram ou chegaram ao limite.
-    for (let idle = 0; idle < 2 && Date.now() < deadline; ) {
+    for (let idle = 0; idle < 2 && inTime(); ) {
         const linkTurn = vezDoVinculo
+        const retomadaTurn = retomadaPrimeiro
         vezDoVinculo = !vezDoVinculo
-        let worked = false
+        let turn: Turn = "vazia"
         if (linkTurn) {
-            worked = links < LEAD_ADS.lote && (await settleNextLink(new Date()))
-            if (worked) links += 1
+            if (links < LEAD_ADS.lote) turn = await settleNextLink(new Date(), undefined, inTime)
+            if (turn === "feito") links += 1
         } else {
             const receipt = done < LEAD_ADS.lote ? await claim(new Date()) : null
-            if (receipt) {
-                await processReceipt(receipt, new Date())
-                done += 1
-                worked = true
-            }
+            if (receipt) turn = (await processReceipt(receipt, new Date(), inTime)) ? "feito" : "devolvido"
+            if (turn === "feito") done += 1
         }
-        idle = worked ? 0 : idle + 1
+        if (turn === "devolvido") {
+            // Não teve a sua vez: é o primeiro da próxima execução, com o tempo inteiro.
+            vezDoVinculo = linkTurn
+            retomadaPrimeiro = retomadaTurn
+            break
+        }
+        idle = turn === "feito" ? 0 : idle + 1
     }
     return done
 }
