@@ -57,6 +57,7 @@ export function MarketingPurposesForm({ data, canConfigure }: { data: MarketingS
         <Card icon={<ShieldCheck />} title="Autorização do contato" description="Para que os dados publicitários são usados e o texto que a equipe apresenta ao contato. O registro é feito na ficha, depois que ele se manifesta." {...guideTarget("marketing.finalidades")}>
             <form
                 className="space-y-4"
+                noValidate
                 onSubmit={(event) => {
                     event.preventDefault()
                     if (canConfigure) void submit()

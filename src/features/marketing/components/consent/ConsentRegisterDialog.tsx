@@ -84,6 +84,7 @@ export function ConsentRegisterDialog({ contact, data, onClose }: ConsentRegiste
         >
             <form
                 className="space-y-4"
+                noValidate
                 onSubmit={(event) => {
                     event.preventDefault()
                     if (!blocked) void submit()
