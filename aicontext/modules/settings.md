@@ -320,4 +320,4 @@ Em desenvolvimento. Alteração com `settings.portfolio.visits`; auditoria `Conf
 
 ## Aba Marketing (ZC-93)
 
-`/{empresa}/configuracoes/marketing` (`marketing.view` ou `marketing.configure`): interruptor, finalidades, textos de autorização com versões, prazos globais só para leitura e limites da atribuição. Ver `marketing.md`. Sub-abas no caminho (ZC-95): **Geral** (`/geral`, o conteúdo acima) e **Conversões** (`/conversoes`, ver `marketing-conversions.md`); sem sub-aba, abre Geral.
+`/{empresa}/configuracoes/marketing` (`marketing.view` ou `marketing.configure`): interruptor, finalidades, textos de autorização com versões, prazos globais só para leitura e limites da atribuição. Ver `marketing.md`. Sub-abas no caminho (ZC-95): **Geral** (`/geral`, o conteúdo acima) e **Conversões** (`/conversoes`, ver `marketing-conversions.md`), **Sites e formulários** (`/sites`) e **Gerador de links** (`/links`, ver `marketing-sites.md`); sem sub-aba, abre Geral.

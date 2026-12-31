@@ -1,0 +1,296 @@
+import { randomBytes } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import mongoose, { Types } from 'mongoose'
+import { NextRequest } from 'next/server'
+
+/**
+ * Sites e formulários (ZC-94) contra um MongoDB REAL, pelas rotas públicas: a unicidade do envio, a retomada e a
+ * revogação dependem do banco. Só roda com `MONGODB_TEST_URI` (replica set); usa um banco descartável e apaga-o ao final.
+ */
+
+const URI = process.env.MONGODB_TEST_URI
+const DAY = 86_400_000
+const ORIGIN = 'https://www.acme.com.br'
+
+const mocks = vi.hoisted(() => ({ companyId: '', collection: true }))
+vi.mock('@/lib/auth/server', async (original) => ({ ...(await original<object>()), findActiveCompanyBySlug: async (slug: string) => (slug === 'acme' ? { id: mocks.companyId, slug } : null) }))
+vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
+vi.mock('@/features/marketing/services/settings-service', async (original) => ({
+  ...(await original<object>()),
+  marketingPlanAvailability: async () => ({ available: true, reason: null }),
+  isCollectionEnabled: async () => mocks.collection,
+}))
+
+import { Client } from '@/lib/db/models/Client'
+import { Contact } from '@/lib/db/models/Contact'
+import { Lead } from '@/lib/db/models/Lead'
+import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
+import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
+import { MarketingForm } from '@/lib/db/models/MarketingForm'
+import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
+import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { MarketingSite } from '@/lib/db/models/MarketingSite'
+import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
+import type { CompanyContext } from '@/lib/auth/context'
+import { marketingOriginMigration } from '@/lib/db/migrations/marketing-origin'
+import { marketingSitesMigration, siteIndexPlan } from '@/lib/db/migrations/marketing-sites'
+import { GET as getConfig } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/config/route'
+import { POST as postConsent } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/consentimento/route'
+import { POST as postRevoke } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/consentimento/revogar/route'
+import { POST as postCapture } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/formularios/[formId]/captura/route'
+import { POST as postSubmission } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/formularios/[formId]/submissoes/route'
+import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
+import { getRetentionPolicy } from '@/features/marketing/services/policy-service'
+import { resolvePending } from '@/features/marketing/sites/services/pending-service'
+import { recoverSubmissions } from '@/features/marketing/sites/services/recovery-service'
+import { hashCredential } from '@/features/marketing/sites/services/signing'
+import { getSite } from '@/features/marketing/sites/services/site-query'
+
+const companyId = new Types.ObjectId()
+const siteId = new Types.ObjectId()
+const CREDENTIAL = 'zms_credencial-de-teste'
+const PHONE = '(45) 99988-7766'
+const FIELDS = { nome: 'Maria Souza', celular: PHONE }
+
+const ctx = () =>
+  ({
+    companyId: String(companyId), auth: { userId: String(new Types.ObjectId()), authId: 'a', user: { nome: 'Ana' } }, can: () => true,
+    scopedFilter: async () => ({ companyId }), scope: async () => ({ allowed: true, dimensions: {} }),
+  }) as unknown as CompanyContext
+
+type Handler = (req: NextRequest, context: { params: Promise<never> }) => Promise<Response>
+async function call(handler: unknown, body?: unknown, headers: Record<string, string> = { origin: ORIGIN }, params: Record<string, string> = {}) {
+  const req = new NextRequest('https://crm.test/api/entrada', { method: body === undefined ? 'GET' : 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  const response = await (handler as Handler)(req, { params: Promise.resolve({ slug: 'acme', siteId: 'site-publico', formId: 'contato', ...params } as never) })
+  return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() }
+}
+const session = async () => (await call(getConfig)).body.data.sessao as string
+const consent = async (extra: Record<string, unknown> = {}) =>
+  (await call(postConsent, { sessao: await session(), atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1', ...extra })).body.data as { comprovante: string; manifestacaoId: string; manifestadaEm: string }
+const visit = (id: string, campaign: string, offsetMs = 0, extra: Record<string, unknown> = {}) => ({ id, em: new Date(Date.now() + offsetMs).toISOString(), pagina: '/oferta', utm: { source: 'google', medium: 'cpc', campaign, id: `ID-${campaign}` }, cliques: { gclid: `clique-${campaign}` }, ...extra })
+const capture = async (submissaoId: string, extra: Record<string, unknown> = {}) => call(postCapture, { sessao: await session(), submissaoId, campos: FIELDS, ...extra })
+const submit = (submissaoId: string, extra: Record<string, unknown> = {}) => call(postSubmission, { submissaoId, campos: FIELDS, ...extra }, { authorization: `Bearer ${CREDENTIAL}` })
+const saved = (identificador: string) => MarketingSubmission.findOne({ companyId, identificador }).lean()
+const counts = async () => ({ leads: await Lead.countDocuments({ companyId }), contatos: await Contact.countDocuments({ companyId }) })
+const ID = (letter: string) => letter.repeat(20)
+
+async function seedContact(extra: Record<string, unknown> = {}) {
+  const _id = new Types.ObjectId()
+  await Contact.collection.insertOne({ _id, companyId, nome: 'Maria', celular: '5545999887766', clientId: null, optOutEm: null, arquivadoEm: null, ...extra } as never)
+  return _id
+}
+
+describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
+  beforeAll(async () => {
+    process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
+    mocks.companyId = String(companyId)
+    await mongoose.connect(URI!, { dbName: `zc94_sites_${Date.now()}_${process.pid}`, autoIndex: false })
+    await marketingOriginMigration.run()
+    await marketingSitesMigration.run()
+  })
+  afterAll(async () => {
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+    await mongoose.disconnect()
+  })
+  beforeEach(async () => {
+    mocks.collection = true
+    for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
+    const now = new Date()
+    const audit = { versao: 1, createdBy: 'a', updatedBy: 'a', createdAt: now, updatedAt: now }
+    await MarketingSettings.create({ companyId, ativo: true, ativadoEm: now, finalidades: ['atribuicao', 'compartilhamento'], textos: [{ versao: 1, finalidade: 'atribuicao', texto: 'Autoriza?', criadoEm: now, criadoPor: 'a' }], versao: 1 })
+    await MarketingSite.create({ _id: siteId, companyId, publicId: 'site-publico', nome: 'Site', origens: [ORIGIN], ativo: true, credencial: { prefixo: 'zms_cred', hash: hashCredential(CREDENTIAL), criadaEm: now, criadaPor: 'a' }, ...audit })
+    await MarketingForm.create({ companyId, siteId, identificador: 'contato', nome: 'Contato', confirmacao: 'evento', mapeamento: { nome: 'nome', celular: 'fone' }, etapa: 'lead', ativo: true, ...audit })
+  })
+
+  it('a migração cria os índices e repete sem erro', async () => {
+    await marketingSitesMigration.run()
+    for (const { model, specs } of siteIndexPlan()) {
+      const keys = (await model.collection.listIndexes().toArray()).map((index) => JSON.stringify(index.key))
+      for (const spec of specs) expect(keys, model.modelName).toContain(JSON.stringify(spec.key))
+    }
+  })
+
+  it('envio do site cria contato, oportunidade e origem; os sinais ficam cifrados', async () => {
+    const proof = await consent()
+    const response = await capture(ID('a'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-01', 'verao', 1), visit('visita-02', 'outono', 2)] } })
+    expect([response.status, response.body]).toEqual([202, { success: true, data: { recebido: true } }])
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    const [submission, lead] = [await saved(ID('a')), await Lead.findOne({ companyId }).lean()]
+    expect(submission).toMatchObject({ estado: 'concluida', criado: true, dados: null, atribuicao: { estado: 'feita', dados: null } })
+    expect(String(lead?.submissaoOrigemId)).toBe(String(submission?._id))
+    const interactions = await MarketingInteraction.find({ companyId }).sort({ ocorridaEm: 1 }).lean()
+    expect(interactions.map((item) => [item.classificacao, item.natureza, item.campanha?.nome, item.campanha?.id])).toEqual([['campanha_site', 'aquisicao', 'verao', 'ID-verao'], ['campanha_site', 'aquisicao', 'outono', 'ID-outono']])
+    expect(String(lead?.origemMarketing?.ultima?.interacaoId)).toBe(String(interactions[1]!._id))
+    expect(JSON.stringify([interactions, await MarketingEvidence.find({ companyId }).lean()])).not.toContain('clique-')
+  })
+
+  it('o mesmo envio repetido, simultâneo e pelos dois canais gera uma oportunidade só', async () => {
+    const statuses = await Promise.all([capture(ID('b')), capture(ID('b')), submit(ID('b')), submit(ID('b'))])
+    expect(statuses.map((item) => item.status)).toEqual([202, 202, 202, 202])
+    await recoverSubmissions(await getRetentionPolicy(), new Date(Date.now() + 10 * 60_000))
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect(await MarketingSubmission.countDocuments({ companyId })).toBe(1)
+    expect((await submit(ID('b'), { campos: { celular: '(45) 99911-2233' } })).status).toBe(409)
+  })
+
+  it('a API chega primeiro sem origem; o navegador completa a origem sem duplicar', async () => {
+    const proof = await consent()
+    await submit(ID('c'))
+    expect((await saved(ID('c')))?.atribuicao.estado).toBe('ausente')
+    await capture(ID('c'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-03', 'verao', 1)] } })
+    expect((await saved(ID('c')))?.atribuicao.estado).toBe('feita')
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect(await MarketingInteraction.countDocuments({ companyId })).toBe(1)
+  })
+
+  it('oportunidade aberta é reaproveitada, com a interação posterior', async () => {
+    await submit(ID('d'))
+    const proof = await consent()
+    await capture(ID('e'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-04', 'verao', 1)] } })
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect(await saved(ID('e'))).toMatchObject({ estado: 'concluida', criado: false })
+    expect((await MarketingInteraction.findOne({ companyId }).lean())?.natureza).toBe('posterior')
+  })
+
+  it('queda depois de criar a oportunidade: a retomada volta a ela, mesmo encerrada', async () => {
+    const update = MarketingSubmission.findOneAndUpdate.bind(MarketingSubmission)
+    const spy = vi.spyOn(MarketingSubmission, 'findOneAndUpdate')
+      .mockImplementationOnce(((...args: Parameters<typeof update>) => update(...args)) as never)
+      .mockImplementationOnce((() => ({ lean: () => Promise.reject(new Error('queda')) })) as never)
+    expect((await submit(ID('f'))).status).toBe(202)
+    spy.mockRestore()
+    expect((await saved(ID('f')))?.estado).toBe('processando')
+    const lead = await Lead.findOne({ companyId }).lean()
+    await Lead.collection.updateOne({ _id: lead!._id }, { $set: { etapa: 'perdido', emAndamento: false } })
+    expect(await recoverSubmissions(await getRetentionPolicy(), new Date(Date.now() + 10 * 60_000))).toEqual({ retomados: 1, descartados: 0 })
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect(await saved(ID('f'))).toMatchObject({ estado: 'concluida', leadId: lead!._id, criado: true })
+  })
+
+  it('Marketing desligado ou sem autorização: o envio comercial entra e a origem não é guardada', async () => {
+    mocks.collection = false
+    expect((await consent()).comprovante).toBeNull()
+    await submit(ID('g'), { consentimento: { atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1', manifestadaEm: new Date(Date.now() - 1000).toISOString() }, visitas: [visit('visita-05', 'verao')] })
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect((await saved(ID('g')))?.atribuicao).toMatchObject({ estado: 'ausente', dados: null })
+    expect([await MarketingConsent.countDocuments({}), await MarketingInteraction.countDocuments({})]).toEqual([0, 0])
+  })
+
+  it('comprovante alterado ou visita anterior à autorização não viram origem', async () => {
+    const proof = await consent()
+    await capture(ID('h'), { atribuicao: { comprovante: `${proof.comprovante.slice(0, -4)}AAAA`, visitas: [visit('visita-06', 'verao')] } })
+    await capture(ID('i'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-07', 'verao', -DAY)] } })
+    expect(await MarketingInteraction.countDocuments({ companyId })).toBe(0)
+  })
+
+  it('recusa feita à empresa prevalece sobre o sinal do site', async () => {
+    const contactId = await seedContact()
+    await MarketingConsent.create({ companyId, contactId, finalidade: 'atribuicao', estado: 'recusada', fonte: 'whatsapp', textoVersao: 1, evidenciaRef: 'conversa', manifestadaEm: new Date(Date.now() - DAY), registradaEm: new Date(), registradaPor: 'a', politicaVersao: 0, validaAte: null })
+    const proof = await consent()
+    await capture(ID('j'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-08', 'verao', 1)] } })
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+    expect(await MarketingInteraction.countDocuments({ companyId })).toBe(0)
+    expect(await MarketingConsent.countDocuments({ companyId, contactId, estado: 'autorizada' })).toBe(0)
+  })
+
+  it('revogar pelo comprovante bloqueia o que já foi guardado e o que vier com ele', async () => {
+    const proof = await consent()
+    const atribuicao = { comprovante: proof.comprovante, visitas: [visit('visita-09', 'verao', 1)] }
+    await capture(ID('k'), { atribuicao })
+    expect((await Lead.findOne({ companyId }).lean())?.origemMarketing?.ultima).toBeTruthy()
+    expect((await call(postRevoke, { comprovante: proof.comprovante })).status).toBe(202)
+    expect((await call(postRevoke, { comprovante: proof.comprovante })).status).toBe(202)
+    expect((await Lead.findOne({ companyId }).lean())?.origemMarketing?.ultima ?? null).toBeNull()
+    await capture(ID('l'), { atribuicao: { ...atribuicao, visitas: [visit('visita-10', 'outono', 1)] } })
+    expect(await MarketingInteraction.countDocuments({ companyId, bloqueadaEm: null })).toBe(0)
+    // Pelo envio, só com a credencial privada.
+    expect((await call(postRevoke, { submissaoId: ID('k') })).status).toBe(401)
+    expect((await call(postRevoke, { submissaoId: ID('k') }, { authorization: `Bearer ${CREDENTIAL}` })).status).toBe(202)
+  })
+
+  it('eliminar os dados do contato impede que o navegador traga a origem de volta', async () => {
+    const proof = await consent()
+    await capture(ID('m'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-11', 'verao', 1)] } })
+    const contact = await Contact.findOne({ companyId }).lean()
+    await eraseContactMarketing(ctx(), String(contact!._id))
+    await capture(ID('n'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-11', 'verao', 1)] } })
+    expect([await MarketingInteraction.countDocuments({ companyId }), await MarketingEvidence.countDocuments({ companyId })]).toEqual([0, 0])
+    expect(await counts()).toEqual({ leads: 1, contatos: 1 })
+  })
+
+  it.each([
+    ['só e-mail', { nome: 'Maria', email: 'maria@exemplo.com.br' }, 'sem_celular'],
+    ['só telefone fixo', { telefone: '(45) 3225-1234' }, 'telefone_fixo'],
+  ])('%s fica pendente, com a mesma resposta e sem criar nada', async (_, campos, pendencia) => {
+    const response = await submit(ID('o'), { campos })
+    expect([response.status, response.body]).toEqual([202, { success: true, data: { recebido: true } }])
+    expect(await saved(ID('o'))).toMatchObject({ estado: 'pendente', pendencia })
+    expect(await counts()).toEqual({ leads: 0, contatos: 0 })
+    expect((await getSite(ctx(), String(siteId))).situacao).toBe('atencao')
+  })
+
+  it('número em dois cadastros: ninguém é escolhido até a pessoa decidir, e só entre os do número', async () => {
+    const clients = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()]
+    await Client.collection.insertMany(clients.map((_id) => ({ _id, companyId, razaoSocial: `Cliente ${String(_id)}` })) as never)
+    const [chosen, , other] = [await seedContact({ clientId: clients[0] }), await seedContact({ clientId: clients[1] }), await seedContact({ clientId: clients[2], celular: '5545999112233' })]
+    await submit(ID('p'))
+    const pending = await saved(ID('p'))
+    expect(pending).toMatchObject({ estado: 'pendente', pendencia: 'numero_em_varios_cadastros' })
+    await expect(resolvePending(ctx(), String(pending!._id), { acao: 'escolher_contato', contactId: String(other) })).rejects.toMatchObject({ code: 'CONTACT_MISMATCH' })
+    expect(await resolvePending(ctx(), String(pending!._id), { acao: 'escolher_contato', contactId: String(chosen) })).toMatchObject({ situacao: 'resolvida' })
+    expect(String((await Lead.findOne({ companyId }).lean())?.clientId)).toBe(String(clients[0]))
+    expect(String((await saved(ID('p')))?.contactId)).toBe(String(chosen))
+    await expect(resolvePending(ctx(), String(pending!._id), { acao: 'descartar' })).rejects.toBeTruthy()
+  })
+
+  it('contato descadastrado: resposta igual, sem oportunidade e sem guardar os dados', async () => {
+    await seedContact({ optOutEm: new Date() })
+    expect((await submit(ID('q'))).body).toEqual({ success: true, data: { recebido: true } })
+    expect(await saved(ID('q'))).toMatchObject({ estado: 'bloqueada', dados: null })
+    expect((await counts()).leads).toBe(0)
+  })
+
+  it('cliente existente: a filial e o vendedor vêm dele, não do formulário', async () => {
+    const [clientId, filialId, vendedorId] = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()]
+    await Client.collection.insertOne({ _id: clientId, companyId, razaoSocial: 'Acme', filialId, vendedorId } as never)
+    await seedContact({ clientId })
+    await submit(ID('r'))
+    const lead = await Lead.findOne({ companyId }).lean()
+    expect([String(lead?.clientId), String(lead?.filialId), String(lead?.responsavelId)]).toEqual([String(clientId), String(filialId), String(vendedorId)])
+  })
+
+  it('a pendência vencida perde os dados, mas o identificador continua impedindo a repetição', async () => {
+    await submit(ID('s'), { campos: { email: 'maria@exemplo.com.br' } })
+    expect(await recoverSubmissions(await getRetentionPolicy(), new Date(Date.now() + 31 * DAY))).toEqual({ retomados: 0, descartados: 1 })
+    expect(await saved(ID('s'))).toMatchObject({ estado: 'descartada', dados: null })
+    expect((await submit(ID('s'), { campos: { email: 'maria@exemplo.com.br' } })).status).toBe(202)
+    expect(await MarketingSubmission.countDocuments({ companyId })).toBe(1)
+  })
+
+  it('empresa, site e formulário desconhecidos respondem 404; origem, sessão e credencial erradas são recusadas', async () => {
+    expect((await call(getConfig, undefined, undefined, { slug: 'outra' })).status).toBe(404)
+    expect((await call(getConfig, undefined, undefined, { siteId: 'nao-existe' })).status).toBe(404)
+    const foreign = await call(getConfig, undefined, { origin: 'https://acme.com.br' })
+    expect([foreign.status, foreign.headers.get('access-control-allow-origin')]).toEqual([403, null])
+    const allowed = await call(getConfig)
+    expect(allowed.headers.get('access-control-allow-origin')).toBe(ORIGIN)
+    expect(JSON.stringify(allowed.body)).not.toContain('zms_')
+    expect((await capture(ID('t'), { sessao: `${'x'.repeat(30)}.abc` })).status).toBe(401)
+    expect((await call(postSubmission, { submissaoId: ID('t'), campos: FIELDS }, { authorization: 'Bearer zms_errada' })).status).toBe(401)
+    expect((await submit(ID('t'), { filialId: String(new Types.ObjectId()) })).status).toBe(400)
+    await MarketingSite.updateOne({ _id: siteId }, { $set: { ativo: false } })
+    expect((await submit(ID('t'))).status).toBe(409)
+    expect(await counts()).toEqual({ leads: 0, contatos: 0 })
+  })
+
+  it('excesso de envios do mesmo visitante: 429 com Retry-After', async () => {
+    const sessao = await session()
+    let last = { status: 0, headers: new Headers() } as Awaited<ReturnType<typeof call>>
+    for (let index = 0; index < 11; index++) last = await call(postCapture, { sessao, submissaoId: ID('u'), campos: FIELDS })
+    expect([last.status, last.headers.get('retry-after')]).toEqual([429, '60'])
+  })
+})

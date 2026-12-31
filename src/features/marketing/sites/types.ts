@@ -74,3 +74,8 @@ export interface PendingSubmissionDetailDto extends PendingSubmissionDto {
     /** Contatos com o mesmo número que a pessoa alcança. */
     candidatos: Array<{ id: string; nome: string; clienteNome: string | null }>
 }
+
+export interface PendingOutcomeDto {
+    situacao: "resolvida" | "pendente" | "descartada"
+    mensagem: string
+}

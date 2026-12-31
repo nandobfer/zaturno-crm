@@ -34,11 +34,13 @@ describe('buildPublicApiSpec', () => {
     expect(spec.info).toMatchObject({ title: 'API do CRM', version: packageJson.version })
     expect(spec.servers).toEqual(['/'])
     expect(spec.operations.map((op) => op.key).sort()).toEqual([
+      'GET /api/entrada/v1/{slug}/marketing/sites/{siteId}/config',
       'GET /api/entrada/v1/{slug}/status',
       'GET /api/webhooks/meta',
       'POST /api/entrada/v1/{slug}/clientes',
       'POST /api/entrada/v1/{slug}/estoque',
       'POST /api/entrada/v1/{slug}/historico-compras',
+      ...['consentimento', 'consentimento/revogar', 'diagnostico', 'formularios/{formId}/captura', 'formularios/{formId}/submissoes'].map((path) => `POST /api/entrada/v1/{slug}/marketing/sites/{siteId}/${path}`),
       'POST /api/entrada/v1/{slug}/ofertas',
       'POST /api/entrada/v1/{slug}/produtos',
       'POST /api/mcp',
@@ -84,7 +86,21 @@ describe('buildPublicApiSpec', () => {
     expect(Object.keys(mcp.responses)).toEqual(expect.arrayContaining(['200', '202', '401', '403']))
     expect(raw.components.securitySchemes[SECURITY_SCHEMES.personalToken]!.scheme).toBe('bearer')
     expect(raw.paths['/api/public/media/{token}']).toBeUndefined()
-    expect(Object.keys(raw.components.securitySchemes).sort()).toEqual([SECURITY_SCHEMES.companyToken, SECURITY_SCHEMES.metaSignature, SECURITY_SCHEMES.personalToken].sort())
+    expect(Object.keys(raw.components.securitySchemes).sort()).toEqual([SECURITY_SCHEMES.companyToken, SECURITY_SCHEMES.metaSignature, SECURITY_SCHEMES.personalToken, 'siteCredential'].sort())
+  })
+
+  it('sites do Marketing (ZC-94): credencial só no envio do servidor e corpos dos schemas Zod das rotas', () => {
+    const raw = buildPublicApiSpec() as {
+      paths: Record<string, Record<string, { security?: unknown; responses: object }>>
+      components: { schemas: Record<string, { properties?: Record<string, unknown>; additionalProperties?: unknown }> }
+    }
+    const site = '/api/entrada/v1/{slug}/marketing/sites/{siteId}'
+    const server = raw.paths[`${site}/formularios/{formId}/submissoes`]!.post!
+    expect(server.security).toEqual([{ siteCredential: [] }])
+    expect(Object.keys(server.responses)).toEqual(expect.arrayContaining(['202', '400', '401', '404', '409', '413', '429']))
+    expect(raw.paths[`${site}/formularios/{formId}/captura`]!.post!.security).toEqual([])
+    expect(Object.keys(raw.components.schemas.MarketingSubmissao!.properties!).sort()).toEqual(['atribuicao', 'campos', 'consentimento', 'submissaoId', 'visitas'])
+    expect(raw.components.schemas.MarketingSubmissao!.additionalProperties).toBe(false)
   })
 
   it('toda rota pública do middleware está documentada ou explicitamente fora da especificação', () => {

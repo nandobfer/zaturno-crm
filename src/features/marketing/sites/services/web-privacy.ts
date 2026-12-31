@@ -5,7 +5,7 @@ import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import { addDays } from "../../utils/expiration"
 import { RETENTION_MAX_DAYS } from "../../constants"
-import { fingerprint } from "./signing"
+import { fingerprintIfAvailable } from "./signing"
 
 /** O comprovante deixa de valer nesta empresa, inclusive para envios que ainda vão chegar. */
 export async function blockManifestations(companyId: string, ids: readonly string[], em: Date, session?: ClientSession): Promise<void> {
@@ -25,7 +25,8 @@ export async function discardWebOrigins(input: { companyId: string; contactId: T
     const { companyId, contactId, ate, em } = input
     const company = new Types.ObjectId(companyId)
     const contact = (await Contact.findOne({ _id: contactId, companyId: company }, "celular", { session }).lean()) as Pick<IContact, "celular"> | null
-    const owner = contact?.celular ? { $or: [{ contactId }, { contactId: null, telefoneHash: fingerprint("telefone", companyId, contact.celular) }] } : { contactId }
+    const telefoneHash = contact?.celular ? fingerprintIfAvailable("telefone", companyId, contact.celular) : null
+    const owner = telefoneHash ? { $or: [{ contactId }, { contactId: null, telefoneHash }] } : { contactId }
     const where = { companyId: company, recebidaEm: { $lte: ate }, ...owner }
     const pending = await MarketingSubmission.distinct("atribuicao.manifestacaoId", { ...where, "atribuicao.manifestacaoId": { $type: "string" } }, { session })
     const used = await MarketingConsent.distinct("manifestacaoId", { companyId: company, contactId, manifestacaoId: { $type: "string" }, manifestadaEm: { $lte: ate } }, { session })

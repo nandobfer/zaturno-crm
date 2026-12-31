@@ -45,3 +45,5 @@ Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falh
 `ads_origem` (ZC-93) conta a origem publicitária por oportunidade criada, com os motivos da ausência em `zaturno_ads_origem_ausente_total{motivo}`; `ads_origem_retomada` mede as retomadas. Ver `marketing.md`.
 
 `ads_conversao` (ZC-95) conta cada conversão avaliada pela rotina, depois de gravada (simulado = `success`, bloqueado = `rejected`, falha = `error`). `zaturno_ads_conversao_fatos_total{resultado}` separa simulado, bloqueado, duplicado e falha; `zaturno_ads_conversao_tentativas_total{modo,resultado}` conta também as repetições; `zaturno_ads_conversao_atraso_seconds` mede do fato à avaliação. Ver `marketing-conversions.md`.
+
+`ads_formulario` (ZC-94) mede do recebimento do formulário ao primeiro resultado comercial gravado (nova ou reaproveitada = `success`, pendente ou bloqueada = `rejected`); `ads_formulario_retomada` conta as retomadas. `zaturno_ads_formulario_{recebidos,instalacoes,resultados,rejeicoes,pendencias}_total` usam categorias fixas. Ver `marketing-sites.md`.

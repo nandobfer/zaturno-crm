@@ -38,5 +38,8 @@ export function readSigned<T>(purpose: SignedPurpose, token: string): T | null {
 /** Impressão com chave, separada por empresa: não permite descobrir o valor nem cruzar empresas. */
 export const fingerprint = (purpose: "telefone" | "conteudo" | "trafego", companyId: string, value: string) => mac(purpose, `${companyId}:${value}`)
 
+/** Sem a chave de criptografia, `null`: revogar e eliminar nunca podem depender dela. */
+export const fingerprintIfAvailable = (...args: Parameters<typeof fingerprint>) => (deriveSubkey("marketing-site:disponivel") ? fingerprint(...args) : null)
+
 export const hashCredential = (value: string) => createHash("sha256").update(value).digest("hex")
 export const opaqueId = (bytes = 16) => randomBytes(bytes).toString("base64url")

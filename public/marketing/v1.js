@@ -23,7 +23,7 @@
     function safe(run, fallback) {
         try {
             return run()
-        } catch (error) {
+        } catch {
             return fallback
         }
     }
@@ -58,7 +58,7 @@
             if (raw === null) window[area].removeItem(key)
             else window[area].setItem(key, raw)
             delete memory[area + key]
-        } catch (error) {
+        } catch {
             memory[area + key] = raw
             problem("armazenamento_indisponivel")
         }

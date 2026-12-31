@@ -13,7 +13,7 @@ import { clientScopeFilter } from "@/features/clients/services/client-access"
 import { assertCanConfigureMarketing, assertCanReadSettings, assertMarketing, findMarketingContact } from "../../services/access"
 import { PENDING_LABELS, SUBMISSION_PROCESSING } from "../constants"
 import type { PendingQuery, PendingResolveInput, SubmissionFields } from "../schemas"
-import type { PendingSubmissionDetailDto, PendingSubmissionDto } from "../types"
+import type { PendingOutcomeDto, PendingSubmissionDetailDto, PendingSubmissionDto } from "../types"
 import { phoneOf } from "./contact-resolution"
 import { assertAll, findPending, siteScopeFilter } from "./site-access"
 import { publishSubmissionChange } from "./site-events"
@@ -82,11 +82,6 @@ export async function getPending(ctx: CompanyContext, submissionId: string): Pro
     const [dto] = await toDtos(ctx.companyId, [submission])
     const campos = readFields(submission)
     return { ...dto!, campos, candidatos: await reachableCandidates(ctx, campos) }
-}
-
-export interface PendingOutcomeDto {
-    situacao: "resolvida" | "pendente" | "descartada"
-    mensagem: string
 }
 
 async function outcomeOf(submission: IMarketingSubmission): Promise<PendingOutcomeDto> {
