@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { CONSENT_PURPOSES, CONSENT_SOURCES, INTERACTION_KINDS, JOURNEY_PAGE_SIZE, ORIGIN_CLASSES, RETENTION_LABELS, RETENTION_MAX_DAYS, type RetentionField } from "./constants"
+import { CONSENT_PURPOSES, MANUAL_CONSENT_SOURCES, INTERACTION_KINDS, JOURNEY_PAGE_SIZE, ORIGIN_CLASSES, RETENTION_LABELS, RETENTION_MAX_DAYS, type RetentionField } from "./constants"
 
 export const CONSENT_TEXT_MIN = 20
 export const CONSENT_TEXT_MAX = 2000
@@ -41,7 +41,7 @@ export type MarketingSettingsPatch = z.infer<typeof marketingSettingsPatchSchema
 export const consentRegisterSchema = z.strictObject({
     finalidade: z.enum(CONSENT_PURPOSES, { error: "Escolha a finalidade" }),
     manifestacao: z.enum(["autorizada", "recusada"], { error: "Informe a manifestação do contato" }),
-    fonte: z.enum(CONSENT_SOURCES, { error: "Informe como o contato se manifestou" }),
+    fonte: z.enum(MANUAL_CONSENT_SOURCES, { error: "Informe como o contato se manifestou" }),
     manifestadaEm: z.iso.datetime({ offset: true, error: "Informe a data e a hora da manifestação" }).describe("Quando o contato se manifestou (ISO 8601)"),
     textoVersao: z.number().int().min(0).describe("Versão do texto apresentado ao contato (0 só em recusa sem texto)"),
     evidenciaRef: z.string().trim().min(3, "Diga onde está a prova da manifestação").max(EVIDENCE_REF_MAX, `Use no máximo ${EVIDENCE_REF_MAX} caracteres`).describe("Onde está a prova da manifestação"),

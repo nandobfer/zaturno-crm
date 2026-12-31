@@ -16,7 +16,7 @@ import { OptionTabs } from "@/components/crm/option-tabs"
 import { TimePicker } from "@/components/crm/time-picker"
 import { apiErrorMessage } from "@/lib/api"
 import { applyServerFieldErrors } from "@/lib/forms/server-errors"
-import { CONSENT_PURPOSE_HINTS, CONSENT_PURPOSE_LABELS, CONSENT_PURPOSES, CONSENT_SOURCE_LABELS, CONSENT_SOURCES, type ConsentPurpose, type ConsentSource } from "../../constants"
+import { CONSENT_PURPOSE_HINTS, CONSENT_PURPOSE_LABELS, CONSENT_PURPOSES, CONSENT_SOURCE_LABELS, MANUAL_CONSENT_SOURCES, type ConsentPurpose, type ManualConsentSource } from "../../constants"
 import { consentRegisterSchema, EVIDENCE_REF_MAX, type ConsentRegisterInput } from "../../schemas"
 import { useRegisterConsent } from "../../hooks/useMarketing"
 import type { ContactConsentsDto } from "../../types"
@@ -130,8 +130,8 @@ export function ConsentRegisterDialog({ contact, data, onClose }: ConsentRegiste
                     isRequired
                     placeholder="Escolha"
                     value={fonte}
-                    options={CONSENT_SOURCES.map((value) => ({ value, label: CONSENT_SOURCE_LABELS[value] }))}
-                    onValueChange={(value) => form.setValue("fonte", value as ConsentSource, { shouldValidate: true })}
+                    options={MANUAL_CONSENT_SOURCES.map((value) => ({ value, label: CONSENT_SOURCE_LABELS[value] }))}
+                    onValueChange={(value) => form.setValue("fonte", value as ManualConsentSource, { shouldValidate: true })}
                     error={errors.fonte?.message}
                 />
                 <TextField label="Onde está a prova" isRequired maxLength={EVIDENCE_REF_MAX} helperText="Ex.: mensagem de 12/03 na conversa, gravação da ligação, formulário arquivado." error={errors.evidenciaRef?.message} {...form.register("evidenciaRef")} />

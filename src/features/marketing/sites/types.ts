@@ -1,4 +1,4 @@
-import type { ConfirmationMode, FormField, PendingReason, SiteProblem, SiteStatus } from "./constants"
+import type { ButtonStatus, ConfirmationMode, FormField, PendingReason, SiteProblem, SiteStatus } from "./constants"
 
 export interface MarketingFormDto {
     id: string
@@ -20,6 +20,32 @@ export interface MarketingFormDto {
     versao: number
 }
 
+export interface WhatsAppButtonDto {
+    id: string
+    nome: string
+    identificador: string
+    seletor: string
+    whatsappNumberId: string
+    /** `null` = o número não existe mais. */
+    numero: { titulo: string; canal: "meta" | "web"; telefone: string | null } | null
+    mensagem: string
+    ativo: boolean
+    situacao: ButtonStatus
+    /** O que impede o destino de receber agora. */
+    motivo: string | null
+    detectadoEm: string | null
+    /** Só para quem vê a origem de todas as filiais. */
+    totais: { emitidas: number; vinculadas: number; ultimoVinculoEm: string | null } | null
+    versao: number
+}
+
+export interface ButtonTestDto {
+    aprovado: boolean
+    mensagem: string
+    link: string | null
+    verificacoes: Array<{ ok: boolean; texto: string }>
+}
+
 export interface MarketingSiteDto {
     id: string
     nome: string
@@ -34,6 +60,7 @@ export interface MarketingSiteDto {
     /** Só os metadados: o valor aparece uma vez, na emissão. */
     credencial: { prefixo: string; criadaEm: string } | null
     formularios: MarketingFormDto[]
+    botoes: WhatsAppButtonDto[]
     versao: number
 }
 
@@ -50,6 +77,8 @@ export interface MarketingSitesDto {
 export interface SiteOptionsDto {
     filiais: Array<{ id: string; nome: string }>
     etapas: Array<{ id: string; nome: string }>
+    /** Destinos dos botões de WhatsApp; `motivo` = por que não pode ser usado agora. */
+    numeros: Array<{ id: string; titulo: string; canal: "meta" | "web"; telefone: string | null; motivo: string | null }>
 }
 
 export interface FormTestDto {

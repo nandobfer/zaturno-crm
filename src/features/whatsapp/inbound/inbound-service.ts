@@ -17,6 +17,7 @@ import { WINDOW_MS } from "@/features/conversations/utils/window"
 import { detectOptOut } from "@/features/conversations/utils/opt-out"
 import { incrementUnread, publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { prepareInboundMarketing } from "@/features/marketing/services/attribution-service"
+import { referenceCandidate } from "@/features/marketing/sites/services/whatsapp-reference-redemption"
 import { settleOpportunity, settleOrigin } from "@/features/marketing/services/recovery-service"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
 import { advanceRouting, applyInboundOptOut, releaseRoutingClaim, attributeInboundReply, newRoutingClaim, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
@@ -138,6 +139,9 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
               phoneNumberId: target.channelRef,
           })
         : null
+    // ZC-97: a referência do site fica só pela impressão, até a oportunidade ser resolvida.
+    const referencia = marketing && (await referenceCandidate({ companyId, numberId: String(target.numberId), from: celular, codigos: inbound.referencias }))
+    if (marketing && referencia) marketing.referencia = referencia
 
     const claim = newRoutingClaim()
     let message: IMessage

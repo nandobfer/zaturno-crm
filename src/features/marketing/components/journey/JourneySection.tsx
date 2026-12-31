@@ -71,7 +71,7 @@ function Journey({ leadId }: { leadId: string }) {
     const journey = useLeadJourney(leadId, page)
     if (journey.isLoading) return <Skeleton shape="rect" height="6rem" />
     if (journey.isError || !journey.data) return <ErrorState title="Não foi possível carregar a jornada" description={apiErrorMessage(journey.error, "Tente novamente.")} onRetry={() => void journey.refetch()} />
-    const { aquisicao, primeira, ultima, interacoes, total, limit } = journey.data
+    const { aquisicao, primeira, ultima, vinculoSite, interacoes, total, limit } = journey.data
     return (
         <div className="space-y-3">
             <dl className="grid grid-cols-1 gap-3 rounded-lg border p-3 text-xs sm:grid-cols-3">
@@ -85,8 +85,12 @@ function Journey({ leadId }: { leadId: string }) {
                 <Edge label="Primeira origem conhecida" interaction={primeira} />
                 <Edge label="Última origem conhecida" interaction={ultima} />
             </dl>
+            <p className="text-xs">
+                <span className="text-muted-foreground">WhatsApp via site: </span>
+                {vinculoSite ? `vínculo confirmado por referência${vinculoSite.site ? ` (${vinculoSite.site})` : ""} em ${when(vinculoSite.em)}` : "Sem evidência de vínculo com o site"}
+            </p>
             {interacoes.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Nenhuma interação publicitária registrada. Elas aparecem quando o contato autorizado chega por um anúncio ou publicação.</p>
+                <p className="text-xs text-muted-foreground">Nenhuma interação publicitária registrada. Elas aparecem quando o contato autorizado chega por um anúncio, uma publicação ou uma campanha do site.</p>
             ) : (
                 <ol className="ml-1 space-y-3 border-l pl-4" aria-label="Interações publicitárias">
                     <AnimatePresence mode="popLayout" initial={false}>
@@ -102,6 +106,7 @@ function Journey({ leadId }: { leadId: string }) {
                                 <p className="text-muted-foreground">
                                     {when(item.ocorridaEm)} · {item.canal} · {item.fonte}
                                 </p>
+                                {item.vinculoEm && <p className="text-muted-foreground">Conversa no WhatsApp confirmada por referência em {when(item.vinculoEm)}</p>}
                             </motion.li>
                         ))}
                     </AnimatePresence>

@@ -4,7 +4,7 @@ import { MarketingInteraction, type IMarketingInteraction, type IMarketingRefere
 import type { CompanyContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { findScopedLead, leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { INTERACTION_SOURCE_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
+import { INTERACTION_CHANNEL_LABELS, INTERACTION_SOURCE_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
 import type { MarketingLeadFilter } from "../schemas"
 import type { LeadJourneyDto, LeadOriginBadgeDto, MarketingInteractionDto, OriginReferenceDto } from "../types"
 import { activeConditions, isExpired, type RetentionPolicy } from "../utils/expiration"
@@ -23,14 +23,14 @@ export function visibleInteractions(policy: RetentionPolicy, now: Date): Record<
 
 const referenceName = (value: IMarketingReference | null | undefined, fallback: string) => (value ? value.nome || fallback : null)
 
-export function toInteractionDto(doc: IMarketingInteraction): MarketingInteractionDto {
+export function toInteractionDto(doc: IMarketingInteraction, now = new Date()): MarketingInteractionDto {
     return {
         id: String(doc._id),
         classificacao: doc.classificacao,
         label: ORIGIN_LABELS[doc.classificacao],
         natureza: doc.natureza,
         titulo: doc.titulo,
-        canal: doc.canal === "site" ? "Site" : "WhatsApp",
+        canal: INTERACTION_CHANNEL_LABELS[doc.canal],
         fonte: doc.fonte === "outra" ? (doc.web?.origem ?? "Link de campanha") : INTERACTION_SOURCE_LABELS[doc.fonte],
         campanha: referenceName(doc.campanha, "Campanha sem nome"),
         conjunto: referenceName(doc.conjunto, "Conjunto sem nome"),
@@ -40,6 +40,7 @@ export function toInteractionDto(doc: IMarketingInteraction): MarketingInteracti
         meio: doc.web?.meio ?? null,
         termo: doc.web?.termo ?? null,
         conteudo: doc.web?.conteudo ?? null,
+        vinculoEm: doc.vinculo && doc.vinculo.validaAte > now ? doc.vinculo.em.toISOString() : null,
         ocorridaEm: doc.ocorridaEm.toISOString(),
     }
 }
@@ -127,22 +128,24 @@ export async function getLeadJourney(ctx: CompanyContext, leadId: string, { page
     const lead = await findScopedLead(ctx, leadId)
     const policy = await getRetentionPolicy()
     const where = { companyId: new Types.ObjectId(ctx.companyId), leadId: lead._id, $and: visibleInteractions(policy, now) }
-    const [docs, total] = await Promise.all([
+    const [docs, total, linked] = await Promise.all([
         MarketingInteraction.find(where).sort({ ocorridaEm: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean() as Promise<IMarketingInteraction[]>,
         MarketingInteraction.countDocuments(where),
+        MarketingInteraction.findOne({ ...where, "vinculo.validaAte": { $gt: now } }).sort({ "vinculo.em": -1 }).lean() as Promise<IMarketingInteraction | null>,
     ])
     const ids = [lead.origemMarketing?.primeira?.interacaoId, lead.origemMarketing?.ultima?.interacaoId].filter((id): id is Types.ObjectId => Boolean(id))
     const edges = ids.length ? ((await MarketingInteraction.find({ ...where, _id: { $in: ids } }).lean()) as IMarketingInteraction[]) : []
     const edge = (id: Types.ObjectId | null | undefined) => {
         const doc = id ? edges.find((item) => String(item._id) === String(id)) : undefined
-        return doc ? toInteractionDto(doc) : null
+        return doc ? toInteractionDto(doc, now) : null
     }
     const classificacao = visibleClass(lead.origemMarketing?.aquisicao ? snapshot(lead.origemMarketing.aquisicao) : null, policy, now)
     return {
         aquisicao: { classificacao, label: ORIGIN_LABELS[classificacao], em: lead.origemMarketing?.aquisicao?.em.toISOString() ?? null },
         primeira: edge(lead.origemMarketing?.primeira?.interacaoId),
         ultima: edge(lead.origemMarketing?.ultima?.interacaoId),
-        interacoes: docs.map(toInteractionDto),
+        vinculoSite: linked?.vinculo ? { site: linked.web?.siteNome ?? null, em: linked.vinculo.em.toISOString() } : null,
+        interacoes: docs.map((doc) => toInteractionDto(doc, now)),
         page,
         limit,
         total,

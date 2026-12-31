@@ -8,8 +8,8 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { FUNNEL_COLUMNS_EVENT } from "@/features/funnel/constants"
 import type { CredentialOperation } from "../sites/constants"
-import type { FormCreateInput, FormUpdateData, PendingResolveInput, SiteCreateInput, SiteUpdateInput, SubmissionFields } from "../sites/schemas"
-import type { FormTestDto, MarketingSiteDto, MarketingSitesDto, PendingOutcomeDto, PendingSubmissionDetailDto, PendingSubmissionDto, SiteOptionsDto } from "../sites/types"
+import type { ButtonCreateInput, ButtonUpdateData, FormCreateInput, FormUpdateData, PendingResolveInput, SiteCreateInput, SiteUpdateInput, SubmissionFields } from "../sites/schemas"
+import type { ButtonTestDto, FormTestDto, MarketingSiteDto, MarketingSitesDto, PendingOutcomeDto, PendingSubmissionDetailDto, PendingSubmissionDto, SiteOptionsDto } from "../sites/types"
 import { marketingKeys } from "./useMarketing"
 
 /** Sites e formulários (ZC-94). As chaves ficam sob `marketingKeys.all`: o tempo real do módulo já as refaz. */
@@ -80,6 +80,8 @@ export const useRevokeCredential = () =>
     })
 export const useCreateForm = () => useSiteMutation(async (slug, { siteId, ...input }: FormCreateInput & { siteId: string }) => unwrapApi((await api.post<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/forms`, input)).data))
 export const useUpdateForm = () => useSiteMutation(async (slug, { siteId, id, ...input }: FormUpdateData & { siteId: string; id: string }) => unwrapApi((await api.patch<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/forms/${id}`, input)).data))
+export const useCreateButton = () => useSiteMutation(async (slug, { siteId, ...input }: ButtonCreateInput & { siteId: string }) => unwrapApi((await api.post<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/whatsapp-buttons`, input)).data))
+export const useUpdateButton = () => useSiteMutation(async (slug, { siteId, id, ...input }: ButtonUpdateData & { siteId: string; id: string }) => unwrapApi((await api.patch<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/whatsapp-buttons/${id}`, input)).data))
 export const useResolvePending = () => useSiteMutation(async (slug, { id, ...input }: PendingResolveInput & { id: string }) => unwrapApi((await api.post<ApiResponse<PendingOutcomeDto>>(`/${slug}/marketing/submissions/${id}/resolve`, input)).data))
 export const useReprocessPending = () => useSiteMutation(async (slug, id: string) => unwrapApi((await api.post<ApiResponse<PendingOutcomeDto>>(`/${slug}/marketing/submissions/${id}/reprocess`)).data))
 
@@ -88,5 +90,12 @@ export function useTestForm() {
     const slug = useCompanySlug()
     return useMutation({
         mutationFn: async ({ siteId, formId, campos }: { siteId: string; formId: string; campos: SubmissionFields }) => unwrapApi((await api.post<ApiResponse<FormTestDto>>(`${path(slug)}/${siteId}/forms/${formId}/test`, { campos })).data),
+    })
+}
+
+export function useTestButton() {
+    const slug = useCompanySlug()
+    return useMutation({
+        mutationFn: async ({ siteId, buttonId, texto }: { siteId: string; buttonId: string; texto: string }) => unwrapApi((await api.post<ApiResponse<ButtonTestDto>>(`${path(slug)}/${siteId}/whatsapp-buttons/${buttonId}/test`, { texto })).data),
     })
 }

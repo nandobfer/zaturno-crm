@@ -1,6 +1,7 @@
 import type { IMessage, MessageContent } from "@/lib/db/models/Message"
 import type { MetaMediaFile, MetaWebhookMessage } from "../meta/webhook-parser"
 import type { InboundReferral } from "@/features/marketing/utils/origin"
+import { separateReference } from "./site-reference"
 
 /**
  * Mensagem recebida da Meta → mensagem do CRM (cópia do `normalizeMessage` do orquestrador antigo +
@@ -25,6 +26,8 @@ export interface NormalizedInbound {
      * guardá-los. O histórico importado e o eco do celular gravam apenas `conteudo`.
      */
     referral?: InboundReferral | null
+    /** Referências do site tiradas do texto (ZC-97). Só o recebimento ao vivo as usa; nunca são gravadas em claro. */
+    referencias?: string[]
 }
 
 const nonEmpty = (value: string | undefined | null) => (value ? value : undefined)
@@ -65,7 +68,9 @@ function media(mediaType: "image" | "audio" | "video" | "document", file: MetaMe
     }
 }
 
-export function normalizeInbound(message: MetaWebhookMessage): NormalizedInbound {
+export const normalizeInbound = (message: MetaWebhookMessage): NormalizedInbound => separateReference(normalizeMessage(message))
+
+function normalizeMessage(message: MetaWebhookMessage): NormalizedInbound {
     const seconds = Number(message.timestamp)
     const receivedAt = Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : new Date()
     const base = envelope(message)

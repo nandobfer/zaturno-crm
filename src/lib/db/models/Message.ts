@@ -168,6 +168,8 @@ export interface MessageMarketing {
     /** Origem recebida; `null` = a coleta não se aplica (sem módulo, sem plano ou outro canal). */
     origem: { classificacao: OriginClass; titulo: string | null; registravel: boolean } | null
     evidencia: EncryptedSecret | null
+    /** Referência do site encontrada na mensagem (ZC-97), só pela impressão; `null` = mais de uma, sem como escolher. */
+    referencia?: { hash: string | null } | null
     tentativas: number
 }
 

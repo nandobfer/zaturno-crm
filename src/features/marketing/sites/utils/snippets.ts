@@ -1,9 +1,11 @@
-import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto } from "../types"
+import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto, WhatsAppButtonDto } from "../types"
 
 /** Trechos copiáveis da instalação (ZC-94). Nenhum leva a credencial privada. */
 export interface SnippetContext {
     site: Pick<MarketingSiteDto, "publicId">
     form: Pick<MarketingFormDto, "identificador" | "confirmacaoValor"> | null
+    /** Botão de WhatsApp do exemplo (ZC-97). */
+    botao?: Pick<WhatsAppButtonDto, "identificador" | "numero"> | null
     empresa: string
     instalacao: MarketingSitesDto["instalacao"]
     textos: MarketingSitesDto["textos"]
@@ -57,6 +59,16 @@ export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zatu
   <input type="hidden" name="zaturno_submissao">
   <input type="hidden" name="zaturno_atribuicao">
 </form>`
+
+const buttonOf = ({ botao }: SnippetContext) => ({ id: botao?.identificador ?? "orcamento", url: `https://wa.me/${botao?.numero?.telefone ?? "5511999999999"}` })
+
+export const whatsappSnippet = (context: SnippetContext) => `<a href="${buttonOf(context).url}" data-zaturno-whatsapp="${buttonOf(context).id}">
+  Falar no WhatsApp
+</a>`
+
+export const whatsappUrlSnippet = (context: SnippetContext) => `var endereco = "${buttonOf(context).url}";
+if (window.zaturnoMarketing && zaturnoMarketing.whatsapp) endereco = zaturnoMarketing.whatsapp("${buttonOf(context).id}", endereco);
+window.open(endereco, "_blank");`
 
 export const apiSnippet = (context: SnippetContext) => `curl -X POST "${context.instalacao.apiUrl}/${context.site.publicId}/formularios/${formOf(context)}/submissoes" \\
   -H "Authorization: Bearer $ZATURNO_CREDENCIAL" \\

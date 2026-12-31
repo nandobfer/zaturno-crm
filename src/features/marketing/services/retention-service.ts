@@ -15,6 +15,7 @@ import { DEFAULT_RETENTION_TERMS, RETENTION_FIELDS } from "../constants"
 import { DAY_MS, effectiveExpiry, expiredCondition, reductionsOf, type RetentionPolicy } from "../utils/expiration"
 import { clearExpiredAppointmentMarks, closeConversions, deleteConversions } from "../conversions/services/conversion-privacy"
 import { recoverSubmissions } from "../sites/services/recovery-service"
+import { expireReferences } from "../sites/services/whatsapp-reference-service"
 import { closeInteractions } from "./consent-effects"
 import { closing } from "./consent-service"
 import { publishLeadOrigin } from "./events"
@@ -137,12 +138,13 @@ async function run(now: Date): Promise<string> {
         more = expiradas === BATCH || deleted.interacoes === BATCH || conversoes === BATCH
     }
     const recovered = await recoverPendingOrigins(now)
+    const referencias = await expireReferences(policy, now)
     const forms = await recoverSubmissions(policy, now, deadline)
     const saneadas = await sanitizeLegacyMessages()
     const removed = total.evidencias + total.interacoes + total.comprovantes + total.expiradas + total.conversoes
     if (removed > 0) await recordAudit({ userId: SYSTEM_USER, entidade: "MarketingRetencao", entidadeId: MARKETING_POLICY_ID, acao: "EXECUTAR", depois: total })
-    logger.info({ antecipados, ...total, ...recovered, envios: forms, saneadas }, "[marketing] Rotina de prazos concluída")
-    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); envios de formulário retomados: ${forms.retomados} (vencidos: ${forms.descartados}); mensagens saneadas: ${saneadas}`
+    logger.info({ antecipados, ...total, ...recovered, envios: forms, referencias, saneadas }, "[marketing] Rotina de prazos concluída")
+    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); envios de formulário retomados: ${forms.retomados} (vencidos: ${forms.descartados}); referências encerradas: ${referencias}; mensagens saneadas: ${saneadas}`
 }
 
 /** Uma execução por vez no processo (o agendador e a redução recém-confirmada podem coincidir). */

@@ -1,5 +1,5 @@
 /*!
- * Zaturno Marketing v1 (ZC-94): consentimento, origem publicitária e confirmação de formulários.
+ * Zaturno Marketing v1 (ZC-94/97): consentimento, origem publicitária, confirmação de formulários e referência do WhatsApp.
  * Nunca impede o envio original do site: toda falha fica contida aqui. Nada publicitário é lido nem guardado antes da
  * autorização, que o site informa a cada página. Uso: window.zaturnoMarketing = window.zaturnoMarketing || []; zaturnoMarketing.push(["consentimento", {...}]).
  */
@@ -22,6 +22,9 @@
     var TRANSFER_MS = 5 * 60 * 1000
     /* Página de sucesso: identificador do envio aceito, devolvido pelo site. */
     var ACCEPTED = "zt_envio"
+    /* Referências do WhatsApp já emitidas para as visitas guardadas. */
+    var REF_KEY = "zaturno:whatsapp:" + SITE
+    var REF_RETRY_MS = 60 * 1000
     var UTMS = ["source", "medium", "campaign", "term", "content", "id"]
     var CLICKS = ["gclid", "gbraid", "wbraid", "fbclid"]
 
@@ -56,6 +59,10 @@
     var sent = {}
     var reported = {}
     var waiting = []
+    var refBusy = {}
+    var refNone = {}
+    var watching = null
+    var foundButtons = {}
     var memory = {}
 
     /* Armazenamento: cai para a memória da página quando o navegador bloqueia. */
@@ -155,6 +162,7 @@
     }
     function clearOrigin() {
         write("localStorage", STORE_KEY, null)
+        if (read("localStorage", REF_KEY)) write("localStorage", REF_KEY, null)
         /* Envio já entregue que só esperava a origem não tem mais o que esperar. */
         var all = pendings()
         Object.keys(all).forEach(function (id) { if (all[id].e) savePending(id, null) })
@@ -350,12 +358,140 @@
             return parts[0] + (parts[0].indexOf("?") < 0 ? "?" : "&") + TRANSFER + "=" + code + (parts.length > 1 ? "#" + parts.slice(1).join("#") : "")
         }, url)
     }
+
+    /* WhatsApp: a referência é preparada antes do clique, para a navegação nunca esperar. Sem ela, o link segue como está. */
+    function buttons() {
+        return config && config.ativo && config.coleta ? config.whatsapp || [] : []
+    }
+    function buttonSelector(button) {
+        return '[data-zaturno-whatsapp="' + button.id + '"]'
+    }
+    function onPage(button) {
+        if (document.querySelector(buttonSelector(button))) return true
+        return Boolean(button.seletor) && Boolean(safe(function () { return document.querySelector(button.seletor) }, null))
+    }
+    function buttonOf(link) {
+        return buttons().filter(function (button) {
+            if (link.closest(buttonSelector(button))) return true
+            return Boolean(button.seletor) && Boolean(safe(function () { return link.closest(button.seletor) }, null))
+        })[0] || null
+    }
+    /* Muda com o botão, o número, a autorização e as visitas. */
+    function refSlot(button) {
+        var store = originStore()
+        if (!store || !store.v.length) return null
+        return [button.id, button.telefone, store.m, store.v.map(function (item) { return item.d.id }).join(",")].join("|")
+    }
+    function savedRefs() {
+        var all = read("localStorage", REF_KEY) || {}
+        var valid = {}
+        Object.keys(all).forEach(function (slot) { if (!all[slot].e || all[slot].e > now()) valid[slot] = all[slot] })
+        return valid
+    }
+    function saveRef(button, slot, value) {
+        var all = savedRefs()
+        /* Só a referência atual de cada botão interessa. */
+        Object.keys(all).forEach(function (key) { if (key.indexOf(button.id + "|") === 0) delete all[key] })
+        if (value) all[slot] = value
+        write("localStorage", REF_KEY, Object.keys(all).length ? all : null)
+    }
+    function requestRef(button) {
+        var slot = refSlot(button)
+        if (!slot || refNone[slot] || refBusy[slot] > Date.now()) return
+        var saved = savedRefs()[slot]
+        if (saved && saved.r) return
+        /* O pedido guarda o próprio identificador: repetir depois de uma falha devolve a mesma referência. */
+        var id = (saved && saved.s) || newId()
+        if (!saved) saveRef(button, slot, { s: id })
+        refBusy[slot] = Date.now() + REF_RETRY_MS
+        postWithSession("/whatsapp/referencias", function (sessao) {
+            var pack = attribution()
+            if (!pack || refSlot(button) !== slot) throw new Error("origem")
+            return { sessao: sessao, botao: button.id, solicitacao: id, atribuicao: pack, outrosComprovantes: originStore().o || [] }
+        })
+            .then(function (response) {
+                if (response.status === 429 || response.status >= 500) return null
+                /* Pedido que o CRM não reconhece mais: o próximo começa do zero. */
+                return response.ok ? response.json() : { data: { referencia: null } }
+            })
+            .then(function (result) {
+                /* Revogado ou com visita nova enquanto a resposta chegava. */
+                if (!result || refSlot(button) !== slot) return
+                if (!result.data.referencia) {
+                    refNone[slot] = true
+                    return saveRef(button, slot, null)
+                }
+                saveRef(button, slot, { s: id, r: result.data.referencia, e: Date.parse(result.data.expiraEm) })
+            })
+            .catch(function () {})
+    }
+    function reportButtons(list) {
+        var fresh = list.filter(function (button) { return !button.detectado && !foundButtons[button.id] }).map(function (button) { return button.id })
+        if (!fresh.length) return
+        fresh.forEach(function (id) { foundButtons[id] = true })
+        postWithSession("/diagnostico", function (sessao) { return { sessao: sessao, botoes: fresh } }).catch(function () {})
+    }
+    function prepareWhatsApp() {
+        safe(function () {
+            var present = buttons().filter(onPage)
+            reportButtons(present)
+            present.forEach(requestRef)
+        })
+    }
+    /* Botões acrescentados depois do carregamento da página. */
+    function watchPage() {
+        if (!buttons().length || typeof MutationObserver !== "function") return
+        new MutationObserver(function () {
+            if (watching) return
+            watching = setTimeout(function () { watching = null; prepareWhatsApp() }, 300)
+        }).observe(document.documentElement, { childList: true, subtree: true })
+    }
+    function whatsappPhone(target) {
+        var host = target.hostname.toLowerCase()
+        var digits = ""
+        if (host === "wa.me" || host === "www.wa.me") digits = target.pathname.replace(/\D/g, "")
+        else if (target.protocol === "whatsapp:" || host === "api.whatsapp.com" || host === "web.whatsapp.com") digits = (target.searchParams.get("phone") || "").replace(/\D/g, "")
+        else return null
+        return digits || null
+    }
+    /* No Brasil, o mesmo celular aparece com e sem o nono dígito. */
+    function samePhone(a, b) {
+        function base(value) { return /^55\d{2}9\d{8}$/.test(value) ? value.slice(0, 4) + value.slice(5) : value }
+        return base(a) === base(b)
+    }
+    /* Acrescenta a referência ao texto que o site já tinha; sem texto, usa a mensagem do cadastro. */
+    function withReference(button, url) {
+        return safe(function () {
+            var target = new URL(url, location.href)
+            var phone = whatsappPhone(target)
+            if (!phone) return url
+            if (!samePhone(phone, button.telefone)) {
+                problem("whatsapp_outro_numero")
+                return url
+            }
+            requestRef(button)
+            var saved = savedRefs()[refSlot(button)]
+            if (!saved || !saved.r) return url
+            var text = target.searchParams.get("text") || button.mensagem || ""
+            if (/^[ \t]*Ref: ?[0-9A-Z]{10}(?=\s|$)/m.test(text)) return url
+            var message = text.trim() ? text + "\n\nRef: " + saved.r : "Ref: " + saved.r
+            var parts = url.split("#")
+            var at = parts[0].indexOf("?")
+            var kept = at < 0 ? [] : parts[0].slice(at + 1).split("&").filter(function (part) { return part && part.split("=")[0] !== "text" })
+            return (at < 0 ? parts[0] : parts[0].slice(0, at)) + "?" + kept.concat("text=" + encodeURIComponent(message)).join("&") + (parts.length > 1 ? "#" + parts.slice(1).join("#") : "")
+        }, url)
+    }
+    function whatsappUrl(id, url) {
+        var button = buttons().filter(function (item) { return item.id === id })[0]
+        return button ? withReference(button, url) : url
+    }
     function onLinkClick(event) {
         safe(function () {
             if (event.type === "auxclick" && event.button !== 1) return
             var link = event.target.closest ? event.target.closest("a[href]") : null
             if (!link || typeof link.href !== "string") return
-            var next = handoff(link.href)
+            var button = buttonOf(link)
+            var next = button ? withReference(button, link.href) : handoff(link.href)
             if (next === link.href) return
             var original = link.getAttribute("href")
             link.setAttribute("href", next)
@@ -474,6 +610,7 @@
         if (id || create || current) setHidden(element, "zaturno_submissao", id || (current && current.value) || newId(), create)
     }
     function fillAll() {
+        prepareWhatsApp()
         safe(function () {
             forms().forEach(function (form) {
                 elementsOf(form).forEach(function (element) {
@@ -685,6 +822,8 @@
         envio: function (formId) { return lastAttempt[formId] || null },
         /* Para redirecionamento por código a outro endereço do mesmo site. */
         transferir: handoff,
+        /* Para botão de WhatsApp aberto por código: devolve o endereço com a referência, ou o mesmo. */
+        whatsapp: whatsappUrl,
         /* Para formulário enviado por código, sem o evento `submit`: devolve o identificador do envio. */
         preparar: function (formId, element) {
             var form = formById(formId)
@@ -727,6 +866,7 @@
                 storedOrigin()
                 onNavigate()
                 fillAll()
+                watchPage()
                 var all = pendings()
                 Object.keys(all).forEach(function (id) { if (all[id].ok && !all[id].e) send(id, all[id]) })
                 waiting.splice(0).forEach(function (callback) { safe(callback) })

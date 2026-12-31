@@ -11,6 +11,10 @@ export async function closeInteractions(companyId: string, consentIds: readonly 
     const docs = (await MarketingInteraction.find({ ...where, bloqueadaEm: null }, "leadId", { session }).lean()) as Array<{ leadId: Types.ObjectId }>
     await MarketingInteraction.updateMany({ ...where, bloqueadaEm: null }, { $set: { bloqueadaEm: em } }, { session })
     await MarketingEvidence.deleteMany(where, { session })
+    // A visita coberta por outra autorização continua; só o vínculo com a conversa deixa de valer (ZC-97).
+    const linked = { companyId: where.companyId, "vinculo.consentId": where.consentId }
+    const unlinked = (await MarketingInteraction.find(linked, "leadId", { session }).lean()) as Array<{ leadId: Types.ObjectId }>
+    if (unlinked.length > 0) await MarketingInteraction.updateMany(linked, { $set: { vinculo: null } }, { session })
     const changed: ILead[] = []
     for (const leadId of new Set(docs.map((doc) => String(doc.leadId)))) {
         const lead = await refreshLeadOrigin(companyId, new Types.ObjectId(leadId), { session, now: em })

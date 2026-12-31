@@ -52,6 +52,20 @@ describe('Prometheus privado', () => {
         expect(text).toContain('zaturno_ads_conversao_atraso_seconds_bucket{le="120"} 1\n')
     })
 
+    it('referência do WhatsApp (ZC-97): categorias fixas e atraso em histograma', () => {
+        const metrics = new Metrics()
+        metrics.countReference('emitida')
+        metrics.countReference('rejeicao', 'vencida')
+        metrics.countReference('tentativa', 'recusada')
+        metrics.observeReferenceDelay(90)
+        const text = metrics.render()
+        expect(text).toContain('zaturno_ads_referencia_emitidas_total 1\n')
+        expect(text).toContain('zaturno_ads_referencia_resgatadas_total 0\n')
+        expect(text).toContain('zaturno_ads_referencia_rejeicoes_total{motivo="vencida"} 1\n')
+        expect(text).toContain('zaturno_ads_referencia_tentativas_total{resultado="recusada"} 1\n')
+        expect(text).toContain('zaturno_ads_referencia_atraso_seconds_bucket{le="120"} 1\n')
+    })
+
     it('mede o ciclo HTTP com recusas e falhas, sem expor caminhos nem contar solicitações fora da API', async () => {
         const metrics = new Metrics()
         const server = createServer((req, res) => res.writeHead(Number(req.headers.status)).end())

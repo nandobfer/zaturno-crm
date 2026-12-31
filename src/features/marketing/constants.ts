@@ -18,7 +18,7 @@ export const ORIGIN_HINTS: Record<OriginClass, string> = {
     anuncio_whatsapp: "O contato chegou por um anúncio que abre conversa no WhatsApp.",
     publicacao: "O contato chegou por uma publicação comum, sem anúncio pago.",
     organica: "A origem informada é orgânica, sem anúncio.",
-    campanha_site: "O contato visitou o site por um link de campanha e enviou um formulário.",
+    campanha_site: "O contato visitou o site por um link de campanha e enviou um formulário ou chamou no WhatsApp pelo site.",
     desconhecida: "O contato chegou sem informação de origem. Isso não quer dizer que ela seja orgânica.",
     nao_confirmada: "A informação de origem recebida é insuficiente ou contraditória.",
     restrita: "O contato não tem autorização publicitária válida: os dados da origem não ficam guardados.",
@@ -32,8 +32,10 @@ export const KNOWN_ORIGIN_CLASSES = ["anuncio_whatsapp", "publicacao", "organica
 /** Classes contadas como origem identificada na telemetria (sem ambiguidade). */
 export const IDENTIFIED_ORIGIN_CLASSES: readonly OriginClass[] = ["anuncio_whatsapp", "publicacao", "organica", "campanha_site"]
 
-export const INTERACTION_CHANNELS = ["whatsapp", "site"] as const
+/** `whatsapp_site` = visita ao site ligada à conversa pela referência da mensagem (ZC-97). */
+export const INTERACTION_CHANNELS = ["whatsapp", "site", "whatsapp_site"] as const
 export type InteractionChannel = (typeof INTERACTION_CHANNELS)[number]
+export const INTERACTION_CHANNEL_LABELS: Record<InteractionChannel, string> = { whatsapp: "WhatsApp", site: "Site", whatsapp_site: "WhatsApp via site" }
 /** Plataforma comprovada pelo identificador de clique; `outra` = só a parametrização do link. */
 export const INTERACTION_SOURCES = ["meta", "google", "outra"] as const
 export type InteractionSource = (typeof INTERACTION_SOURCES)[number]
@@ -66,7 +68,10 @@ export const CONSENT_STATE_LABELS: Record<ConsentState, string> = {
     expirada: "Expirada",
 }
 
-export const CONSENT_SOURCES = ["whatsapp", "telefone", "presencial", "email", "formulario", "outro"] as const
+/** Fontes que uma pessoa pode registrar; `site` é só do aviso de consentimento do site (ZC-97). */
+export const MANUAL_CONSENT_SOURCES = ["whatsapp", "telefone", "presencial", "email", "formulario", "outro"] as const
+export type ManualConsentSource = (typeof MANUAL_CONSENT_SOURCES)[number]
+export const CONSENT_SOURCES = [...MANUAL_CONSENT_SOURCES, "site"] as const
 export type ConsentSource = (typeof CONSENT_SOURCES)[number]
 export const CONSENT_SOURCE_LABELS: Record<ConsentSource, string> = {
     whatsapp: "Conversa no WhatsApp",
@@ -75,6 +80,7 @@ export const CONSENT_SOURCE_LABELS: Record<ConsentSource, string> = {
     email: "E-mail",
     formulario: "Formulário assinado",
     outro: "Outro",
+    site: "Aviso de consentimento do site",
 }
 
 /** Prazos da política global, em dias (D4: valores de fábrica). */

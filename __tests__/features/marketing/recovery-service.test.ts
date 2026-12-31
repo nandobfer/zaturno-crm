@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ findOne: vi.fn(), find: vi.fn(), updateOne: vi.fn(), findOneAndUpdate: vi.fn(), associate: vi.fn(), observe: vi.fn(), observeRecovery: vi.fn(), inbound: vi.fn() }))
+const mocks = vi.hoisted(() => ({ findOne: vi.fn(), find: vi.fn(), updateOne: vi.fn(), findOneAndUpdate: vi.fn(), associate: vi.fn(), redeem: vi.fn(), observe: vi.fn(), observeRecovery: vi.fn(), inbound: vi.fn() }))
 const chain = (value: unknown) => {
   const query = { sort: () => query, limit: () => query, select: () => query, lean: async () => value }
   return query
@@ -13,6 +13,7 @@ vi.mock('@/lib/db/models/Message', () => ({
 vi.mock('@/lib/analytics/metrics', () => ({ observeOrigin: mocks.observe, observeOriginRecovery: mocks.observeRecovery }))
 vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: mocks.inbound }))
 vi.mock('@/features/marketing/services/attribution-service', () => ({ associateOrigin: mocks.associate }))
+vi.mock('@/features/marketing/sites/services/whatsapp-reference-redemption', () => ({ redeemReference: mocks.redeem }))
 
 import { recoverPendingOrigins, settleOrigin } from '@/features/marketing/services/recovery-service'
 
@@ -37,7 +38,8 @@ describe('settleOrigin', () => {
     mocks.findOne.mockReturnValue(message())
     mocks.associate.mockResolvedValue('anuncio_whatsapp')
     expect(await settleOrigin(ID, COMPANY)).toBe(true)
-    expect(mocks.updateOne.mock.calls[0]![1]).toEqual({ $set: { 'marketing.estado': 'feito', 'marketing.origem': null, 'marketing.evidencia': null } })
+    expect(mocks.updateOne.mock.calls[0]![1]).toEqual({ $set: { 'marketing.estado': 'feito', 'marketing.origem': null, 'marketing.evidencia': null, 'marketing.referencia': null } })
+    expect(mocks.redeem).not.toHaveBeenCalled()
     expect(mocks.observe).toHaveBeenCalledWith(null, expect.any(Date))
   })
 
@@ -52,6 +54,20 @@ describe('settleOrigin', () => {
     mocks.associate.mockResolvedValue(classe)
     await settleOrigin(ID, COMPANY)
     expect(mocks.observe).toHaveBeenCalledTimes(1)
+    expect(mocks.observe).toHaveBeenCalledWith(motivo, expect.any(Date))
+  })
+
+  it.each([
+    ['desconhecida', true, null],
+    ['desconhecida', false, 'sem_metadados'],
+    ['anuncio_whatsapp', true, null],
+  ])('referência do site depois da origem %s, vinculada: %s (ZC-97)', async (nativa, vinculada, motivo) => {
+    const received = message({ referencia: { hash: 'h' } })
+    mocks.findOne.mockReturnValue(received)
+    mocks.associate.mockResolvedValue(nativa)
+    mocks.redeem.mockResolvedValue(vinculada)
+    expect(await settleOrigin(ID, COMPANY)).toBe(true)
+    expect(mocks.redeem).toHaveBeenCalledWith(received, nativa, expect.any(Date))
     expect(mocks.observe).toHaveBeenCalledWith(motivo, expect.any(Date))
   })
 

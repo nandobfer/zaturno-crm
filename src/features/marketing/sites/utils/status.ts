@@ -7,6 +7,8 @@ export interface SiteState {
     problema: { categoria: SiteProblem; em: Date } | null
     pendencias: number
     formularios: Array<{ ativo: boolean; problema: string | null }>
+    /** Botões de WhatsApp (ZC-97); `motivo` = o destino não pode receber. */
+    botoes?: Array<{ ativo: boolean; motivo: string | null }>
 }
 
 const PROBLEM_MAX_AGE_MS = 7 * 86_400_000
@@ -24,8 +26,10 @@ export const openProblem = (problema: SiteState["problema"] | undefined, ultimaS
 export function siteStatus(site: SiteState, now = new Date()): SiteStatus {
     if (!site.ativo) return site.detectadoEm || site.ultimaSubmissaoEm ? "pausado" : "aguardando_instalacao"
     const active = site.formularios.filter((form) => form.ativo)
-    if (currentProblem(site.problema, now) || site.pendencias > 0 || active.some((form) => form.problema)) return "atencao"
+    const buttons = (site.botoes ?? []).filter((button) => button.ativo)
+    if (currentProblem(site.problema, now) || site.pendencias > 0 || active.some((form) => form.problema) || buttons.some((button) => button.motivo)) return "atencao"
     if (site.ultimaSubmissaoEm) return "recebendo"
     if (!site.detectadoEm) return "aguardando_instalacao"
-    return active.length > 0 ? "aguardando_formulario" : "script_detectado"
+    if (active.length > 0) return "aguardando_formulario"
+    return buttons.length > 0 ? "whatsapp" : "script_detectado"
 }

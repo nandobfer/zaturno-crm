@@ -28,6 +28,8 @@ export interface MarketingInteractionDto {
     meio: string | null
     termo: string | null
     conteudo: string | null
+    /** Conversa do WhatsApp confirmada pela referência do site (ZC-97). */
+    vinculoEm: string | null
     ocorridaEm: string
 }
 
@@ -35,6 +37,8 @@ export interface LeadJourneyDto {
     aquisicao: { classificacao: OriginClass; label: string; em: string | null }
     primeira: MarketingInteractionDto | null
     ultima: MarketingInteractionDto | null
+    /** Vínculo mais recente entre o site e a conversa, em toda a jornada; `null` = sem evidência. */
+    vinculoSite: { site: string | null; em: string } | null
     interacoes: MarketingInteractionDto[]
     page: number
     limit: number

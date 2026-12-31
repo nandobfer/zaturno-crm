@@ -146,7 +146,7 @@ export async function revokeFromSite(site: Pick<IMarketingSite, "_id" | "company
     const companyId = String(site.companyId)
     const policy = await getRetentionPolicy()
     const { ids, leads } = await inTransaction(async (session) => {
-        const active = (await MarketingConsent.find({ companyId: site.companyId, manifestacaoId, estado: "autorizada" }, "_id", { session }).lean()) as Array<Pick<IMarketingConsent, "_id">>
+        const active = (await MarketingConsent.find({ companyId: site.companyId, $or: [{ manifestacaoId }, { manifestacoes: manifestacaoId }], estado: "autorizada" }, "_id", { session }).lean()) as Array<Pick<IMarketingConsent, "_id">>
         const ids = active.map((record) => record._id)
         await discardByManifestation(companyId, manifestacaoId, now, session)
         if (ids.length === 0) return { ids, leads: [] }

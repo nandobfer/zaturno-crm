@@ -591,3 +591,5 @@ real (`__tests__/features/campaigns/dispatch/dispatch-mongo.integration.test.ts`
 ## Origem publicitária no recebimento (ZC-93)
 
 Só o canal Meta captura `referral`. O normalizador separa o contexto do balão (`conteudo.origemAnuncio`) da referência técnica, que vai cifrada para a evidência apenas com autorização válida. A conta receptora é a do evento (`entry.id`), comparada com a cadastrada. A falha do Marketing não impede o atendimento. Ver `marketing.md`.
+
+Nos dois canais, `separateReference` (`inbound/site-reference.ts`, ZC-97) tira do texto a linha `Ref: XXXXXXXXXX` que o botão do site acrescenta, antes de gravar a mensagem. Ver `marketing-sites.md`.

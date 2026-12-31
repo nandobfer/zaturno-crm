@@ -1,6 +1,6 @@
 # Marketing › Sites e formulários
 
-Recebimento de formulários de sites, origem das campanhas na web e gerador de links (ZC-94, E02 do épico Marketing). Código em `src/features/marketing/{sites,links}`; telas em `src/features/marketing/components/{sites,links}`; script em `public/marketing/v1.js`. Jornada, autorização e prazos: `marketing.md`.
+Recebimento de formulários de sites, origem das campanhas na web, gerador de links (ZC-94, E02 do épico Marketing) e ligação do site à conversa do WhatsApp por referência (ZC-97, E03). Código em `src/features/marketing/{sites,links}`; telas em `src/features/marketing/components/{sites,links}`; script em `public/marketing/v1.js`. Jornada, autorização e prazos: `marketing.md`.
 
 Nenhum dado é enviado a plataformas de anúncios.
 
@@ -20,6 +20,7 @@ Nenhum dado é enviado a plataformas de anúncios.
 | Script detectado | o script falou com o CRM e não há formulário ativo |
 | Aguardando formulário | há formulário ativo e nenhum envio confirmado |
 | Recebendo formulários | ao menos um envio válido |
+| WhatsApp configurado | script detectado e só botões de WhatsApp ativos |
 | Requer atenção | problema relatado há menos de 7 dias, destino inválido ou recebimento com pendência |
 | Pausado | recebimento interrompido |
 
@@ -43,6 +44,7 @@ Em `/api/entrada/v1/{slug}/marketing/sites/{siteId}/`, na especificação OpenAP
 |---|---|
 | `config`, `diagnostico`, `consentimento` | navegador (origem autorizada; sessão temporária de 2 h nas gravações) |
 | `transferencia`, `transferencia/resgatar` | navegador (sessão temporária) |
+| `whatsapp/referencias` | navegador (sessão temporária) |
 | `consentimento/revogar` | comprovante, ou envio com a credencial privada |
 | `formularios/{formId}/captura` | navegador |
 | `formularios/{formId}/submissoes` | servidor do site, com `Authorization: Bearer zms_…` |
@@ -79,6 +81,34 @@ A rotina `marketing-retencao` retoma envios parados e descarta os vencidos.
 - **Entre endereços autorizados do mesmo site**, os links levam `zt_origem`, um código aleatório; a origem fica cifrada em `marketing_transfers` por 5 minutos, só no destino, e fica presa à primeira autorização que a resgata. Essa autorização pode repetir o resgate (a página pode fechar antes da resposta) até enviar `aplicada: true`, que apaga o registro. A reserva confere as duas autorizações (saída e destino) na mesma transação e disputa com a revogação o registro da manifestação: revogar antes impede a reserva, revogar depois a apaga. As duas são relidas logo antes da resposta, que sai sem origem se alguma foi revogada nesse intervalo. O destino retira o código da URL e só resgata com o comprovante emitido nele (o endereço vai assinado no comprovante); o CRM confere as finalidades e os textos antes de entregar as visitas. Se a gravação da saída ainda não terminou, repete até o prazo do código, também nas páginas seguintes da aba. Revogar no destino descarta o código e a resposta em trânsito. O prazo é o do endereço de saída. Redirecionamento por código usa `zaturnoMarketing.transferir(url)`. Terceiros nunca recebem código.
 - Na jornada: canal **Site**, classe `campanha_site`. A plataforma vem do identificador de clique, nunca de `utm_source`. Identificadores de clique ficam cifrados em `marketing_evidence`. Macro não substituída é ignorada e id nunca vira nome.
 
+## Botões de WhatsApp e referência (ZC-97)
+
+Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: XXXXXXXXXX`. O CRM não envia mensagem nem cria lead por isso.
+
+**Cadastro** (`marketing_whatsapp_buttons`): identificador imutável, seletor CSS ou `data-zaturno-whatsapp`, número de destino (Meta ou WhatsApp Web, pelo diretório de números) e mensagem inicial. Nasce pausado; ativar exige plano e destino disponível. Instância que não cria leads não emite nem associa. O teste usa uma referência de exemplo, sem gravar nem abrir o WhatsApp.
+
+**No site**: o script pede a referência antes do clique, só com autorização e ao menos uma visita de campanha, e a acrescenta ao texto que o link já tem (a mensagem do cadastro vale quando não há texto). A navegação nunca espera nem é cancelada: sem referência, o link segue como o site escreveu. Link com número diferente do cadastro não é alterado e gera o problema `whatsapp_outro_numero`. Botão aberto por código usa `zaturnoMarketing.whatsapp(id, url)`.
+
+**Emissão** (`marketing_whatsapp_references`):
+- 10 caracteres em Base32 sem I, L, O e U, sempre com letra e número. O banco guarda só a impressão (HMAC por empresa); as visitas ficam cifradas.
+- Vale até 24 horas, limitada também pela autorização e pelos prazos da política, para uma mensagem e para o número da emissão.
+- Repetir a `solicitacao` devolve o mesmo código; com outro botão ou outra visita, 409.
+- Limites em `REFERENCE_LIMITS`: por tráfego, site, empresa e geral.
+
+**Na mensagem recebida**:
+1. `separateReference` tira a linha da referência nos dois canais, antes de gravar: conversa, prévia, descadastro, campanhas e agentes só veem o texto da pessoa. Vale também para histórico e ecos, que nunca associam. Mensagem só com a referência vira "Contato pelo site".
+2. A mensagem guarda só a impressão (`marketing.referencia`). O reconhecimento é exato; com duas referências diferentes, nenhuma é escolhida.
+3. `settleOrigin` chama `redeemReference` depois da origem nativa, com a oportunidade já resolvida. Numa transação: confere prazo pela chegada da mensagem, número, site e botão, consome a referência, grava a autorização e as visitas.
+4. Recusa definitiva (`inelegivel`, `invalida`, `ambigua`, `vencida`, `utilizada`, `bloqueada`, `destino_divergente`) não consome a referência nem atrapalha o atendimento. Falha temporária é retomada pela rotina `marketing-retencao`.
+
+**Jornada**: canal "WhatsApp via site", classe `campanha_site`. Anúncio de WhatsApp confirmado pela Meta continua sendo a aquisição, e a visita entra como interação posterior. Visita já registrada por formulário não se repete: só ganha o vínculo (`vinculo`). Sem referência, a tela diz que não há evidência, nunca que a pessoa não veio do site.
+
+**Autorização**: vale só para aquela referência (`MarketingConsent.referenciaId`). Revogar invalida as pendentes e bloqueia as já associadas; eliminar o contato apaga as referências dele.
+
+Os totais do botão (emitidas e confirmadas) só aparecem para quem vê a origem sem recorte de filial ou carteira. Referência emitida sem conversa é normal, não é falha.
+
+A migração `marketing-whatsapp-references` cria os índices no boot.
+
 ## Gerador de links
 
 Google Ads, Meta Ads e Manual. Preserva os parâmetros existentes, a codificação deles e a âncora; campo preenchido substitui o de mesmo nome. Só aceita macros documentadas pela plataforma; o Google não tem macro com o nome da campanha. Nada é gravado.
@@ -87,12 +117,14 @@ Google Ads, Meta Ads e Manual. Preserva os parâmetros existentes, a codificaç�
 
 - `marketing.view` consulta; `marketing.configure`, com acesso a todas as filiais, altera. Resolver pendência exige também `clients.view`, `clients.edit`, `funnel.view` e `funnel.create`; reprocessar, `funnel.create`.
 - `/{empresa}/configuracoes/marketing/sites` e `/links`. Rotas internas em `/api/{slug}/marketing/{sites,submissions,links}`.
-- MCP e Assistente: `src/features/mcp/tools/marketing-sites.ts`.
+- MCP e Assistente: `src/features/mcp/tools/marketing-sites.ts`. Nenhuma ferramenta emite, consulta ou usa uma referência do WhatsApp.
 
 ## Telemetria
 
 `ads_formulario` mede do recebimento ao primeiro resultado comercial, uma vez por envio. `zaturno_ads_formulario_{recebidos,instalacoes,resultados,rejeicoes,pendencias}_total` usam só categorias fixas. `ads_formulario_retomada` conta as retomadas à parte.
 
+`ads_referencia` mede cada associação da referência do WhatsApp; `zaturno_ads_referencia_{emitidas,resgatadas,rejeicoes,tentativas}_total` e `_atraso_seconds` (da emissão à chegada da mensagem) usam só categorias fixas.
+
 ## Testes
 
-`__tests__/features/marketing/{sites-rules,site-script,site-credential-route,sites-tab,link-builder}.test.*` e `sites-mongo.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI o pula).
+`__tests__/features/marketing/{sites-rules,site-script,site-script-whatsapp,whatsapp-reference,site-credential-route,sites-tab,link-builder}.test.*` e `{sites-mongo,whatsapp-reference-mongo}.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI os pula).

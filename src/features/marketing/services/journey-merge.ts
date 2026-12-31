@@ -5,9 +5,10 @@ import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversion
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
+import { MarketingWhatsAppReference } from "@/lib/db/models/MarketingWhatsAppReference"
 import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES } from "../constants"
-import { currentConsent } from "../utils/eligibility"
+import { consentScope, currentConsent } from "../utils/eligibility"
 import { closeInteractions } from "./consent-effects"
 import { refreshLeadOrigin } from "./journey-query"
 import { closeConversions } from "../conversions/services/conversion-privacy"
@@ -53,8 +54,8 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
             const sides = [from, to].map((id) => currentConsent(consents.filter((item) => item.finalidade === finalidade && String(item.contactId) === String(id)), policy, now))
             const denied = sides.some((side) => side.estado === "recusada" || side.estado === "revogada" || side.conflito)
             const ids = consents.filter((item) => item.finalidade === finalidade && item.estado === "autorizada").map((item) => item._id)
-            // Conta também a autorização dada num formulário, que não decide a situação geral (ZC-94).
-            const granted = sides.some((side) => side.estado === "autorizada") || consents.some((item) => item.finalidade === finalidade && item.estado === "autorizada" && item.submissaoId)
+            // Conta também a autorização dada no site, que não decide a situação geral (ZC-94).
+            const granted = sides.some((side) => side.estado === "autorizada") || consents.some((item) => item.finalidade === finalidade && item.estado === "autorizada" && consentScope(item))
             if (!denied || !granted) continue
             await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: company }, { $set: { conflitoEm: now } }, { session })
             await closeInteractions(companyId, ids, now, session)
@@ -65,6 +66,7 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
     await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingSubmission.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingSubmission.updateMany({ companyId: company, contatoEscolhidoId: from }, { $set: { contatoEscolhidoId: to } }, { session })
+    await MarketingWhatsAppReference.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingConversionEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })

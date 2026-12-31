@@ -21,27 +21,29 @@ export const CONFIRMATION_HINTS: Record<ConfirmationMode, string> = {
     api: "O servidor do site envia os dados com a credencial privada. O script só preenche os campos ocultos.",
 }
 
-export const SITE_STATUSES = ["aguardando_instalacao", "script_detectado", "aguardando_formulario", "recebendo", "atencao", "pausado"] as const
+export const SITE_STATUSES = ["aguardando_instalacao", "script_detectado", "aguardando_formulario", "recebendo", "whatsapp", "atencao", "pausado"] as const
 export type SiteStatus = (typeof SITE_STATUSES)[number]
 export const SITE_STATUS_LABELS: Record<SiteStatus, string> = {
     aguardando_instalacao: "Aguardando instalação",
     script_detectado: "Script detectado",
     aguardando_formulario: "Aguardando formulário",
     recebendo: "Recebendo formulários",
+    whatsapp: "WhatsApp configurado",
     atencao: "Requer atenção",
     pausado: "Pausado",
 }
 export const SITE_STATUS_HINTS: Record<SiteStatus, string> = {
     aguardando_instalacao: "O CRM ainda não recebeu comunicação válida deste site.",
-    script_detectado: "O script foi encontrado em uma origem autorizada. Cadastre e ative um formulário.",
+    script_detectado: "O script foi encontrado em uma origem autorizada. Cadastre e ative um formulário ou um botão de WhatsApp.",
     aguardando_formulario: "O script funciona, mas ainda não houve envio confirmado.",
     recebendo: "Um envio válido já foi recebido.",
+    whatsapp: "O script funciona e o site usa só botões de WhatsApp.",
     atencao: "Há uma falha de configuração ou recebimentos com pendência.",
     pausado: "O recebimento está interrompido.",
 }
 
 /** Problemas que o script pode relatar, sem dado do visitante. */
-export const SCRIPT_PROBLEMS = ["formulario_nao_encontrado", "campo_nao_encontrado", "armazenamento_indisponivel", "instalacao_duplicada", "confirmacao_sem_dados", "confirmacao_ambigua"] as const
+export const SCRIPT_PROBLEMS = ["formulario_nao_encontrado", "campo_nao_encontrado", "armazenamento_indisponivel", "instalacao_duplicada", "confirmacao_sem_dados", "confirmacao_ambigua", "whatsapp_outro_numero"] as const
 export const SITE_PROBLEMS = [...SCRIPT_PROBLEMS, "origem_nao_autorizada", "formulario_desconhecido", "credencial_invalida"] as const
 export type SiteProblem = (typeof SITE_PROBLEMS)[number]
 export const SITE_PROBLEM_LABELS: Record<SiteProblem, { titulo: string; orientacao: string }> = {
@@ -51,6 +53,7 @@ export const SITE_PROBLEM_LABELS: Record<SiteProblem, { titulo: string; orientac
     instalacao_duplicada: { titulo: "Script instalado mais de uma vez", orientacao: "Mantenha só uma instalação: direta ou pelo Google Tag Manager." },
     confirmacao_sem_dados: { titulo: "Confirmação sem os dados do formulário", orientacao: "O sucesso foi avisado sem um envio antes. Confira o evento ou a página de confirmação." },
     confirmacao_ambigua: { titulo: "Confirmação sem o identificador do envio", orientacao: "Havia mais de um envio em aberto e nenhum foi registrado. Informe o submissaoId na confirmação, ou zt_envio no endereço da página de sucesso." },
+    whatsapp_outro_numero: { titulo: "Botão de WhatsApp com outro número", orientacao: "O link do site aponta para um número diferente do cadastrado no botão e não foi alterado. Corrija o link ou o número do botão." },
     origem_nao_autorizada: { titulo: "Chamada de um domínio não autorizado", orientacao: "Inclua o endereço completo do site nos domínios autorizados, com https e, se houver, www." },
     formulario_desconhecido: { titulo: "Formulário desconhecido ou pausado", orientacao: "Confira o identificador usado no site e se o formulário está ativo." },
     credencial_invalida: { titulo: "Credencial privada recusada", orientacao: "Atualize a credencial no servidor do site ou gere uma nova." },
@@ -87,6 +90,7 @@ export const SITE_LIMITS = {
     utm: 200,
     clique: 500,
     visitas: 20,
+    mensagemWhatsapp: 500,
     /** Corpo das rotas públicas. */
     corpoBytes: 64 * 1024,
 } as const
@@ -114,3 +118,41 @@ export const TRANSFER_MS = 5 * 60_000
 /** Prazo para acrescentar a origem a um envio já aceito; o mesmo do script. */
 export const COMPLETION_MS = 30 * 60_000
 export const FORM_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,59}$/
+
+/** Referência do WhatsApp (ZC-97). Prazos e limites num lugar só, fora das regras dos planos. */
+export const REFERENCE_STATES = ["pendente", "usada", "revogada", "expirada"] as const
+export type ReferenceState = (typeof REFERENCE_STATES)[number]
+export const REFERENCE = {
+    tamanho: 10,
+    /** Base32 sem I, L, O e U. */
+    alfabeto: "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+    validadeMs: 24 * 60 * 60_000,
+    /** Depois de vencida, a mensagem que chegou a tempo ainda pode terminar a associação. */
+    retomadaMs: 24 * 60 * 60_000,
+} as const
+export const REFERENCE_LIMITS = { trafegoPorMinuto: 20, sitePorMinuto: 300, empresaPorDia: 50_000, geralPorDia: 500_000, candidatosPorMinuto: 10 } as const
+/** Prévia e teste local: nunca foi emitida. */
+export const SAMPLE_REFERENCE = "A7K2M9PX4Q"
+
+export const BUTTON_STATUSES = ["pausado", "destino_indisponivel", "leads_desligados", "aguardando_instalacao", "nao_encontrado", "pronto", "aguardando_conversa", "recebendo"] as const
+export type ButtonStatus = (typeof BUTTON_STATUSES)[number]
+export const BUTTON_STATUS_LABELS: Record<ButtonStatus, string> = {
+    pausado: "Pausado",
+    destino_indisponivel: "Destino indisponível",
+    leads_desligados: "Criação de leads desligada",
+    aguardando_instalacao: "Aguardando instalação",
+    nao_encontrado: "Botão não encontrado",
+    pronto: "Pronto para identificar",
+    aguardando_conversa: "Aguardando confirmação",
+    recebendo: "Recebendo conversas",
+}
+export const BUTTON_STATUS_HINTS: Record<ButtonStatus, string> = {
+    pausado: "Nenhuma referência é emitida. O link do site continua funcionando.",
+    destino_indisponivel: "Confira o número e a conexão em Configurações › WhatsApp.",
+    leads_desligados: "Esta instância não cria leads. Ligue a criação de leads na configuração dela para identificar a origem.",
+    aguardando_instalacao: "Instale o script no site.",
+    nao_encontrado: "O script funciona, mas ainda não encontrou este botão. Confira o seletor ou o atributo do elemento.",
+    pronto: "Configuração válida. A referência entra na mensagem de quem autorizou e chegou por uma campanha.",
+    aguardando_conversa: "Há referências emitidas e nenhuma conversa confirmada ainda. É normal: nem todo visitante envia a mensagem.",
+    recebendo: "Conversas já foram ligadas a visitas do site.",
+}

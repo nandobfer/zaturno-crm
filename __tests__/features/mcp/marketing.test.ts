@@ -42,6 +42,10 @@ const EXPECTED = [
   ['marketing_formulario_criar', 'destructive', 'marketing.configure', `POST ${SITES}/[siteId]/forms`],
   ['marketing_formulario_configurar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]/forms/[formId]`],
   ['marketing_formulario_testar', 'read', 'marketing.configure', `POST ${SITES}/[siteId]/forms/[formId]/test`],
+  ['marketing_whatsapp_botao_criar', 'destructive', 'marketing.configure', `POST ${SITES}/[siteId]/whatsapp-buttons`],
+  ['marketing_whatsapp_botao_configurar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]/whatsapp-buttons/[buttonId]`],
+  ['marketing_whatsapp_botao_ativar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]/whatsapp-buttons/[buttonId]`],
+  ['marketing_whatsapp_botao_testar', 'read', 'marketing.configure', `POST ${SITES}/[siteId]/whatsapp-buttons/[buttonId]/test`],
   ['marketing_pendencias_listar', 'read', 'marketing.view,marketing.configure', 'GET /[slug]/marketing/submissions'],
   ['marketing_pendencia_reprocessar', 'destructive', 'marketing.configure,funnel.create', 'POST /[slug]/marketing/submissions/[submissionId]/reprocess'],
   ['marketing_link_gerar', 'read', 'marketing.view,marketing.configure', 'POST /[slug]/marketing/links'],
@@ -89,6 +93,12 @@ describe('ferramentas de Marketing', () => {
     const paths = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route').map((item) => item.path)
     expect(paths.filter((path) => path.startsWith(SITES) && path.includes('credential'))).toEqual([])
     expect(paths.filter((path) => /marketing\/submissions\/\[submissionId\](\/resolve)?$/.test(path))).toEqual([])
+  })
+
+  it('nenhuma ferramenta emite, consulta ou usa uma referência do WhatsApp (ZC-97)', () => {
+    const routes = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route')
+    expect(routes.filter((item) => item.path.includes('referencias'))).toEqual([])
+    expect(Object.keys(tool('marketing_whatsapp_botao_testar').input.shape)).toEqual(['siteId', 'buttonId', 'texto'])
   })
 
   it('os prazos globais exigem a permissão da integração, também na execução', async () => {

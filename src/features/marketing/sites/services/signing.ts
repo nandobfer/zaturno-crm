@@ -36,7 +36,10 @@ export function readSigned<T>(purpose: SignedPurpose, token: string): T | null {
 }
 
 /** Impressão com chave, separada por empresa: não permite descobrir o valor nem cruzar empresas. */
-export const fingerprint = (purpose: "telefone" | "conteudo" | "trafego", companyId: string, value: string) => mac(purpose, `${companyId}:${value}`)
+export const fingerprint = (purpose: "telefone" | "conteudo" | "trafego" | "referencia", companyId: string, value: string) => mac(purpose, `${companyId}:${value}`)
+
+/** Base do código da referência (ZC-97): repetir a solicitação reproduz o código, que por isso nunca é gravado. */
+export const referenceDigest = (companyId: string, seed: string): Buffer => createHmac("sha256", subkey("referencia-codigo")).update(`${companyId}:${seed}`).digest()
 
 /** Sem a chave de criptografia, `null`: revogar e eliminar nunca podem depender dela. */
 export const fingerprintIfAvailable = (...args: Parameters<typeof fingerprint>) => (deriveSubkey("marketing-site:disponivel") ? fingerprint(...args) : null)
