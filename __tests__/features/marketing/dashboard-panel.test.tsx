@@ -44,6 +44,20 @@ const response = {
     },
 }
 describe("Marketing", () => {
+    it("mostra falha e interrupção no horário de Brasília no histórico", async () => {
+        const base = { inicio: "2026-12-21", fim: "2026-12-27", coletaInicio: "2026-12-28T09:00Z" }
+        const items = [
+            { ...base, id: "1", estado: "interrompida", fimTentativa: "2026-12-28T09:12Z" },
+            { ...base, id: "2", estado: "erro", fimTentativa: "2026-12-28T09:17Z" },
+        ]
+        get.mockResolvedValue({ data: { success: true, data: { ...response.data.data, items, resultados: [], total: 2 } } })
+        mount()
+        await screen.findByText("Cobertura dos dados")
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Reconciliação" }), { button: 0 })
+        await screen.findByText(/Interrupção: .*06:12/)
+        expect(screen.getByText(/Falha: .*06:17/)).toBeTruthy()
+        expect(screen.queryByText(/Aguardando conclusão/)).toBeNull()
+    })
     it("reconsulta o mesmo recorte na reconexão sem contar uma segunda abertura", async () => {
         get.mockResolvedValue(response)
         mount()

@@ -35,6 +35,7 @@ export async function history(ctx: CompanyContext, f: Filters, id?: string, now 
         coletaInicio: r.inicio.toISOString(),
         coletaFim: ["parcial", "completa"].includes(r.estado) ? (r.versao >= 2 ? r.corte : r.fim)?.toISOString() : undefined,
         conclusao: ["parcial", "completa"].includes(r.estado) ? r.fim?.toISOString() : undefined,
+        fimTentativa: r.estado === "erro" || r.estado === "interrompida" ? r.fim?.toISOString() : undefined,
         fuso: r.fuso,
         versao: r.versao,
         configuracao: r.configuracao,

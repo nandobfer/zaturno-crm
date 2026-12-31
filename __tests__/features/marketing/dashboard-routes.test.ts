@@ -137,6 +137,18 @@ describe("Rotas do painel", () => {
         expect(result.anterior).toEqual({ leads: 1 })
         expect(result.totais.vendas).toBe(1)
     })
+    it.each(["erro", "interrompida"])("expõe o fim da tentativa em %s sem concluir a coleta", async (estado) => {
+        const inicio = new Date("2026-12-28T09:00Z")
+        const fim = new Date("2026-12-28T09:12Z")
+        const run = { _id: leadId, semana: new Date("2026-12-21T03:00Z"), inicio, fim, estado, versao: 2 }
+        vi.spyOn(MarketingReconciliation, "find").mockReturnValue(rows([run]) as never)
+        vi.spyOn(MarketingReconciliation, "countDocuments").mockResolvedValue(1)
+        vi.spyOn(MarketingReconciliation, "updateMany").mockResolvedValue({ modifiedCount: 0 } as never)
+        const ctx = await mocks.company()
+        ctx.scope = async () => ({ allowed: true, dimensions: {} })
+        const { items } = await history(ctx, dashboardSchema.parse({}), undefined, fim)
+        expect(items[0]).toMatchObject({ estado, fimTentativa: fim.toISOString(), conclusao: undefined, coletaFim: undefined })
+    })
     it("separa intervalo de coleta, conclusão e recálculo após aceite tardio", async () => {
         const corte = new Date("2026-12-28T09:00Z"),
             clock = new Date("2026-12-29T09:00Z")

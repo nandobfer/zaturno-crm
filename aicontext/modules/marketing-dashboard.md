@@ -54,7 +54,9 @@ interrompe e libera a execução; erro fica registrado. A rodada semanal revisit
 incorporar correções. Falha na liberação inicial é registrada e repetida pela rotina sem travar os agendadores.
 Semana vazia pode ser completa. Sem transmissão ou com cobertura insuficiente, a execução é parcial e guarda o motivo.
 O histórico informa o intervalo de coleta por lotes (`coletaInicio` e `coletaFim`) e a conclusão
-separadamente. Na retomada, os lotes já gravados preservam o estado observado na leitura original;
+separadamente. Em caso de erro ou interrupção, `fimTentativa` informa o horário da falha ou
+interrupção em Brasília no cartão, sem marcar a conferência como concluída.
+Na retomada, os lotes já gravados preservam o estado observado na leitura original;
 um aceite posterior à leitura de um lote só entra em nova conferência ou recálculo. A origem `coleta`
 usa os agregados salvos, com os mesmos motivos e avisos do Google e do Pixel usados no recálculo.
 Se filtros, escopos, retenção ou execução

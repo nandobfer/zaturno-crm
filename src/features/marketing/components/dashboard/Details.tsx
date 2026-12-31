@@ -166,6 +166,13 @@ export function Weekly({ f, change, reset }: Props & { reset: () => void }) {
     const slug = useCompanySlug()
     const id = /^[a-f\d]{24}$/.test(f.semana) ? f.semana : ""
     const brasilia = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    function encerramento(estado: string, conclusao?: string, fimTentativa?: string) {
+        if (estado === "erro" || estado === "interrompida") {
+            const rotulo = estado === "erro" ? "Falha" : "Interrupção"
+            return `${rotulo}: ${fimTentativa ? brasilia(fimTentativa) : "horário indisponível"}`
+        }
+        return conclusao ? `Conclusão: ${brasilia(conclusao)}` : "Aguardando conclusão"
+    }
     const q = useReport(id ? (`reconciliations/${id}` as const) : "reconciliations", {
         ...f,
         periodo: "todos",
@@ -200,7 +207,7 @@ export function Weekly({ f, change, reset }: Props & { reset: () => void }) {
                         <Card
                             key={i.id}
                             title={`${i.inicio} a ${i.fim} · ${i.estado === "erro" ? "Com erro" : i.estado}`}
-                            description={`Coleta por lotes: ${brasilia(i.coletaInicio)}${i.coletaFim ? " a " + brasilia(i.coletaFim) : ""} · Brasília · ${i.conclusao ? "Conclusão: " + brasilia(i.conclusao) : "Aguardando conclusão"}`}
+                            description={`Coleta por lotes: ${brasilia(i.coletaInicio)}${i.coletaFim ? " a " + brasilia(i.coletaFim) : ""} · Brasília · ${encerramento(i.estado, i.conclusao, i.fimTentativa)}`}
                         >
                             {i.motivo && <p>{i.motivo}</p>}
                             {!id ? (
