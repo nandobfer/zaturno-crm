@@ -21,6 +21,8 @@ import type { ConsentPurpose } from "../../constants"
 import { LEAD_ADS_ACTOR } from "../constants"
 import type { MetaSubmission } from "../graph/api"
 import { structureChanges } from "../utils/mapping"
+import { recoverableReceipts } from "../utils/retention"
+import { LostReceiptError } from "./commercial"
 
 /**
  * Origem publicitária da submissão (ZC-96, 3.10 e 3.11), depois da oportunidade e sem nunca desfazê-la. Roda numa
@@ -87,11 +89,13 @@ export async function associateSubmission(input: OriginInput, now = new Date()):
     const result = await inTransaction(async (session): Promise<{ lead: ILead | null; restrita: boolean }> => {
         const none = { lead: null, restrita: false }
         const closed = await MarketingMetaReceipt.findOneAndUpdate(
-            { _id: receipt._id, companyId, token: receipt.token, origemPendente: true },
+            { _id: receipt._id, companyId, token: receipt.token, origemPendente: true, ...recoverableReceipts(policy, now) },
             { $set: { origemPendente: false, ...(input.manterId ? {} : { leadgenId: null }) } },
             { session },
         ).lean()
-        if (!closed || enabled.length === 0) return none
+        // Eliminado, assumido por outro ou com o prazo encerrado durante a consulta: nada é registrado.
+        if (!closed) throw new LostReceiptError()
+        if (enabled.length === 0) return none
         const current = { ...receipt, contactId: (closed as IMarketingMetaReceipt).contactId }
         // Uma recusa ou revogação ao mesmo tempo disputa o contato: quem perde refaz e enxerga a outra.
         if (current.contactId) await lockContactConsents(String(companyId), current.contactId, session)

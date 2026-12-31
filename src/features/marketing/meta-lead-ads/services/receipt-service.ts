@@ -7,23 +7,19 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { assertCanConfigureMarketing, assertMarketing, canConfigureMarketing } from "../../services/access"
+import { assertMarketing } from "../../services/access"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { BLOCKED_STATES, RECEIPT_REASONS, RECEIPT_STATE_LABELS, type ReceiptReason } from "../constants"
 import type { MetaReceiptQuery } from "../schemas"
 import type { MetaReceiptDto, MetaReceiptListDto } from "../types"
+import { assertCanManageLeadAds, canManageLeadAds } from "./access"
+import { seesEverything } from "./audience"
 import { publishReceiptsUpdated } from "./events"
 import { overdueReceipts, receiptExpiry } from "../utils/retention"
 import { kickLeadAdsQueue } from "./processing"
 
 /** Consulta e recuperação dos recebimentos (ZC-96): nunca devolvem resposta, identidade nem id da Meta. */
 const RECOVERABLE = [...BLOCKED_STATES, "retentativa"] as const
-
-/** Alcança a empresa inteira (sem limite de filial nem de carteira)? Vale também para o que é contado dos recebimentos. */
-export async function seesEverything(ctx: CompanyContext): Promise<boolean> {
-    const scope = await ctx.scope(ctx.can("marketing.view") ? "marketing.view" : "marketing.configure")
-    return scope.allowed && (!scope.dimensions.filial || scope.dimensions.filial.kind === "global") && (!scope.dimensions.carteira || scope.dimensions.carteira.kind === "global")
-}
 
 /** Id gravado no recebimento → lead que a pessoa alcança (o que ficou, depois de uma mescla). */
 async function reachableLeads(ctx: CompanyContext, ids: Types.ObjectId[]): Promise<Map<string, string>> {
@@ -62,7 +58,7 @@ export async function listReceipts(ctx: CompanyContext, query: MetaReceiptQuery,
         MarketingMetaForm.find({ companyId }).select("pageId formId nome").lean() as Promise<IMarketingMetaForm[]>,
     ])
     const leads = await reachableLeads(ctx, docs.flatMap((doc) => (doc.leadId ? [doc.leadId] : [])))
-    const manages = await canConfigureMarketing(ctx)
+    const manages = await canManageLeadAds(ctx)
     const itens = docs.map((doc): MetaReceiptDto => {
         const form = forms.find((item) => item.pageId === doc.pageId && item.formId === doc.formId)
         const venceEm = doc.leadgenId ? receiptExpiry(policy, doc) : null
@@ -89,7 +85,7 @@ export async function listReceipts(ctx: CompanyContext, query: MetaReceiptQuery,
 }
 
 export async function recoverReceipt(ctx: CompanyContext, id: string, now = new Date()): Promise<{ id: string }> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     await dbConnect()
     const doc = Types.ObjectId.isValid(id) ? ((await MarketingMetaReceipt.findOne({ _id: id, companyId: ctx.companyId }).lean()) as IMarketingMetaReceipt | null) : null
     if (!doc) throw new DomainError(404, "Recebimento não encontrado")

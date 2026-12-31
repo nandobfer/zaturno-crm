@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import type { ApiResponse } from "@/lib/types/api"
-import { companyMarketingChannel, companyMarketingReceiptsChannel } from "@/lib/pusher/channel-names"
+import { companyMarketingChannel } from "@/lib/pusher/channel-names"
 import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { useCurrentUser } from "@/features/users/hooks/useCurrentUser"
@@ -68,16 +68,13 @@ export const useSetFormActive = () => useLeadAdsMutation<{ id: string; versao: n
 export const useSimulateForm = () => useLeadAdsMutation<MetaFormSimulateInput & { id: string }, MetaSimulationDto>((path, { id, ...input }) => api.post(`${path}/forms/${id}/simulate`, input), false)
 export const useRetryReceipt = () => useLeadAdsMutation<string, { id: string }>((path, id) => api.post(`${path}/receipts/${id}/retry`))
 
-const LEAD_EVENTS = ["lead-created", "lead-updated"] as const
-
-/** Quem tem limite de filial ou carteira acompanha os recebimentos pelos eventos das oportunidades que já alcança. */
+/** Os canais dos recebimentos vêm do servidor, pela mesma regra da consulta. */
 export function useMetaLeadAdsRealtime() {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
     const { data: me } = useCurrentUser()
+    const { data: overview } = useLeadAdsOverview()
     const companyId = me?.empresas.find((item) => item.slug === slug)?.id
-    const restricted = Boolean(me?.escoposRestritos.some((scope) => scope === "filial" || scope === "carteira"))
     const refresh = () => void queryClient.invalidateQueries({ queryKey: metaLeadAdsKeys.all(slug) })
-    useCompanyRealtime({ [LEAD_ADS_UPDATED_EVENT]: refresh }, !companyId ? [] : [companyMarketingChannel(companyId), ...(restricted ? [] : [companyMarketingReceiptsChannel(companyId)])])
-    useCompanyRealtime(Object.fromEntries(LEAD_EVENTS.map((event) => [event, refresh])), restricted ? undefined : [])
+    useCompanyRealtime({ [LEAD_ADS_UPDATED_EVENT]: refresh }, companyId ? [companyMarketingChannel(companyId), ...(overview?.canaisRecebimentos ?? [])] : [])
 }

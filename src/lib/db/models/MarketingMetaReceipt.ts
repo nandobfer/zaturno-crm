@@ -2,6 +2,12 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import type { EncryptedSecret } from "@/lib/crypto/secretBox"
 import { RECEIPT_STATES, type ReceiptState } from "@/features/marketing/meta-lead-ads/constants"
 
+/** Resposta que ainda não está na ficha: a pergunta é a identidade; o destino acompanha o mapeamento atual. */
+export interface IMetaPendingField {
+    pergunta: string
+    destino: string
+}
+
 /**
  * Submissão recebida da Meta (`marketing_meta_receipts`, ZC-96), uma por empresa, página, formulário e `leadgen_id`
  * (`chave`, protegida). É também a fila: `proximaEm` preenchida = há trabalho a fazer. O id original fica cifrado e as
@@ -21,13 +27,13 @@ export interface IMarketingMetaReceipt {
     /** Categoria fixa do problema e os campos envolvidos; nunca a resposta da pessoa. */
     motivo: string | null
     camposPendentes: string[]
+    /** Só com a oportunidade criada: o que falta gravar na ficha (`camposPendentes` traz os rótulos). */
+    fichaPendente: IMetaPendingField[]
     tentativas: number
     /** Não pegar antes disto; durante o processamento, é quando a reserva vence. `null` = fora da fila. */
     proximaEm: Date | null
     /** Quem está processando: concluir exige o mesmo token. */
     token: string | null
-    /** Começou a gravar a pessoa e a oportunidade: até esta hora, desconectar ou limpar não interrompe no meio. */
-    gravandoAte: Date | null
     consultadaEm: Date | null
     resolvidaEm: Date | null
     leadId: Types.ObjectId | null
@@ -57,10 +63,10 @@ const receiptSchema = new Schema<IMarketingMetaReceipt>(
         estado: { type: String, enum: RECEIPT_STATES, required: true },
         motivo: { type: String, default: null },
         camposPendentes: { type: [String], default: [] },
+        fichaPendente: { type: [new Schema<IMetaPendingField>({ pergunta: { type: String, required: true }, destino: { type: String, required: true } }, { _id: false })], default: [] },
         tentativas: { type: Number, default: 0 },
         proximaEm: { type: Date, default: null },
         token: { type: String, default: null },
-        gravandoAte: { type: Date, default: null },
         consultadaEm: { type: Date, default: null },
         resolvidaEm: { type: Date, default: null },
         leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },

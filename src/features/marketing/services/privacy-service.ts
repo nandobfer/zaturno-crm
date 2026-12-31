@@ -59,7 +59,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         // Em qualquer estado; o resto do controle fica, para a associação pendente ainda registrar a oportunidade.
         await Message.updateMany({ ...messages, "marketing.estado": { $exists: true } }, { $set: { "marketing.origem": null, "marketing.evidencia": null } }, { session })
         // Formulários da Meta (ZC-96): a associação pendente não grava mais nada e o id da submissão sai.
-        await MarketingMetaReceipt.updateMany(where, { $set: { origemPendente: false, leadgenId: null, camposPendentes: [], proximaEm: null, token: null } }, { session })
+        await MarketingMetaReceipt.updateMany(where, { $set: { origemPendente: false, leadgenId: null, camposPendentes: [], fichaPendente: [], proximaEm: null, token: null } }, { session })
         await Contact.updateOne({ _id: contact._id, companyId: company }, { $set: { marketingEliminadoEm: now } }, { session })
         const leads: ILead[] = []
         for (const id of leadIds) {

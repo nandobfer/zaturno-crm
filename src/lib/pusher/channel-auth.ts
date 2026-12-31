@@ -8,7 +8,8 @@
  *   dentro de todos os escopos (delegado ao verificador de conversa).
  * - `private-company-{companyId}-marketing`: vínculo + `marketing.view` ou `marketing.configure` (páginas e formulários).
  * - `private-company-{companyId}-marketing-receipts`: idem + escopos `filial` e `carteira` GLOBAIS (os recebimentos sem
- *   oportunidade não têm filial; quem tem limite é avisado pelo evento da oportunidade).
+ *   oportunidade não têm filial). Com o sufixo `-{filial}-{responsavel}`: `marketing.view` + `funnel.view` e a filial e o
+ *   responsável da oportunidade no escopo de quem assina (`receiptChannels`, a mesma regra da consulta).
  * - `private-user-{userId}`: o próprio usuário (id do Mongo).
  * - `private-integration-{id}`: a permissão de ver declarada na integração (em geral `integrations.{id}.view`; as de IA,
  *   `ai_providers`, `ai` e os provedores customizados `ai_custom_<slug>`, usam `integrations.ai.view`) — canal GLOBAL,
@@ -28,6 +29,7 @@ import { restrictedScopes } from "@nandobfer/perfix"
 import type { AuthContext, CompanyContext } from "@/lib/auth/context"
 import { getIntegrationDef, isIntegrationId } from "@/lib/integrations/catalog"
 import type { PermissionKey } from "@/lib/permissions/catalog"
+import { receiptChannels } from "@/features/marketing/meta-lead-ads/services/audience"
 import { scopes } from "@/lib/permissions/scopes"
 import { ASSISTANT_APPEARANCE_CHANNEL, LEARNING_CATALOG_CHANNEL, LEARNING_CHANNEL, PLATFORM_THEME_CHANNEL } from "./channel-names"
 
@@ -68,7 +70,7 @@ const AI_CUSTOM_INTEGRATION = /^ai_custom_[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 const COMPANY_ALL = new RegExp(`^private-company-(${OBJECT_ID})-all$`)
 const COMPANY_BRANCH = new RegExp(`^private-company-(${OBJECT_ID})-branch-(${OBJECT_ID})$`)
 const COMPANY_CONVERSATION = new RegExp(`^private-company-(${OBJECT_ID})-conversation-(${OBJECT_ID})$`)
-const COMPANY_MARKETING = new RegExp(`^private-company-(${OBJECT_ID})-marketing(-receipts)?$`)
+const COMPANY_MARKETING = new RegExp(`^private-company-(${OBJECT_ID})-marketing(-receipts(?:-(?:${OBJECT_ID}|all)-(?:${OBJECT_ID}|all|none))?)?$`)
 
 export function parseChannel(channel: string): ParsedChannel {
     if (channel === LEARNING_CHANNEL) return { kind: "learning" }
@@ -141,8 +143,7 @@ export async function isChannelAuthorized(
         case "company-marketing": {
             const ctx = await deps.companyContextById(auth, parsed.companyId)
             if (!ctx || !ctx.auth.canAny(["marketing.view", "marketing.configure"])) return false
-            const restricted: readonly string[] = parsed.receipts ? restrictedScopes(scopes, ctx.auth.roles) : []
-            return !restricted.includes("filial") && !restricted.includes("carteira")
+            return !parsed.receipts || (await receiptChannels(ctx)).includes(channel)
         }
         default:
             return false

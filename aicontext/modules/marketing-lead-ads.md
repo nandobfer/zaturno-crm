@@ -11,7 +11,7 @@ Usa a integração `meta`: App ID, App Secret e versão do SDK do app do Zaturno
 - A autorização (`marketing_meta_sessions`) é da pessoa e da empresa, vale 10 minutos e aceita o código uma vez.
 - São exigidas `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata` e `leads_retrieval`. Os dados do anúncio dependem de acesso à conta de anúncios; sem ele o lead entra sem campanha.
 - A página (`marketing_meta_pages`) só fica **operacional** depois de a Meta devolver a lista de formulários (vazia vale; resposta sem a lista ou paginação incompleta não) e confirmar a assinatura do `leadgen`. O token fica cifrado e nunca sai em DTO, log ou auditoria.
-- Reconectar troca só o acesso e devolve à fila o que esperava por ele, inclusive o que uma consulta com o acesso antigo parou depois da reconexão. Desconectar apaga o token, pausa os formulários e cancela o que ainda não virou oportunidade; a assinatura na Meta sai com a última empresa conectada à página. O que já começou a gravar a pessoa e a oportunidade (`gravandoAte`) termina inteiro.
+- Reconectar troca só o acesso e devolve à fila o que esperava por ele, inclusive o que uma consulta com o acesso antigo parou depois da reconexão. Desconectar apaga o token, pausa os formulários e cancela o que ainda não virou oportunidade; a assinatura na Meta sai com a última empresa conectada à página. Quem está processando perde a reserva: ou a oportunidade já foi gravada inteira, ou nada é. "Verificar acesso" também devolve à fila o que parou durante a própria verificação.
 
 ## Formulários (`marketing_meta_forms`)
 
@@ -26,8 +26,9 @@ Usa a integração `meta`: App ID, App Secret e versão do SDK do app do Zaturno
 - O webhook confere a assinatura do corpo bruto, guarda e só então responde 200; falha ao guardar é 503. Recurso de ninguém recebe a mesma resposta 200.
 - Ids longos são lidos sem perda (`utils/lossless-json.ts`). A chave de repetição é um HMAC de empresa, página, formulário e `leadgen_id`, única por empresa e guardada por 90 dias. O id original fica cifrado; respostas nunca são guardadas.
 - A fila roda logo após a resposta e na rotina `marketing-formularios-meta` (1 min), com reserva de 2 minutos e espera crescente até 6 horas.
-- Identificar a pessoa não grava nada. Contato, cliente e ficha só são gravados depois de confirmar a reserva do recebimento: cancelado antes disso, não fica cadastro para trás.
-- Lead, posição do rodízio e resolução do recebimento são gravados na mesma transação (`juntoCom` de `createLead`). Com `leadId` gravado, a retomada só completa a ficha e a origem.
+- Identificar a pessoa não grava nada. Contato novo, lead, posição do rodízio e resolução do recebimento são gravados na mesma transação (`juntoCom` de `createLead`), que confere a reserva e o prazo: cancelado, vencido ou sem vendedor, não fica cadastro para trás.
+- A ficha (`services/record.ts`) só é completada depois da oportunidade gravada. Toda resposta nasce em `fichaPendente` (pergunta e destino) e só sai quando a ficha tem o dado. Com `leadId` gravado, a retomada só completa a ficha e a origem.
+- Reserva e prazo são conferidos de novo depois da consulta à Meta, antes de gravar a pessoa, a ficha e a origem.
 - Os dados de recuperação duram no máximo 7 dias (ou o prazo global de evidências, se menor). O vencimento sai de `utils/retention.ts` e vale para gravar, listar, recuperar, reservar e limpar: reduzir o prazo global atinge na hora o que já estava guardado. Vencido, o recebimento aparece como expirado e a rotina `marketing-retencao` apaga os dados.
 
 | Situação | O que fazer |
@@ -41,8 +42,8 @@ Usa a integração `meta`: App ID, App Secret e versão do SDK do app do Zaturno
 ## Pessoa e oportunidade
 
 - Só celular e CPF/CNPJ identificam; nome e e-mail nunca associam ninguém. Celular e documento de cadastros diferentes, ou celular em mais de um cliente, param em identificação.
-- Cliente existente: só os campos vazios são completados. O que o cadastro recusar aparece como campo pendente. Tentar de novo aplica só os campos pendentes e só se as respostas ainda identificarem o cliente da oportunidade; identidade diferente ou opt-out não alteram a ficha.
-- Cliente novo só com documento e todos os obrigatórios da ficha; caso contrário, contato sem cliente (exige nome e celular), com os dados restantes pendentes.
+- Cliente existente: só os campos vazios são completados. O que o cadastro recusar aparece como campo pendente. Tentar de novo aplica só as perguntas pendentes, no destino do mapeamento atual (corrigir o destino grava no campo novo; tirar a pergunta do mapeamento a dispensa), e só se as respostas ainda identificarem o cliente da oportunidade; identidade diferente ou opt-out não alteram a ficha.
+- Pessoa nova entra como contato sem cliente (exige nome e celular). Com documento e todos os obrigatórios da ficha, o cliente é cadastrado em seguida e vinculado; caso contrário, os dados restantes ficam pendentes.
 - Opt-out do contato ou do cliente: nada é criado.
 - Lead em andamento é reaproveitado sem mudar etapa nem responsável. Envio novo depois de encerrado cria outro.
 - Distribuição: vendedor da carteira (com alternativa), definido, rodízio ou sem responsável. Cliente com vendedor na carteira vai para ele em qualquer regra. Quem recebe precisa ser da empresa, estar ativo e alcançar o funil da filial. O rodízio pula quem não pode e só avança com uma atribuição gravada.
@@ -56,8 +57,8 @@ Usa a integração `meta`: App ID, App Secret e versão do SDK do app do Zaturno
 
 ## Permissões, telas e ferramentas
 
-- `marketing.view` consulta; `marketing.configure` (em todas as filiais) conecta, configura, ativa, simula e recupera. Quem tem escopo restrito vê só os recebimentos que viraram leads ao seu alcance e não recebe a contagem de pendências. Coluna, filial, vendedores e distribuição só vão para quem administra.
-- Tempo real: `private-company-{id}-marketing` (páginas e formulários; `marketing.view` ou `marketing.configure`) e `private-company-{id}-marketing-receipts` (recebimentos; também sem limite de filial nem de carteira). Quem tem limite é avisado pelo `lead-updated` da oportunidade.
+- `marketing.view` consulta; `marketing.configure`, sem limite de filial nem de carteira (`services/access.ts`), conecta, configura, ativa, simula e recupera. Quem tem escopo restrito vê só os recebimentos que viraram leads ao seu alcance e não recebe a contagem de pendências. Coluna, filial, vendedores e distribuição só vão para quem administra.
+- Tempo real: `private-company-{id}-marketing` (páginas e formulários; `marketing.view` ou `marketing.configure`) e `private-company-{id}-marketing-receipts` (recebimentos; também sem limite de filial nem de carteira). Quem tem limite assina `…-marketing-receipts-{filial|all}-{responsavel|all|none}`, com `marketing.view`, `funnel.view` e o alcance da oportunidade. `services/audience.ts` decide a assinatura e a publicação, e a tela recebe os canais em `canaisRecebimentos`. Recebimento nunca é avisado nos canais gerais do CRM.
 - Tela `/{empresa}/configuracoes/marketing/formularios-meta`. Rotas em `/api/{slug}/marketing/meta-lead-ads` e `/api/{slug}/marketing/forms` (filtro do funil).
 - Ferramentas `marketing_meta_*` e `marketing_formularios_listar`. Conectar página cria acesso e por isso só existe na tela.
 

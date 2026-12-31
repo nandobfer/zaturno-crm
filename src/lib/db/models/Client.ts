@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType, type Model, type Types } from "mongoose"
+import { personIdOrNull } from "@/lib/db/person-id"
 import { CLIENT_BOLSAO_MOTIVOS } from "@/features/clients/utils/client-bolsao"
 import { PORTFOLIO_EVENTS } from "@/features/clients/utils/client-portfolio-history"
 import { IMPORTANCE_LEVELS } from "@/features/client-importance/constants"
@@ -60,7 +61,7 @@ const portfolioChangeSchema = new Schema(
         para: { type: Schema.Types.ObjectId, ref: "User", default: null },
         em: { type: Date, required: true },
         evento: { type: String, enum: [...PORTFOLIO_EVENTS], required: true },
-        porId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        porId: { type: Schema.Types.ObjectId, ref: "User", default: null, set: personIdOrNull },
         /** "Voltou ao Bolsão por {X} dias sem contato" (issue #88): os dias da regra no momento. */
         dias: { type: Number, default: null },
     },

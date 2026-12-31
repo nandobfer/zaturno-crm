@@ -9,7 +9,6 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secretBox"
 import { loggerFor } from "@/lib/logger"
-import { assertCanConfigureMarketing } from "../../services/access"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { loadMarketingSettings, marketingPlanAvailability } from "../../services/settings-service"
 import { LEAD_ADS_UNAVAILABLE_MESSAGE, getLeadAdsConfig } from "../config"
@@ -18,6 +17,7 @@ import { exchangeLeadAdsCode, listAuthorizedPages, listPageForms, missingScopes,
 import type { LeadGraphFailure } from "../graph/client"
 import type { AuthorizedPageDto } from "../types"
 import { recoverableReceipts } from "../utils/retention"
+import { assertCanManageLeadAds } from "./access"
 import { publishLeadAdsUpdated, publishReceiptsUpdated } from "./events"
 
 /**
@@ -50,7 +50,7 @@ export async function leadAdsUnavailable(companyId: string): Promise<string | nu
 }
 
 export async function startAuthorization(ctx: CompanyContext, now = new Date()): Promise<{ sessaoId: string }> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     await requireApp()
     const reason = await leadAdsUnavailable(ctx.companyId)
     if (reason) throw new DomainError(409, reason, "MARKETING_DISABLED")
@@ -64,7 +64,7 @@ export async function startAuthorization(ctx: CompanyContext, now = new Date()):
 const sessionFilter = (ctx: CompanyContext, sessaoId: string, now: Date) => ({ _id: new Types.ObjectId(sessaoId), companyId: new Types.ObjectId(ctx.companyId), userId: ctx.auth.userId, expiraEm: { $gt: now } })
 
 export async function completeAuthorization(ctx: CompanyContext, input: { sessaoId: string; code: string }, now = new Date()): Promise<AuthorizedPageDto[]> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const app = await requireApp()
     await dbConnect()
     const where = sessionFilter(ctx, input.sessaoId, now)
@@ -86,7 +86,7 @@ export async function completeAuthorization(ctx: CompanyContext, input: { sessao
 
 /** Conecta ou reconecta. A reconexão só troca o acesso: formulários, mapeamentos e recebimentos continuam. */
 export async function connectPage(ctx: CompanyContext, input: { sessaoId: string; pageId: string }, now = new Date()): Promise<{ id: string }> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const app = await requireApp()
     await dbConnect()
     const session = (await MarketingMetaSession.findOne(sessionFilter(ctx, input.sessaoId, now)).lean()) as IMarketingMetaSession | null
@@ -136,7 +136,7 @@ export async function markPageForReconnection(page: Pick<IMarketingMetaPage, "_i
 
 /** "Verificar acesso": confere a leitura e a assinatura e, se preciso, assina de novo. */
 export async function verifyPage(ctx: CompanyContext, id: string, now = new Date()): Promise<void> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const app = await requireApp()
     const page = await findPage(ctx, id)
     if (!page.accessToken) throw new DomainError(409, "Conecte a página de novo para verificar o acesso.", "META_PAGE_DISCONNECTED")
@@ -148,21 +148,22 @@ export async function verifyPage(ctx: CompanyContext, id: string, now = new Date
         throw graphFailure(subscribed.falha)
     }
     if (!subscribed.data) throw new DomainError(422, "A Meta não confirmou o envio dos formulários desta página.", "META_SUBSCRIPTION_FAILED")
-    await MarketingMetaPage.updateOne({ _id: page._id, companyId: page.companyId, "accessToken.ct": page.accessToken.ct }, { $set: { estado: "operacional", problema: null, assinadaEm: page.assinadaEm ?? now, verificadaEm: now } })
-    if (page.estado !== "operacional") await resumeReconnected(page, now)
+    const verified = await MarketingMetaPage.updateOne({ _id: page._id, companyId: page.companyId, "accessToken.ct": page.accessToken.ct }, { $set: { estado: "operacional", problema: null, assinadaEm: page.assinadaEm ?? now, verificadaEm: now } })
+    // Uma consulta pode ter parado a página durante a verificação: o estado lido no começo não diz se há o que retomar.
+    if (verified.matchedCount > 0) await resumeReconnected(page, now)
     await publishLeadAdsUpdated(ctx.companyId)
 }
 
 /** Apaga a credencial, pausa os formulários e cancela o que ainda não virou oportunidade. */
-export async function disconnectPage(ctx: CompanyContext, id: string, now = new Date()): Promise<void> {
-    await assertCanConfigureMarketing(ctx)
+export async function disconnectPage(ctx: CompanyContext, id: string): Promise<void> {
+    await assertCanManageLeadAds(ctx)
     const page = await findPage(ctx, id)
     if (page.estado === "desconectada") return
     const where = { companyId: page.companyId, pageId: page.pageId }
     await MarketingMetaPage.updateOne({ _id: page._id, companyId: page.companyId }, { $set: { estado: "desconectada", accessToken: null, problema: null, assinadaEm: null } })
     await MarketingMetaForm.updateMany(where, { $set: { ativo: false }, $inc: { versao: 1 } })
-    // O que já começou a gravar termina inteiro; se falhar, a retomada encontra a página desconectada e cancela.
-    await MarketingMetaReceipt.updateMany({ ...where, leadId: null, gravandoAte: { $not: { $gt: now } }, estado: { $nin: ["vinculado", "opt_out", "expirado", "cancelado"] } }, { $set: { estado: "cancelado", motivo: "pagina_desconectada", leadgenId: null, proximaEm: null, token: null } })
+    // Quem está processando perde a reserva: ou a oportunidade já foi gravada inteira, ou nada é.
+    await MarketingMetaReceipt.updateMany({ ...where, leadId: null, estado: { $nin: ["vinculado", "opt_out", "expirado", "cancelado"] } }, { $set: { estado: "cancelado", motivo: "pagina_desconectada", leadgenId: null, proximaEm: null, token: null } })
     // A assinatura é do app na página: outra empresa conectada a ela ainda precisa dos eventos.
     const { appId } = await getLeadAdsConfig()
     const shared = await MarketingMetaPage.exists({ pageId: page.pageId, estado: { $ne: "desconectada" } })

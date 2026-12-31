@@ -21,8 +21,10 @@ export interface MetaPageDto {
 }
 
 export interface LeadAdsOverviewDto {
-    /** Tem a permissão e alcança todas as filiais. */
+    /** Tem a permissão e alcança todas as filiais e carteiras. */
     podeConfigurar: boolean
+    /** Canais em que as mudanças dos recebimentos ao alcance da pessoa são publicadas. */
+    canaisRecebimentos: string[]
     login: LeadAdsLoginConfigDto
     /** Por que o recebimento não funciona agora (Marketing desligado ou fora do plano). */
     indisponivel: string | null

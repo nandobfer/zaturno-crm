@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import mongoose, { Types } from 'mongoose'
+import { toRoleLike } from '@nandobfer/perfix'
 
 /** Conexão das páginas contra um MongoDB REAL (ZC-96): uso único, isolamento e desconexão. Só roda com `MONGODB_TEST_URI`. */
 const URI = process.env.MONGODB_TEST_URI
@@ -28,9 +29,10 @@ import { MarketingMetaReceipt } from '@/lib/db/models/MarketingMetaReceipt'
 import { MarketingMetaSession } from '@/lib/db/models/MarketingMetaSession'
 import { marketingMetaLeadAdsMigration } from '@/lib/db/migrations/marketing-meta-lead-ads'
 import type { CompanyContext } from '@/lib/auth/context'
-import { completeAuthorization, connectPage, disconnectPage, startAuthorization } from '@/features/marketing/meta-lead-ads/services/connection-service'
+import { completeAuthorization, connectPage, disconnectPage, markPageForReconnection, startAuthorization, verifyPage } from '@/features/marketing/meta-lead-ads/services/connection-service'
 
-const person = (companyId = String(new Types.ObjectId()), userId = 'ana') => ({ companyId, auth: { userId, authId: userId }, can: () => true }) as unknown as CompanyContext
+const ROLE = toRoleLike({ id: 'r', slug: 'r', nome: 'r', posicao: 0, permissoes: ['*'] })
+const person = (companyId = String(new Types.ObjectId()), userId = 'ana') => ({ companyId, auth: { userId, authId: userId, roles: [ROLE] }, can: () => true, scope: async () => ({ allowed: true, dimensions: {} }) }) as unknown as CompanyContext
 async function connect(ctx: CompanyContext) {
   const { sessaoId } = await startAuthorization(ctx)
   await completeAuthorization(ctx, { sessaoId, code: 'c' })
@@ -112,12 +114,19 @@ describe.skipIf(!URI)('conexão das páginas da Meta no MongoDB real', () => {
     expect(mocks.unsubscribe).toHaveBeenCalledOnce()
   })
 
-  it('desconectar não interrompe o recebimento que já está gravando a pessoa e a oportunidade', async () => {
+  it('verificação que termina depois de outra consulta parar a página devolve o recebimento à fila', async () => {
     const ctx = person()
     const page = await connect(ctx)
-    await MarketingMetaReceipt.create({ companyId: ctx.companyId, chave: 'k', pageId: '10', formId: '20', submetidaEm: new Date(), recebidaEm: new Date(), estado: 'processando', token: 't', gravandoAte: new Date(Date.now() + 60_000), expiraEm: new Date(Date.now() + 1e6), apagarEm: new Date(Date.now() + 1e7) })
-    await disconnectPage(ctx, page.id)
-    expect(await MarketingMetaReceipt.findOne().lean()).toMatchObject({ estado: 'processando', token: 't' })
+    await MarketingMetaReceipt.create({ companyId: ctx.companyId, chave: 'k', pageId: '10', formId: '20', submetidaEm: new Date(), recebidaEm: new Date(), estado: 'processando', expiraEm: new Date(Date.now() + 1e6), apagarEm: new Date(Date.now() + 1e7) })
+    // Durante a espera da Meta, a fila recebe uma recusa: marca a página e estaciona o recebimento.
+    mocks.forms.mockImplementationOnce(async () => {
+      await markPageForReconnection((await MarketingMetaPage.findOne().lean())!, 'acesso')
+      await MarketingMetaReceipt.updateOne({}, { $set: { estado: 'reconexao' } })
+      return { ok: true, data: [] }
+    })
+    await verifyPage(ctx, page.id)
+    expect((await MarketingMetaPage.findOne().lean())!.estado).toBe('operacional')
+    expect(await MarketingMetaReceipt.findOne().lean()).toMatchObject({ estado: 'retentativa', proximaEm: expect.any(Date) })
   })
 
   it('reconectar mantém o formulário configurado e devolve à fila o que esperava acesso', async () => {

@@ -230,7 +230,7 @@ const leadAdsTools: McpToolDef[] = [
     routeTool({
         name: "marketing_meta_formulario_configurar",
         title: "Configurar formulário da Meta",
-        description: "Grava o mapeamento das perguntas, as caixas de autorização, a coluna, a filial e a distribuição. Substitui a configuração inteira: leia antes com marketing_meta_formulario_ler e envie a versao. Reprocessa o que esperava por correção. Exige acesso a todas as filiais.",
+        description: "Grava o mapeamento das perguntas, as caixas de autorização, a coluna, a filial e a distribuição. Substitui a configuração inteira: leia antes com marketing_meta_formulario_ler e envie a versao. Reprocessa o que esperava por correção. Exige acesso a todas as filiais e carteiras.",
         dominio: "marketing",
         risco: "destructive",
         permissoes: ["marketing.configure"],

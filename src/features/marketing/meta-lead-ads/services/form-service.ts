@@ -12,7 +12,7 @@ import { getActiveCustomFields } from "@/features/custom-fields/services/custom-
 import { creatableColumns } from "@/features/funnel/board"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { listCompanyMembers } from "@/features/users/services/company-members"
-import { assertCanConfigureMarketing, assertCanReadSettings, canConfigureMarketing } from "../../services/access"
+import { assertCanReadSettings } from "../../services/access"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { loadMarketingSettings } from "../../services/settings-service"
 import { getLeadAdsLoginConfig } from "../config"
@@ -22,12 +22,13 @@ import type { MetaFormConfigInput, MetaFormSimulateInput } from "../schemas"
 import type { LeadAdsOverviewDto, MetaFormDetailDto, MetaFormListItemDto, MetaSimulationDto } from "../types"
 import { mapAnswers, structureChanges } from "../utils/mapping"
 import { overdueReceipts, recoverableReceipts } from "../utils/retention"
+import { assertCanManageLeadAds, canManageLeadAds } from "./access"
+import { receiptChannels, seesEverything } from "./audience"
 import { findPage, graphFailure, leadAdsUnavailable, markPageForReconnection } from "./connection-service"
 import { destinationIssue } from "./destination"
 import { canReceiveLead, chooseSeller } from "./distribution"
 import { publishLeadAdsUpdated, publishReceiptsUpdated } from "./events"
 import { kickLeadAdsQueue } from "./processing"
-import { seesEverything } from "./receipt-service"
 
 /** Formulários autorizados pela empresa (ZC-96): sincronização, configuração, simulação, ativação e pausa. */
 const FORM_AUDIT_ENTITY = "MarketingMetaFormulario"
@@ -40,7 +41,7 @@ export async function saveForms(companyId: Types.ObjectId, pageId: string, forms
 }
 
 export async function syncPageForms(ctx: CompanyContext, id: string, now = new Date()): Promise<void> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const page = await findPage(ctx, id)
     if (page.estado === "desconectada" || !page.accessToken) throw new DomainError(409, "Conecte a página de novo para atualizar os formulários.", "META_PAGE_DISCONNECTED")
     const forms = await listPageForms(page.pageId, decryptSecret(page.accessToken))
@@ -56,8 +57,9 @@ export async function getOverview(ctx: CompanyContext): Promise<LeadAdsOverviewD
     assertCanReadSettings(ctx)
     await dbConnect()
     const companyId = new Types.ObjectId(ctx.companyId)
-    const [podeConfigurar, login, indisponivel, pages, forms] = await Promise.all([
-        canConfigureMarketing(ctx),
+    const [podeConfigurar, canaisRecebimentos, login, indisponivel, pages, forms] = await Promise.all([
+        canManageLeadAds(ctx),
+        receiptChannels(ctx),
         getLeadAdsLoginConfig(),
         leadAdsUnavailable(ctx.companyId),
         MarketingMetaPage.find({ companyId }).sort({ nome: 1 }).lean() as Promise<IMarketingMetaPage[]>,
@@ -65,6 +67,7 @@ export async function getOverview(ctx: CompanyContext): Promise<LeadAdsOverviewD
     ])
     return {
         podeConfigurar,
+        canaisRecebimentos,
         login,
         indisponivel,
         paginas: pages.map((page) => {
@@ -136,7 +139,7 @@ export async function getForm(ctx: CompanyContext, id: string): Promise<MetaForm
     const form = await findForm(ctx, id)
     const { companyId } = ctx
     // Destino e distribuição (coluna, filial, vendedores) são de quem administra; quem só consulta vê o mapeamento.
-    const manages = await canConfigureMarketing(ctx)
+    const manages = await canManageLeadAds(ctx)
     const [pages, pending, destinos, board, branches, members] = await Promise.all([
         pageNames(companyId),
         pendingCounts(ctx, form),
@@ -220,7 +223,7 @@ async function resumeBlocked(form: IMarketingMetaForm, now: Date): Promise<void>
 }
 
 export async function configureForm(ctx: CompanyContext, id: string, { versao, configuracao }: { versao: number; configuracao: MetaFormConfigInput }, now = new Date()): Promise<MetaFormDetailDto> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const form = await findForm(ctx, id)
     if (form.versao !== versao) throw conflict()
     const next = await buildConfig(ctx.companyId, form, configuracao)
@@ -236,7 +239,7 @@ export async function configureForm(ctx: CompanyContext, id: string, { versao, c
 
 /** Ativar vale só para submissões daqui em diante; pausar para de receber e mantém a configuração. */
 export async function setFormActive(ctx: CompanyContext, id: string, { versao, ativo }: { versao: number; ativo: boolean }, now = new Date()): Promise<MetaFormDetailDto> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const form = await findForm(ctx, id)
     if (form.versao !== versao) throw conflict()
     if (form.ativo === ativo) return getForm(ctx, id)
@@ -258,7 +261,7 @@ export async function setFormActive(ctx: CompanyContext, id: string, { versao, a
 
 /** Percorre o mesmo mapeamento e a mesma distribuição com respostas fictícias: nada é gravado nem consultado na Meta. */
 export async function simulateForm(ctx: CompanyContext, id: string, input: MetaFormSimulateInput): Promise<MetaSimulationDto> {
-    await assertCanConfigureMarketing(ctx)
+    await assertCanManageLeadAds(ctx)
     const form = await findForm(ctx, id)
     const { companyId } = ctx
     const config = input.configuracao ? await buildConfig(companyId, form, input.configuracao) : form.configuracao

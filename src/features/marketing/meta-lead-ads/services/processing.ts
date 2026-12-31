@@ -2,8 +2,9 @@ import { randomUUID } from "crypto"
 import { dbConnect } from "@/lib/db"
 import { MarketingMetaForm, type IMarketingMetaForm, type IMetaFormConfig } from "@/lib/db/models/MarketingMetaForm"
 import { MarketingMetaPage, type IMarketingMetaPage } from "@/lib/db/models/MarketingMetaPage"
-import { MarketingMetaReceipt, type IMarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
+import { MarketingMetaReceipt, type IMarketingMetaReceipt, type IMetaPendingField } from "@/lib/db/models/MarketingMetaReceipt"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { systemCompanyContext } from "@/lib/auth/system-context"
 import { decryptSecret } from "@/lib/crypto/secretBox"
 import { runAfterResponse } from "@/lib/after-response"
@@ -11,17 +12,18 @@ import { loggerFor } from "@/lib/logger"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { getRetentionPolicy } from "../../services/policy-service"
-import { FIXED_TARGET_LABELS, LEAD_ADS, LEAD_ADS_ACTOR, type ReceiptReason, type ReceiptState } from "../constants"
+import { LEAD_ADS, LEAD_ADS_ACTOR, type ReceiptReason, type ReceiptState } from "../constants"
 import { readForm, readSubmission, type MetaSubmission } from "../graph/api"
 import type { LeadGraphFailure } from "../graph/client"
-import { mapAnswers, structureChanges } from "../utils/mapping"
+import { mapAnswers, structureChanges, targetLabel } from "../utils/mapping"
 import { overdueReceipts, recoverableReceipts } from "../utils/retention"
-import { hasDestination, openOpportunity, LostReceiptError } from "./commercial"
+import { heldReceipt, openOpportunity, LostReceiptError } from "./commercial"
 import { leadAdsUnavailable, markPageForReconnection } from "./connection-service"
 import { destinationIssue } from "./destination"
 import { publishReceiptsUpdated } from "./events"
 import { associateSubmission, claimsProof } from "./origin"
-import { completeClient, identifyPerson, savePerson } from "./person"
+import { identifyPerson } from "./person"
+import { completeRecord } from "./record"
 import { countOpportunity, countPending, countRead } from "./telemetry"
 
 /**
@@ -35,25 +37,15 @@ const DUE = { returnDocument: "after", sort: { proximaEm: 1 } } as const
 
 async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<IMarketingMetaReceipt | null> {
     const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null } }
-    const reserve = { token: randomUUID(), gravandoAte: null, proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
+    const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
     const fresh = await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: null }, { $set: { ...reserve, estado: "processando" }, $inc: { tentativas: 1 } }, DUE).lean()
     return (fresh ?? (await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: { $ne: null } }, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean())) as IMarketingMetaReceipt | null
 }
 
 /** Solta a reserva; `false` = outro executor (ou um cancelamento) já mudou o recebimento. */
 async function release(receipt: IMarketingMetaReceipt, set: Record<string, unknown>): Promise<boolean> {
-    const result = await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: { token: null, gravandoAte: null, proximaEm: null, ...set } })
+    const result = await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: { token: null, proximaEm: null, ...set } })
     return result.modifiedCount > 0
-}
-
-/**
- * Última conferência antes de gravar qualquer coisa da pessoa: a reserva ainda é desta execução e, daqui até ela vencer,
- * ninguém cancela o recebimento. Cancelado antes disto, nada é gravado; depois, pessoa e oportunidade terminam juntas.
- */
-async function holdReceipt(receipt: IMarketingMetaReceipt): Promise<void> {
-    const ate = new Date(Date.now() + LEAD_ADS.reservaMs)
-    const result = await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: { gravandoAte: ate, proximaEm: ate } })
-    if (!receipt.token || result.matchedCount === 0) throw new LostReceiptError()
 }
 
 const nextAttempt = (tentativas: number, now: Date) => new Date(now.getTime() + Math.min(LEAD_ADS.esperaInicialMs * 2 ** Math.max(0, tentativas - 1), LEAD_ADS.esperaMaximaMs))
@@ -109,52 +101,73 @@ async function load(receipt: IMarketingMetaReceipt, page: IMarketingMetaPage | n
     return { page, form: form as Loaded["form"], leadgenId, submission: read.data, provaPendente: proof && !confirmada }
 }
 
-/** Resolve a oportunidade; a reserva continua, para a origem. */
-async function resolve(receipt: IMarketingMetaReceipt, { form, submission }: Loaded, now: Date): Promise<{ criado: boolean; pendentes: string[] } | Outcome> {
-    const companyId = String(receipt.companyId)
-    const config = form.configuracao
-    const changed = structureChanges(form, config)
-    if (changed.length > 0) return { estado: "mapeamento", motivo: "estrutura_alterada", campos: changed }
-    const issue = await destinationIssue(companyId, config)
-    if (issue) return { estado: "destino", motivo: issue }
-    const ctx = await systemCompanyContext(companyId, LEAD_ADS_ACTOR)
-    if (!ctx) return { retry: "marketing_indisponivel" }
-    const mapped = mapAnswers(form, config, submission.respostas, await getActiveCustomFields(companyId, "clientes"))
-    const invalid = mapped.itens.filter((item) => item.situacao === "invalido").map((item) => item.destino)
-    const identity = await identifyPerson(companyId, mapped.pessoa)
-    if (!identity.ok) return identity.motivo === "opt_out" ? { estado: "opt_out", motivo: "opt_out" } : { estado: "identificacao", motivo: identity.motivo, campos: invalid }
-    if (!(await hasDestination(form, identity))) return { estado: "destino", motivo: "vendedor_indisponivel" }
-    await holdReceipt(receipt)
-    const pessoa = await savePerson(ctx, mapped.pessoa, identity, config.filialId ? String(config.filialId) : null)
-    const pendentes = [...new Set([...invalid, ...pessoa.pendentes])]
-    const opened = await openOpportunity({ receipt, form, pessoa, camposPendentes: pendentes, now })
-    return opened ? { criado: opened.criado, pendentes } : { estado: "destino", motivo: "vendedor_indisponivel" }
+/** A pessoa das respostas e a situação de cada pergunta, na ordem do mapeamento atual. */
+async function readAnswers({ form, submission }: Loaded, companyId: string) {
+    const fields = await getActiveCustomFields(companyId, "clientes")
+    const { pessoa, itens } = mapAnswers(form, form.configuracao, submission.respostas, fields)
+    return {
+        pessoa,
+        respostas: form.configuracao.campos.map(({ pergunta, destino }, index) => ({ pergunta, destino, situacao: itens[index]!.situacao })),
+        labels: (items: readonly Pick<IMetaPendingField, "destino">[]) => [...new Set(items.map((item) => targetLabel(item.destino, fields)))],
+    }
 }
 
-const CONTACT_LABELS: readonly string[] = [FIXED_TARGET_LABELS.celular, FIXED_TARGET_LABELS.telefone]
+const toPending = ({ pergunta, destino }: IMetaPendingField): IMetaPendingField => ({ pergunta, destino })
+
+/** Resolve a oportunidade; a reserva continua, para a ficha e a origem. */
+async function resolve(receipt: IMarketingMetaReceipt, loaded: Loaded, at: () => Date): Promise<{ leadId: IMarketingMetaReceipt["_id"]; criado: boolean } | Outcome> {
+    const companyId = String(receipt.companyId)
+    const { form } = loaded
+    const changed = structureChanges(form, form.configuracao)
+    if (changed.length > 0) return { estado: "mapeamento", motivo: "estrutura_alterada", campos: changed }
+    const issue = await destinationIssue(companyId, form.configuracao)
+    if (issue) return { estado: "destino", motivo: issue }
+    const { pessoa, respostas, labels } = await readAnswers(loaded, companyId)
+    // Toda resposta começa pendente: só a ficha gravada a tira daqui.
+    const fichaPendente = respostas.filter((item) => item.situacao !== "vazio").map(toPending)
+    const opened = await openOpportunity({ receipt, form, pessoa, fichaPendente, camposPendentes: labels(fichaPendente), at })
+    if (opened.ok) return { leadId: opened.leadId, criado: opened.criado }
+    if (opened.motivo === "opt_out") return { estado: "opt_out", motivo: "opt_out" }
+    if (opened.motivo === "vendedor_indisponivel") return { estado: "destino", motivo: opened.motivo }
+    return { estado: "identificacao", motivo: opened.motivo, campos: labels(respostas.filter((item) => item.situacao === "invalido")) }
+}
+
+type RecordState = Pick<IMarketingMetaReceipt, "fichaPendente" | "camposPendentes"> & { motivo: ReceiptReason | null }
 
 /**
- * Ficha pendente de uma oportunidade já criada: aplica só o que ficou pendente, e só se as respostas ainda identificarem
- * o cliente dela. Outra pessoa (mapeamento ou cadastro mudou) ou opt-out interrompem sem gravar nada.
+ * Ficha de uma oportunidade já criada: aplica só as perguntas pendentes, no destino do mapeamento atual, e só se as
+ * respostas ainda identificarem a pessoa dela. Outra pessoa (mapeamento ou cadastro mudou) ou opt-out interrompem sem
+ * gravar nada. Pergunta tirada do mapeamento foi dispensada por quem configurou.
  */
-async function completePending(receipt: IMarketingMetaReceipt, { form, submission }: Loaded): Promise<{ pendentes: string[]; motivo: ReceiptReason | null }> {
-    const { camposPendentes } = receipt
-    if (camposPendentes.length === 0) return { pendentes: [], motivo: null }
-    const waiting = { pendentes: camposPendentes, motivo: null }
-    if (structureChanges(form, form.configuracao).length > 0) return waiting
+async function completePending(receipt: IMarketingMetaReceipt, loaded: Loaded, at: () => Date): Promise<RecordState> {
+    const { fichaPendente, camposPendentes } = receipt
+    const waiting = { fichaPendente, camposPendentes, motivo: null }
+    if (fichaPendente.length === 0 || structureChanges(loaded.form, loaded.form.configuracao).length > 0) return waiting
     const companyId = String(receipt.companyId)
-    const lead = (await Lead.findOne({ ...leadOrSurvivor(receipt.leadId!), companyId: receipt.companyId }).select("clientId").lean()) as Pick<ILead, "clientId"> | null
-    const mapped = mapAnswers(form, form.configuracao, submission.respostas, await getActiveCustomFields(companyId, "clientes"))
-    const identity = await identifyPerson(companyId, mapped.pessoa)
-    if (!identity.ok && identity.motivo === "opt_out") return { pendentes: [], motivo: "opt_out_ficha" }
-    if (!lead?.clientId) return waiting
-    if (!identity.ok || String(identity.client?._id) !== String(lead.clientId)) return { pendentes: camposPendentes, motivo: "identidade_divergente" }
+    const survivor = { ...leadOrSurvivor(receipt.leadId!), companyId: receipt.companyId }
+    const lead = (await Lead.findOne(survivor).select("clientId contactId filialId").lean()) as Pick<ILead, "clientId" | "contactId" | "filialId"> | null
+    if (!lead) return waiting
+    const { pessoa, respostas, labels } = await readAnswers(loaded, companyId)
+    const identity = await identifyPerson(companyId, pessoa)
+    if (!identity.ok && identity.motivo === "opt_out") return { fichaPendente: [], camposPendentes: [], motivo: "opt_out_ficha" }
+    const same = identity.ok && (lead.clientId ? String(identity.client?._id) === String(lead.clientId) : !identity.client && String(identity.contactId) === String(lead.contactId))
+    if (!identity.ok || !same) return { ...waiting, motivo: "identidade_divergente" }
     const ctx = await systemCompanyContext(companyId, LEAD_ADS_ACTOR)
     if (!ctx) return waiting
-    await holdReceipt(receipt)
-    const refused = await completeClient(ctx, identity.client!, mapped.pessoa, camposPendentes)
-    const invalid = mapped.itens.filter((item) => item.situacao === "invalido").map((item) => item.destino)
-    return { pendentes: camposPendentes.filter((label) => refused.includes(label) || invalid.includes(label) || (CONTACT_LABELS.includes(label) && !identity.contactId)), motivo: null }
+    const current = respostas.filter((item) => item.situacao !== "vazio" && fichaPendente.some(({ pergunta }) => pergunta === item.pergunta))
+    // Última conferência antes de gravar: a reserva e o prazo ainda valem depois da consulta à Meta.
+    const now = at()
+    const held = await MarketingMetaReceipt.updateOne(await heldReceipt(receipt, now), { $set: { proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) } })
+    if (held.matchedCount === 0) throw new LostReceiptError()
+    const saved = await completeRecord(ctx, { lead, identity, pessoa, pendentes: current.filter((item) => item.situacao === "aplicado").map(toPending) })
+    const own = { _id: receipt._id, companyId: receipt.companyId }
+    if (saved.contactId) {
+        await Lead.updateOne({ $and: [survivor, { contactId: null }] }, { $set: { contactId: saved.contactId }, _auditContext: createAuditContext(LEAD_ADS_ACTOR.id) })
+        await MarketingMetaReceipt.updateOne({ ...own, contactId: null }, { $set: { contactId: saved.contactId } })
+    }
+    if (saved.client) await MarketingMetaReceipt.updateOne({ ...own, clientId: null }, { $set: { clientId: saved.client._id } })
+    const pendentes = current.filter((item) => item.situacao === "invalido" || saved.pendentes.some(({ pergunta }) => pergunta === item.pergunta)).map(toPending)
+    return { fichaPendente: pendentes, camposPendentes: labels(pendentes), motivo: null }
 }
 
 const isOutcome = (value: object): value is Outcome => "retry" in value || "motivo" in value
@@ -185,6 +198,9 @@ async function resumeIfRenewed(receipt: IMarketingMetaReceipt, consulted: IMarke
 
 async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promise<void> {
     let receipt = claimed
+    const started = Date.now()
+    /** A hora de agora: o prazo pode acabar enquanto a Meta responde. */
+    const at = () => new Date(now.getTime() + Date.now() - started)
     const log = loggerFor({ companyId: String(receipt.companyId), module: "marketing" })
     try {
         if (await leadAdsUnavailable(String(receipt.companyId))) return await finish(receipt, { retry: "marketing_indisponivel" }, now)
@@ -195,24 +211,25 @@ async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promis
             if ("estado" in loaded && loaded.estado === "reconexao" && !receipt.leadId) await resumeIfRenewed(receipt, page, loaded.motivo, now)
             return
         }
-        let ficha: { pendentes: string[]; motivo: ReceiptReason | null }
-        if (receipt.leadId) ficha = await completePending(receipt, loaded)
-        else {
-            const resolved = await resolve(receipt, loaded, now)
+        if (!receipt.leadId) {
+            const resolved = await resolve(receipt, loaded, at)
             if (isOutcome(resolved)) return await finish(receipt, resolved, now)
             countOpportunity(receipt, resolved.criado, new Date())
-            ficha = { pendentes: resolved.pendentes, motivo: null }
-            receipt = (await MarketingMetaReceipt.findOne({ _id: receipt._id, companyId: receipt.companyId }).lean()) as IMarketingMetaReceipt
+            receipt = { ...receipt, leadId: resolved.leadId }
+            const settled = (await MarketingMetaReceipt.findOne({ _id: receipt._id, companyId: receipt.companyId }).lean()) as IMarketingMetaReceipt | null
+            receipt = { ...receipt, ...settled, token: claimed.token }
         }
-        const saved = { camposPendentes: ficha.pendentes, motivo: ficha.motivo }
+        const ficha = await completePending(receipt, loaded, at)
+        // Gravado já: o que a origem encontrar pela frente não desfaz o que a ficha recebeu.
+        await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: ficha })
         if (receipt.origemPendente && loaded.provaPendente) {
             // A oportunidade já está no funil; a autorização espera a Meta confirmar o texto da caixa.
-            await release(receipt, { ...saved, proximaEm: nextAttempt(receipt.tentativas, now) })
+            await release(receipt, { ...ficha, proximaEm: nextAttempt(receipt.tentativas, now) })
             return
         }
-        const manterId = ficha.pendentes.length > 0
-        if (receipt.origemPendente) await associateSubmission({ receipt, form: loaded.form, paginaNome: loaded.page.nome, leadgenId: loaded.leadgenId, submission: loaded.submission, manterId }, now)
-        await release(receipt, { ...saved, tentativas: 0, ...(manterId ? {} : { leadgenId: null }) })
+        const manterId = ficha.fichaPendente.length > 0
+        if (receipt.origemPendente) await associateSubmission({ receipt, form: loaded.form, paginaNome: loaded.page.nome, leadgenId: loaded.leadgenId, submission: loaded.submission, manterId }, at())
+        await release(receipt, { ...ficha, tentativas: 0, ...(manterId ? {} : { leadgenId: null }) })
         log.info({ recebimentoId: String(receipt._id), leadId: String(receipt.leadId), criado: receipt.criado }, "[lead-ads] Recebimento concluído")
     } catch (error) {
         if (error instanceof LostReceiptError) return
@@ -226,7 +243,7 @@ async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promis
 
 /** Acabou o prazo de recuperação ou o do controle de repetição. */
 export async function expireReceipts(now = new Date()): Promise<number> {
-    const due = { $and: [{ leadgenId: { $ne: null }, gravandoAte: { $not: { $gt: now } } }, overdueReceipts(await getRetentionPolicy(), now)] }
+    const due = { $and: [{ leadgenId: { $ne: null } }, overdueReceipts(await getRetentionPolicy(), now)] }
     const cleared = { leadgenId: null, proximaEm: null, token: null, origemPendente: false }
     const expired = await MarketingMetaReceipt.updateMany({ ...due, leadId: null }, { $set: { ...cleared, estado: "expirado", motivo: "prazo_encerrado", camposPendentes: [], resolvidaEm: now } })
     for (let i = 0; i < expired.modifiedCount; i++) countPending(null, "prazo_encerrado")
