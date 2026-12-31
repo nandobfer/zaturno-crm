@@ -4,6 +4,7 @@ import type { ILead } from "@/lib/db/models/Lead"
 import type { IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import type { IConversionAuthorization } from "@/lib/db/models/MarketingConversion"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES, type ConsentPurpose } from "../../constants"
@@ -91,6 +92,8 @@ export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "c
     const conversation = message ? ((await Conversation.findOne({ _id: message.conversationId, companyId }, "contactId", { session }).lean()) as { contactId: Types.ObjectId } | null) : null
     const interacao = (await MarketingInteraction.findOne({ companyId, leadId: lead._id, natureza: "aquisicao", $and: visibleInteractions(policy, now) }, null, { session, sort: { ocorridaEm: 1 } }).lean()) as IMarketingInteraction | null
     const forms = [lead.submissaoOrigemId, ...(lead.submissoesAbsorvidas ?? []), ...(await MarketingInteraction.distinct("web.submissaoId", { companyId, leadId: lead._id, "web.submissaoId": { $type: "objectId" } }, { session }))]
+    // Lead aberto por um formulário da Meta (ZC-96): não há mensagem, a associação pendente fica no recebimento.
+    const formularioPendente = Boolean(await MarketingMetaReceipt.exists({ companyId, leadId: lead._id, criado: true, origemPendente: true }).session(session ?? null))
     // Fontes que divergem não são resolvidas por escolha: o contato fica sem identificação.
     const candidates = new Map([lead.contactId, conversation?.contactId, interacao?.contactId].filter((id): id is Types.ObjectId => Boolean(id)).map((id) => [String(id), id]))
     const contactId = candidates.size === 1 ? [...candidates.values()][0]! : null
@@ -99,6 +102,6 @@ export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "c
         consents: contactId ? await loadConsents(String(companyId), contactId, undefined, session) : [],
         submissoes: new Set(forms.filter(Boolean).map(String)),
         interacao: contactId ? interacao : null,
-        origemPendente: message?.marketing?.estado === "pendente" || (await isFormOriginPending(lead, session)),
+        origemPendente: message?.marketing?.estado === "pendente" || formularioPendente || (await isFormOriginPending(lead, session)),
     }
 }

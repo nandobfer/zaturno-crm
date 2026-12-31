@@ -3,7 +3,31 @@ import { DELIVERY_STATUSES, IMPEDIMENTS, type DeliveryStatus, type Impediment } 
 import { DELIVERY_MODES, type DeliveryMode } from "@/features/marketing/conversions/destination-contract"
 import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta/constants"
 import { PIXEL_KEY_STATES, type PixelKeyState } from "@/features/marketing/conversions/destinations/meta-web/constants"
+import { SEND_REASON_CODES, SEND_WARNING_CODES, type SendReason as GoogleSendReason, type SendWarning } from "@/features/marketing/google-ads/constants"
 import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
+
+/** Estado próprio do Google Ads (ZC-98). Os avisos e o motivo são códigos fixos, nunca o texto devolvido pelo Google. */
+export interface IGoogleDelivery {
+    contaId: string
+    acaoId: string
+    /** Vínculo usado, resolvido pela origem na avaliação. */
+    mapeamentoId: Types.ObjectId | null
+    configuracao: number | null
+    /** Último lote que levou este item. */
+    requestId: Types.ObjectId | null
+    posicao: number | null
+    motivo: GoogleSendReason | null
+    avisos: SendWarning[]
+    /** Falhas seguidas; volta a zero quando uma pessoa pede uma nova tentativa. */
+    falhas: number
+    /** Tamanho máximo do próximo lote, reduzido para isolar um item recusado. */
+    loteMaximo: number | null
+    ultimaEm: Date | null
+    /** Início da tentativa que está num lote. */
+    tentativaEm: Date | null
+    /** Quem pediu a validação avulsa: o acesso dela é conferido de novo antes da chamada. */
+    solicitadoPor: string | null
+}
 
 /** Processamento de uma revisão em um destino e modo (`marketing_conversion_deliveries`, ZC-95). `marketing` é a fila. */
 export interface IMarketingConversionDelivery {
@@ -15,7 +39,7 @@ export interface IMarketingConversionDelivery {
     modo: DeliveryMode
     /** Conector do vínculo externo (ZC-99). Registros da ZC-100 anteriores ao campo não o têm: são da Meta Ads — WhatsApp. */
     canal: string | null
-    /** Vínculo externo, na coleção do canal; `null` = avaliação local. */
+    /** Vínculo externo da Meta, na coleção do canal; `null` = avaliação local ou Google Ads. */
     conexaoId: Types.ObjectId | null
     /** Nome do evento na plataforma, congelado quando o fato aconteceu. */
     eventoMeta: string | null
@@ -29,7 +53,27 @@ export interface IMarketingConversionDelivery {
     criadaEm: Date
     concluidaEm: Date | null
     marketing: QueueMarker
+    google?: IGoogleDelivery | null
 }
+
+const googleSchema = new Schema<IGoogleDelivery>(
+    {
+        contaId: { type: String, required: true },
+        acaoId: { type: String, required: true },
+        mapeamentoId: { type: Schema.Types.ObjectId, ref: "MarketingGoogleMapping", default: null },
+        configuracao: { type: Number, default: null },
+        requestId: { type: Schema.Types.ObjectId, ref: "MarketingGoogleRequest", default: null },
+        posicao: { type: Number, default: null },
+        motivo: { type: String, enum: [...SEND_REASON_CODES, null], default: null },
+        avisos: { type: [{ type: String, enum: SEND_WARNING_CODES }], default: [] },
+        falhas: { type: Number, default: 0 },
+        loteMaximo: { type: Number, default: null },
+        ultimaEm: { type: Date, default: null },
+        tentativaEm: { type: Date, default: null },
+        solicitadoPor: { type: String, default: null },
+    },
+    { _id: false },
+)
 
 const deliverySchema = new Schema<IMarketingConversionDelivery>(
     {
@@ -49,12 +93,15 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         criadaEm: { type: Date, required: true },
         concluidaEm: { type: Date, default: null },
         marketing: { type: queueMarkerSchema, required: true },
+        google: { type: googleSchema },
     },
     { collection: "marketing_conversion_deliveries" },
 )
 deliverySchema.index({ companyId: 1, conversionId: 1, revisao: 1, destino: 1, modo: 1 }, { unique: true })
 deliverySchema.index({ companyId: 1, conexaoId: 1, situacao: 1 }, { partialFilterExpression: { conexaoId: { $type: "objectId" } } })
 deliverySchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
+
+deliverySchema.index({ companyId: 1, "google.acaoId": 1, criadaEm: -1 }, { partialFilterExpression: { "google.acaoId": { $type: "string" } } })
 
 export const MarketingConversionDelivery: Model<IMarketingConversionDelivery> =
     (mongoose.models.MarketingConversionDelivery as Model<IMarketingConversionDelivery>) || mongoose.model<IMarketingConversionDelivery>("MarketingConversionDelivery", deliverySchema)

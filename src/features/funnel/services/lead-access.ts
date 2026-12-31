@@ -53,7 +53,7 @@ export async function recordLeadEvent({ em: when, venda, ...input }: LeadEventIn
 
 /** Eventos de tempo real do funil (depois de persistir e auditar). */
 export async function publishLeadMoved(lead: Pick<ILead, "_id" | "companyId" | "filialId" | "etapa" | "ordem" | "responsavelId">) {
-    await publishCompanyEvent({
+    return publishCompanyEvent({
         companyId: String(lead.companyId),
         filialId: lead.filialId ? String(lead.filialId) : null,
         event: "lead-moved",

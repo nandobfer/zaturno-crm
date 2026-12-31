@@ -44,6 +44,10 @@ export interface IMarketingInteraction {
     campanha: IMarketingReference | null
     conjunto: IMarketingReference | null
     anuncio: IMarketingReference | null
+    /** Só nos formulários da Meta (ZC-96): o nosso cadastro do formulário, a página e a plataforma informada pela Meta. */
+    formulario?: IMarketingReference | null
+    pagina?: string | null
+    plataforma?: string | null
     ocorridaEm: Date
     recebidaEm: Date
     processadaEm: Date
@@ -92,6 +96,9 @@ const interactionSchema = new Schema<IMarketingInteraction>(
         campanha: { type: referenceSchema, default: null },
         conjunto: { type: referenceSchema, default: null },
         anuncio: { type: referenceSchema, default: null },
+        formulario: { type: referenceSchema, default: undefined },
+        pagina: { type: String },
+        plataforma: { type: String },
         ocorridaEm: { type: Date, required: true },
         recebidaEm: { type: Date, required: true },
         processadaEm: { type: Date, required: true },
@@ -112,6 +119,7 @@ interactionSchema.index({ companyId: 1, contactId: 1 })
 interactionSchema.index({ companyId: 1, consentId: 1 })
 interactionSchema.index({ companyId: 1, classificacao: 1, natureza: 1, leadId: 1 })
 interactionSchema.index({ companyId: 1, "campanha.id": 1 }, { partialFilterExpression: { "campanha.id": { $type: "string" } } })
+interactionSchema.index({ companyId: 1, "formulario.id": 1 }, { partialFilterExpression: { "formulario.id": { $type: "string" } } })
 interactionSchema.index({ companyId: 1, "campanha.nome": 1 }, { partialFilterExpression: { "campanha.nome": { $type: "string" } } })
 interactionSchema.index({ companyId: 1, "web.visitaId": 1, leadId: 1 }, { partialFilterExpression: { "web.visitaId": { $type: "string" } } })
 interactionSchema.index({ venceEm: 1 })

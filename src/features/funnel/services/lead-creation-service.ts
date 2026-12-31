@@ -1,4 +1,4 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { inTransaction } from "@/lib/db/transaction"
@@ -13,12 +13,12 @@ import { recordLeadEvent } from "./lead-access"
 /**
  * ÚNICO ponto do CRM que cria lead (um teste garante). Origens: entrada de mensagem
  * (`inbound`), criação manual (`manual`), importação (`importacao`) e envio de campanha
- * (`campanha`, evento `campaign.recipient`). Idempotente: com lead em andamento para o cliente (ou para o contato
+ * (`campanha`, evento `campaign.recipient`) e formulário da Meta (`meta_lead_ads`, ZC-96). Idempotente: com lead em andamento para o cliente (ou para o contato
  * sem cliente), devolve o existente em vez de duplicar — inclusive na corrida (índice único).
  */
 
 /** `garimpeiro`: empresa trazida pelo Agente Garimpeiro (ZC-50), na coluna de destino configurada. */
-export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha" | "garimpeiro" | "formulario"
+export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha" | "garimpeiro" | "formulario" | "meta_lead_ads"
 
 export interface CreateLeadInput {
     companyId: string
@@ -43,6 +43,8 @@ export interface CreateLeadInput {
     /** Usuário que criou; `null` = sistema (entrada de mensagem). */
     userId: string | null
     authId?: string
+    /** Gravação que só vale junto com o lead NOVO, na mesma transação: se lançar, o lead não é criado. */
+    juntoCom?: (lead: ILead, session: ClientSession | undefined) => Promise<void>
 }
 
 export interface CreateLeadResult {
@@ -106,6 +108,7 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
             doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
             const saved = (await doc.save({ session })).toObject() as ILead
             await recordLeadEvent({ companyId: input.companyId, leadId: saved._id, tipo: "criacao", de: null, para: saved.etapa, caminho: input.origem, userId: input.userId, em: now }, session)
+            await input.juntoCom?.(saved, session)
             return saved
         })
     } catch (error) {

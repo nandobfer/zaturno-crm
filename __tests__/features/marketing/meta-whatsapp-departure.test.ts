@@ -24,6 +24,7 @@ vi.mock('@/lib/db/models/MarketingConsent', () => ({
 }))
 vi.mock('@/lib/db/models/MarketingWebManifestation', () => ({ MarketingWebManifestation: { updateOne: async () => ({}) } }))
 vi.mock('@/features/marketing/sites/services/web-privacy', () => ({ blockSharing: vi.fn(), discardByManifestation: vi.fn(), discardWebOrigins: vi.fn() }))
+vi.mock('@/lib/db/models/Contact', () => ({ Contact: { updateOne: async () => ({}) } }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ select: () => ({ lean: async () => [] }), lean: async () => [] }), countDocuments: async () => 0, exists: async () => null } }))
 vi.mock('@/features/company-plan/services/company-plan-service', () => ({ getCompanyPlanContext: async () => ({ resolved: { plano: {} } }) }))

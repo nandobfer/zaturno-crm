@@ -40,18 +40,20 @@ export const DEFINITION_STATUS_LABELS: Record<DefinitionStatus, string> = { ativ
 
 /**
  * Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`, só destinos externos, como
- * `aguardando` (falta comprovar o canal), `expirado` (passou do prazo da plataforma) e `incerto` (ela pode ter recebido).
+ * `aguardando` (depende de comprovação, prazo ou nova tentativa), `expirado` (passou do prazo da plataforma) e `incerto` (ela pode ter recebido).
  */
-export const DELIVERY_STATUSES = ["pendente", "aguardando", "simulado", "validado", "enviado", "aceito", "processado", "atribuido", "bloqueado", "expirado", "incerto", "falha", "cancelado", "substituido"] as const
+export const DELIVERY_STATUSES = ["pendente", "aguardando", "simulado", "validado", "enviado", "aceito", "processando", "processado", "processado_avisos", "atribuido", "bloqueado", "expirado", "incerto", "falha", "cancelado", "substituido"] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
     pendente: "Pendente",
-    aguardando: "Aguardando comprovação",
+    aguardando: "Aguardando",
     simulado: "Simulado",
     validado: "Validado",
     enviado: "Enviado",
     aceito: "Recebido pela plataforma",
+    processando: "Em processamento",
     processado: "Processado",
+    processado_avisos: "Processado com avisos",
     atribuido: "Atribuído",
     bloqueado: "Bloqueado",
     expirado: "Prazo encerrado",
@@ -73,6 +75,19 @@ export const IMPEDIMENTS = [
     "autorizacao_em_conflito",
     "autorizacao_encerrada",
     "autorizacao_expirada",
+    // Google Ads (ZC-98).
+    "conexao_indisponivel",
+    "envio_pausado",
+    "vinculo_alterado",
+    "autoridade_ausente",
+    "origem_fora_do_vinculo",
+    "origem_ambigua",
+    "sinais_insuficientes",
+    "contagem_incompativel",
+    "termos_pendentes",
+    "clique_fora_da_janela",
+    "enviada_por_unificada",
+    "envio_incerto",
     // Destinos externos (ZC-100).
     "sem_comprovacao",
     "outro_canal",
@@ -123,6 +138,18 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     autorizacao_em_conflito: "Há manifestações divergentes do contato: registre uma nova.",
     autorizacao_encerrada: "A autorização do contato foi encerrada.",
     autorizacao_expirada: "A autorização do contato expirou.",
+    conexao_indisponivel: "A conexão com o Google precisa ser refeita em Configurações › Marketing › Google Ads.",
+    envio_pausado: "O vínculo deste evento com o Google Ads está pausado.",
+    vinculo_alterado: "O vínculo mudou de conta ou de ação depois deste acontecimento.",
+    autoridade_ausente: "Quem ativou ou pediu este envio não tem mais permissão para isso. Outra pessoa autorizada precisa refazer a ação.",
+    origem_fora_do_vinculo: "A oportunidade não veio da origem escolhida neste vínculo.",
+    origem_ambigua: "A oportunidade tem visitas de origens ligadas a contas diferentes. Revise os vínculos deste evento.",
+    sinais_insuficientes: "Não há clique do Google nem dado do contato autorizado e suficiente para o envio.",
+    contagem_incompativel: "A ação conta uma conversão por clique e este tipo de clique exige contar todas. Ajuste a ação no Google Ads.",
+    termos_pendentes: "Sem clique do Google, o envio depende do telefone do contato, que a conta do Google Ads não aceita. Ative as conversões otimizadas para leads no Google Ads e atualize as contas.",
+    clique_fora_da_janela: "Passou o prazo do Google para associar este acontecimento ao clique.",
+    enviada_por_unificada: "Este marco já foi enviado por outra oportunidade que foi unificada com esta.",
+    envio_incerto: "O Google pode já ter recebido este marco. Confira antes de enviar de novo.",
     sem_comprovacao: "Falta comprovar em qual conversa do WhatsApp o resultado aconteceu.",
     outro_canal: "O resultado aconteceu fora do WhatsApp.",
     canal_incompativel: "A conversa é do WhatsApp Web, que não informa a origem do anúncio.",

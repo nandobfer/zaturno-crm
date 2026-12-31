@@ -246,8 +246,8 @@ export const PERMISSION_TREE = [
             {
                 id: "marketing-envios",
                 label: "Envios publicitários",
-                scopes: ["filial"],
-                children: [{ key: "marketing.manage_sends", label: "Comprovar conversões e testar, ativar, pausar e reprocessar os envios a plataformas de anúncios", sensitive: true }],
+                scopes: ["filial", "carteira"],
+                children: [{ key: "marketing.manage_sends", label: "Comprovar conversões e testar, validar, ativar, pausar e reprocessar os envios a plataformas de anúncios (ativar o Google Ads exige acesso a todas as filiais e carteiras)", sensitive: true }],
             },
         ],
     },

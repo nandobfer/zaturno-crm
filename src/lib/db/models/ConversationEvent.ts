@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
+import { personIdOrNull } from "@/lib/db/person-id"
 
 /**
  * Pílulas da linha do tempo (`conversation_events`), intercaladas com as mensagens por data. As
@@ -47,7 +48,7 @@ const conversationEventSchema = new Schema<IConversationEvent>(
         conversationId: { type: Schema.Types.ObjectId, ref: "Conversation", required: true },
         tipo: { type: String, enum: CONVERSATION_EVENT_TYPES, required: true },
         dados: { type: Schema.Types.Mixed, default: {} },
-        userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        userId: { type: Schema.Types.ObjectId, ref: "User", default: null, set: personIdOrNull },
         em: { type: Date, default: Date.now },
     },
     { collection: "conversation_events" },

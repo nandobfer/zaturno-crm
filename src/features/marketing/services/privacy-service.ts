@@ -1,17 +1,20 @@
 import { Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
+import { Contact } from "@/lib/db/models/Contact"
 import { Conversation } from "@/lib/db/models/Conversation"
 import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
+import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { Message } from "@/lib/db/models/Message"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { CONSENT_PURPOSES } from "../constants"
 import type { ContactPrivacyDto, PrivacyErasureDto } from "../types"
 import { countContactConversions, eraseConversions } from "../conversions/services/conversion-privacy"
+import { keepPendingLinks } from "../meta-lead-ads/services/pending-links"
 import { assertMarketing, findMarketingContact } from "./access"
 import { endAuthorizations, publishContactLeads } from "./consent-service"
 import { refreshLeadOrigin, toInteractionDto, visibleInteractions } from "./journey-query"
@@ -38,7 +41,7 @@ export async function getContactPrivacy(ctx: CompanyContext, contactId: string, 
 
 /**
  * Elimina os dados publicitários do contato: interações, evidências, conversões (com os fatos ainda na
- * fila) e o contexto do anúncio nas mensagens. As autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações, propostas e
+ * fila), o contexto do anúncio nas mensagens e o id das submissões de formulário. As autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações, propostas e
  * campanhas não mudam.
  */
 export async function eraseContactMarketing(ctx: CompanyContext, contactId: string, now = new Date()): Promise<PrivacyErasureDto> {
@@ -59,6 +62,10 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         await Message.updateMany({ ...messages, "conteudo.origemAnuncio": { $exists: true } }, { $unset: { "conteudo.origemAnuncio": "" } }, { session })
         // Em qualquer estado; o resto do controle fica, para a associação pendente ainda registrar a oportunidade.
         await Message.updateMany({ ...messages, "marketing.estado": { $exists: true } }, { $set: { "marketing.origem": null, "marketing.evidencia": null } }, { session })
+        // Formulários da Meta (ZC-96): a associação pendente não grava mais nada e o id da submissão sai.
+        await MarketingMetaReceipt.updateMany(where, { $set: { origemPendente: false, leadgenId: null, camposPendentes: [], fichaPendente: [], proximaEm: null, token: null } }, { session })
+        await keepPendingLinks(where, now, session)
+        await Contact.updateOne({ _id: contact._id, companyId: company }, { $set: { marketingEliminadoEm: now } }, { session })
         const leads: ILead[] = []
         for (const id of leadIds) {
             const lead = await refreshLeadOrigin(ctx.companyId, id as Types.ObjectId, { session, now, policy })

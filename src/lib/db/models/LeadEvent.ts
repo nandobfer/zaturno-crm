@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
+import { personIdOrNull } from "@/lib/db/person-id"
 import { queueMarkerFields, type QueueMarker } from "@/features/marketing/conversions/marker"
 import { LEAD_EVENT_PATHS, LEAD_EVENT_TYPES, type LeadEventPath, type LeadEventType } from "@/features/funnel/constants"
 
@@ -38,7 +39,7 @@ const leadEventSchema = new Schema<ILeadEvent>(
         de: { type: String, default: null },
         para: { type: String, default: null },
         caminho: { type: String, enum: LEAD_EVENT_PATHS, required: true },
-        userId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        userId: { type: Schema.Types.ObjectId, ref: "User", default: null, set: personIdOrNull },
         justificativa: { type: String, default: null },
         em: { type: Date, default: Date.now },
         marketing: {

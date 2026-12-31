@@ -29,6 +29,7 @@ export interface FunnelFilters {
     /** Origem publicitária (ZC-93), independente da campanha interna. */
     origem: string
     campanhaPub: string
+    formularioPub: string
     interacao: string
     ordenar: string
     etapa: string[]
@@ -59,6 +60,7 @@ export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
     encerrada: "",
     origem: "",
     campanhaPub: "",
+    formularioPub: "",
     interacao: "",
     ordenar: "ordem",
     etapa: [],
@@ -90,6 +92,7 @@ function marketingParams(filters: FunnelFilters): MarketingLeadFilter {
     return {
         origemMarketing: (filters.origem || undefined) as MarketingLeadFilter["origemMarketing"],
         campanhaMarketing: filters.campanhaPub || undefined,
+        formularioMarketing: filters.formularioPub || undefined,
         tipoInteracao: (filters.interacao || undefined) as MarketingLeadFilter["tipoInteracao"],
     }
 }

@@ -51,6 +51,8 @@ export const PUBLIC_ROUTE_PATTERNS = [
     "/api/mcp",
     "/api/routines/(.*)",
     "/api/webhooks/meta",
+    // Formulários instantâneos da Meta (ZC-96): webhook de Página, autenticado pela assinatura do app.
+    "/api/webhooks/meta-lead-ads",
     // WhatsApp Web (ZC-47): um webhook por instância, autenticado pelo segredo da instância (id = ObjectId).
     "/api/webhooks/whatsapp-web/[a-f0-9]{24}",
     "/api/engramind/webhook",

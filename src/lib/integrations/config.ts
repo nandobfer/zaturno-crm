@@ -73,11 +73,13 @@ export type IntegrationConfigMap = {
         zaturnoAppId?: string
         sdkVersion: string
         embeddedSignupConfigId?: string
+        leadAdsConfigId?: string
         webhookVerifyToken?: string
         zaturnoAppSecret?: string
+        leadAdsVerifyToken?: string
     }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
-    marketing: Record<string, never>
+    marketing: { googleAdsClientId?: string; googleAdsClientSecret?: string }
     engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string; garimpeiroAgentToken?: string }
     tema: Record<string, never>
     planos: Record<string, never>

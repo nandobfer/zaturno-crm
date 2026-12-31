@@ -4,20 +4,15 @@ import { User } from "@/lib/db/models/User"
 import { Company } from "@/lib/db/models/Company"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import {
-    buildAuthContext,
     buildCompanyContext,
     type AuthContext,
-    type AuthUserRow,
     type CompanyContext,
     type CompanySummary,
 } from "./context"
 import { AuthorizationError } from "./errors"
-import { getAccessControl } from "./access"
-import { parseCrmAssignment } from "./assignment"
+import { authContextOf } from "./profile-context"
 import { getSessionAuthId } from "./session"
 import { currentTokenPrincipal } from "./token-principal-store"
-import { expandRegionalLinks } from "./regional-links"
-import { withCompanyRoles } from "./company-roles"
 import { assertTermsAccepted } from "./terms"
 import { assertCompanySetupDone } from "./company-setup"
 import {
@@ -52,25 +47,7 @@ async function loadRealAuthContext(): Promise<AuthContext | null> {
     const profile = await loadProfile(authId)
     if (!profile || profile.ativo === false) return null
 
-    const assignment = parseCrmAssignment(profile.atribuicao)
-    const { roles } = await getAccessControl().load(authId, assignment)
-    const row: AuthUserRow = {
-        _id: profile._id,
-        authId,
-        nome: profile.nome,
-        email: profile.email,
-        ativo: profile.ativo,
-        cargos: roles,
-        // Regionais viram filiais aqui (ponto único): o escopo `filial` já cobre o resto.
-        // Perfis por empresa (ZC-17) carregados junto: o contexto da empresa troca os globais por eles.
-        empresas: await withCompanyRoles(await expandRegionalLinks(assignment.extra?.empresas ?? [])),
-        ultimaEmpresaId: profile.ultimaEmpresaId ? String(profile.ultimaEmpresaId) : null,
-        fotoKey: profile.fotoKey ?? "",
-        telefone: profile.telefone ?? "",
-        aceiteTermosVersao: profile.aceiteTermos?.versao ?? null,
-        empresaPendente: profile.empresaPendente === true,
-    }
-    return buildAuthContext(row)
+    return authContextOf(profile, authId)
 }
 
 export interface AuthResolution {

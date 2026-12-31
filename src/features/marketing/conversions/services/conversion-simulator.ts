@@ -3,11 +3,10 @@ import { inTransaction } from "@/lib/db/transaction"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
-import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
+import { MarketingConversionAttempt, type IMarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import { LOCAL_CONNECTOR, type DestinationOutcome } from "../destination-contract"
-import type { SendReason } from "../destinations/meta-whatsapp/constants"
 import type { MarketingAvailability } from "./availability"
 import { toAuthorization } from "./conversion-eligibility"
 import { buildDeliveryRequest, evaluateForDestination } from "./delivery-request"
@@ -64,7 +63,7 @@ export function simulateDelivery(claimed: IMarketingConversionDelivery, token: s
 }
 
 /** Uma linha por execução; falha guarda só o resultado, nunca o erro. */
-export async function recordAttempt(delivery: IMarketingConversionDelivery, resultado: IMarketingConversionDelivery["situacao"], policy: RetentionPolicy, now: Date, session?: ClientSession, motivo: SendReason | null = null): Promise<void> {
+export async function recordAttempt(delivery: IMarketingConversionDelivery, resultado: IMarketingConversionDelivery["situacao"], policy: RetentionPolicy, now: Date, session?: ClientSession, motivo: IMarketingConversionAttempt["motivo"] = null): Promise<void> {
     const expiry = newExpiry(policy, "retencaoEvidencias", now)
     await MarketingConversionAttempt.create(
         [{ companyId: delivery.companyId, conversionId: delivery.conversionId, deliveryId: delivery._id, revisao: delivery.revisao, numero: (delivery.marketing.tentativas ?? 0) + 1, resultado, motivo, em: now, politicaVersao: expiry.versao, venceEm: expiry.venceEm }],
