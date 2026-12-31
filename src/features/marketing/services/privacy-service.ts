@@ -13,6 +13,7 @@ import { recordAudit } from "@/lib/audit/record"
 import { CONSENT_PURPOSES } from "../constants"
 import type { ContactPrivacyDto, PrivacyErasureDto } from "../types"
 import { countContactConversions, eraseConversions } from "../conversions/services/conversion-privacy"
+import { keepPendingLinks } from "../meta-lead-ads/services/pending-links"
 import { assertMarketing, findMarketingContact } from "./access"
 import { endAuthorizations, publishContactLeads } from "./consent-service"
 import { refreshLeadOrigin, toInteractionDto, visibleInteractions } from "./journey-query"
@@ -60,6 +61,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         await Message.updateMany({ ...messages, "marketing.estado": { $exists: true } }, { $set: { "marketing.origem": null, "marketing.evidencia": null } }, { session })
         // Formulários da Meta (ZC-96): a associação pendente não grava mais nada e o id da submissão sai.
         await MarketingMetaReceipt.updateMany(where, { $set: { origemPendente: false, leadgenId: null, camposPendentes: [], fichaPendente: [], proximaEm: null, token: null } }, { session })
+        await keepPendingLinks(where, now, session)
         await Contact.updateOne({ _id: contact._id, companyId: company }, { $set: { marketingEliminadoEm: now } }, { session })
         const leads: ILead[] = []
         for (const id of leadIds) {

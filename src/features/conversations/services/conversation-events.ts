@@ -1,4 +1,4 @@
-import type { Types } from "mongoose"
+import type { ClientSession, Types } from "mongoose"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 import { ConversationEvent, type ConversationEventType } from "@/lib/db/models/ConversationEvent"
 import { companyConversationChannel, publishCompanyEvent, publishToChannels, userChannel } from "@/lib/pusher/channels"
@@ -6,14 +6,17 @@ import { CONVERSATION_ASSIGNED_EVENT, type ConversationAssignedPayload } from ".
 
 /** Eventos de conversa: pílulas na linha do tempo + tempo real (payload mínimo). */
 
-export async function recordConversationEvent(input: {
+export async function recordConversationEvent({ session, ...input }: {
     companyId: string | Types.ObjectId
     conversationId: string | Types.ObjectId
     tipo: ConversationEventType
     dados?: Record<string, unknown>
     userId?: string | null
+    session?: ClientSession
 }) {
-    await ConversationEvent.create({ ...input, dados: input.dados ?? {}, userId: input.userId ?? null, em: new Date() })
+    const event = { ...input, dados: input.dados ?? {}, userId: input.userId ?? null, em: new Date() }
+    if (session) await ConversationEvent.create([event], { session })
+    else await ConversationEvent.create(event)
 }
 
 const totalUnread = (conversation: Pick<IConversation, "naoLidas">) => (conversation.naoLidas ?? []).reduce((sum, item) => sum + (item.total ?? 0), 0)

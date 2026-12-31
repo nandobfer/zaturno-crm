@@ -44,6 +44,8 @@ export interface IMarketingMetaReceipt {
     configuracaoVersao: number | null
     /** Oportunidade já resolvida, com a origem publicitária ainda por associar. */
     origemPendente: boolean
+    /** Contato vinculado a um cliente por este recebimento, com a carteira e os avisos ainda por concluir. */
+    vinculoContatoId: Types.ObjectId | null
     /** Fim do prazo de recuperação constituído no recebimento e a política em que nasceu (`utils/retention.ts`). */
     expiraEm: Date
     politicaVersao: number
@@ -75,6 +77,7 @@ const receiptSchema = new Schema<IMarketingMetaReceipt>(
         criado: { type: Boolean, default: false },
         configuracaoVersao: { type: Number, default: null },
         origemPendente: { type: Boolean, default: false },
+        vinculoContatoId: { type: Schema.Types.ObjectId, ref: "Contact", default: null },
         expiraEm: { type: Date, required: true },
         politicaVersao: { type: Number, default: 0 },
         apagarEm: { type: Date, required: true },

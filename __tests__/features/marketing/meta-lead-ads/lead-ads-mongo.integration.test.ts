@@ -36,6 +36,7 @@ import { Client } from '@/lib/db/models/Client'
 import { Company } from '@/lib/db/models/Company'
 import { Contact } from '@/lib/db/models/Contact'
 import { Conversation } from '@/lib/db/models/Conversation'
+import { ConversationEvent } from '@/lib/db/models/ConversationEvent'
 import { Lead } from '@/lib/db/models/Lead'
 import { LeadEvent } from '@/lib/db/models/LeadEvent'
 import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
@@ -101,19 +102,47 @@ async function deliver(id: string) {
 
 /** Vínculo que para depois de o contato passar ao cliente: a gravação do lead ou a da conversa falha. */
 async function stopLink(ponto: string) {
+  const seeded = await seedLink()
+  const spy = failOnce(ponto === 'lead' ? Lead : Conversation, ponto === 'lead' ? 'findOneAndUpdate' : 'updateOne')
+  const stopped = await deliver('1')
+  spy.mockRestore()
+  return { ...seeded, stopped }
+}
+
+/** Contato com conversa e sem cliente, e um envio com os dados do cadastro completo. */
+async function seedLink() {
   await seedForm()
   const contact = new Types.ObjectId()
   const conversation = new Types.ObjectId()
   await Contact.collection.insertOne({ _id: contact, companyId, clientId: null, nome: 'Ana', celular: '5541999990000', arquivadoEm: null } as never)
   await Conversation.collection.insertOne({ _id: conversation, companyId, contactId: contact, clientId: null, whatsappNumberId: null, responsavelId: new Types.ObjectId(), filialId: null, naoLidas: [] } as never)
   mocks.read.mockResolvedValue(submission({ ...ANA, cpf: '529.982.247-25', email: 'ana@x.co' }))
-  const spy = vi.spyOn((ponto === 'lead' ? Lead : Conversation) as never, (ponto === 'lead' ? 'findOneAndUpdate' : 'updateOne') as never) as unknown as { mockImplementationOnce: (run: () => never) => unknown; mockRestore: () => void }
-  spy.mockImplementationOnce(() => {
+  return { contact, conversation }
+}
+
+/** A primeira chamada que atende à condição falha; as outras seguem de verdade. */
+function failOnce(target: object, method: string, when: (...args: never[]) => boolean = () => true) {
+  const real = (target as Record<string, (...args: unknown[]) => unknown>)[method]
+  const spy = vi.spyOn(target as never, method as never) as unknown as { mockImplementation: (run: unknown) => unknown; mockRestore: () => void }
+  let failed = false
+  spy.mockImplementation(function (this: unknown, ...args: unknown[]) {
+    if (failed || !when(...(args as never[]))) return real.apply(this, args)
+    failed = true
     throw new Error('rede')
   })
-  const stopped = await deliver('1')
-  spy.mockRestore()
-  return { contact, conversation, stopped }
+  return spy
+}
+
+/** O que a equipe vê do vínculo: a pílula da conversa, o evento do lead e o aviso da conversa já com o cliente. */
+async function linkTrace(conversation: Types.ObjectId, leadId: Types.ObjectId | null) {
+  const { clientId } = (await Conversation.findById(conversation).lean())!
+  const updated = mocks.company.mock.calls.map(([call]) => call).filter((call) => call.event === 'conversation-updated' && call.payload.conversationId === String(conversation) && clientId && call.payload.clientId === String(clientId))
+  return {
+    vinculada: Boolean(clientId),
+    pilulas: await ConversationEvent.countDocuments({ companyId, conversationId: conversation, tipo: 'vinculada' }),
+    eventos: await LeadEvent.countDocuments({ companyId, leadId, tipo: 'vinculo' }),
+    avisou: updated.length > 0,
+  }
 }
 
 describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
@@ -131,7 +160,7 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     vi.unstubAllEnvs()
   })
   beforeEach(async () => {
-    for (const model of [Company, Client, Contact, Conversation, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt, MarketingConversion, MarketingConversionDelivery, MarketingEventVersion]) await model.collection.deleteMany({})
+    for (const model of [Company, Client, Contact, Conversation, ConversationEvent, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt, MarketingConversion, MarketingConversionDelivery, MarketingEventVersion]) await model.collection.deleteMany({})
     await Company.collection.insertOne({ _id: companyId, slug: 'acme', nome: 'Acme', ativa: true })
     mocks.eligible.clear()
     mocks.publish.mockReset()
@@ -418,7 +447,64 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
       expect(mocks.policy).not.toBe(FACTORY_POLICY)
       expect((await Lead.findById(stopped.leadId).lean())!.clientId).toBeNull()
       expect(await Conversation.findById(conversation).lean()).toEqual(before)
+      // Os eventos são desfeitos junto: nenhum registro de um vínculo que não aconteceu.
+      expect([await ConversationEvent.countDocuments({ tipo: 'vinculada' }), await LeadEvent.countDocuments({ tipo: { $in: ['vinculo', 'mescla'] } })]).toEqual([0, 0])
     })
+  })
+
+  it.each(['primeira tentativa', 'retomada'])('falha ao gravar o evento do funil (na %s): nada fica pela metade e a tentativa seguinte deixa histórico e aviso', async (momento) => {
+    const eventFails = () => failOnce(LeadEvent, 'create', (input: unknown) => [input].flat().some((item) => (item as { tipo: string }).tipo === 'vinculo'))
+    const { conversation, stopped } = await (async () => {
+      if (momento === 'retomada') {
+        const first = await stopLink('lead')
+        const spy = eventFails()
+        await processReceiptById(first.stopped._id, first.stopped.proximaEm!)
+        spy.mockRestore()
+        return { ...first, stopped: (await MarketingMetaReceipt.findById(first.stopped._id).lean())! }
+      }
+      const seeded = await seedLink()
+      const spy = eventFails()
+      const stopped = await deliver('1')
+      spy.mockRestore()
+      return { ...seeded, stopped }
+    })()
+    expect((await Lead.findById(stopped.leadId).lean())!.clientId).toBeNull()
+    expect(await linkTrace(conversation, stopped.leadId)).toEqual({ vinculada: false, pilulas: 0, eventos: 0, avisou: false })
+
+    await processReceiptById(stopped._id, stopped.proximaEm!)
+    expect(await linkTrace(conversation, stopped.leadId)).toEqual({ vinculada: true, pilulas: 1, eventos: 1, avisou: true })
+    expect(await receiptOf()).toMatchObject({ vinculoContatoId: null, proximaEm: null, leadgenId: null, camposPendentes: [] })
+  })
+
+  it.each([
+    ['primeira tentativa', 'nada'],
+    ['retomada', 'nada'],
+    ['retomada', 'página fora do ar'],
+    ['retomada', 'prazo encerrado'],
+    ['retomada', 'dados eliminados'],
+  ])('falha depois de gravar o vínculo (na %s; em seguida: %s): a carteira e os avisos são concluídos, sem repetir o histórico', async (momento, depois) => {
+    const carteiraFails = () => failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set))
+    const start = momento === 'retomada' ? await stopLink('lead') : null
+    const seeded = start ?? (await seedLink())
+    const spy = carteiraFails()
+    if (start) await processReceiptById(start.stopped._id, start.stopped.proximaEm!)
+    else await deliver('1')
+    spy.mockRestore()
+    const failed = await receiptOf()
+    expect(failed.vinculoContatoId).toEqual(seeded.contact)
+    expect(await linkTrace(seeded.conversation, failed.leadId)).toEqual({ vinculada: true, pilulas: 1, eventos: 1, avisou: false })
+
+    if (depois === 'página fora do ar') await MarketingMetaPage.updateOne({ companyId }, { $set: { estado: 'reconectar' } })
+    if (depois === 'prazo encerrado') await expireReceipts(new Date(failed.expiraEm.getTime() + 1))
+    if (depois === 'dados eliminados') await eraseContactMarketing(ctx, String(seeded.contact))
+    const later = new Date((depois === 'prazo encerrado' ? failed.expiraEm.getTime() : Date.now()) + 86_400_000)
+    await processReceiptById(failed._id, later)
+    expect(await linkTrace(seeded.conversation, failed.leadId)).toEqual({ vinculada: true, pilulas: 1, eventos: 1, avisou: true })
+    expect((await Client.findOne().lean())!.vendedorId).toEqual((await Conversation.findById(seeded.conversation).lean())!.responsavelId)
+    const settled = await receiptOf()
+    expect(settled.vinculoContatoId).toBeNull()
+    // Só a página fora do ar ainda espera pela Meta; nos outros casos o recebimento sai da fila.
+    expect([Boolean(settled.leadgenId), Boolean(settled.proximaEm)]).toEqual(depois === 'página fora do ar' ? [true, true] : [false, false])
   })
 
   it.each(['lead', 'conversa'])('vínculo que para antes de chegar ao lead (falha em: %s) é concluído na retomada, sem outra oportunidade', async (ponto) => {

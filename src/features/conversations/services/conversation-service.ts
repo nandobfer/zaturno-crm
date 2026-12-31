@@ -16,6 +16,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { findScopedClient } from "@/features/clients/services/client-access"
 import { registerClient } from "@/features/clients/services/client-service"
 import { applyOptOut } from "@/features/whatsapp/services/opt-out-service"
+import { publishLeadMoved } from "@/features/funnel/services/lead-access"
 import { onOptOut } from "@/features/funnel/services/lead-automation"
 import { findOpenLead } from "@/features/funnel/services/lead-creation-service"
 import { attachContactLeadToClient } from "@/features/funnel/services/lead-link-service"
@@ -206,7 +207,7 @@ export async function linkContact(
 
     const claimNew = async (created: Pick<IClient, "_id" | "filialId">, session?: ClientSession) => {
         await claimContact(created, true, session)
-        await options.juntoCom?.(session)
+        await options.juntoCom?.(session, contact._id)
     }
 
     // Cadastro rápido: cliente e vínculo são gravados juntos, para o vínculo recusado não deixar o cliente para trás.
@@ -238,11 +239,12 @@ export async function linkContact(
             }
             // Autorizações e jornada seguem o contato que fica, sem valer além do que cada um autorizou (ZC-93).
             await mergeContactMarketing(ctx.companyId, contact._id, existing._id, session)
-            await options.juntoCom?.(session)
+            await options.juntoCom?.(session, existing._id)
         })
     } else if (!novo) {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
-        await writeWith(options.juntoCom, (options) => claimContact(client, !hasPrincipal, options?.session))
+        const { juntoCom } = options
+        await writeWith(juntoCom && ((session) => juntoCom(session, contact._id)), (options) => claimContact(client, !hasPrincipal, options?.session))
     }
     const { leadId, mesclado } = await finishLink(ctx, {
         contactId: contact._id,
@@ -252,6 +254,7 @@ export async function linkContact(
         semCliente: targetConversationIds,
         optOutEm: contact.optOutEm ?? null,
         converter: Boolean(input.converterEmLead),
+        juntoCom: options.juntoCom,
     })
     return { clientId: String(client._id), conversationId: targetConversationIds[0] ? String(targetConversationIds[0]) : null, leadId, leadMesclado: mesclado }
 }
@@ -266,7 +269,7 @@ interface FinishLinkInput {
     semCliente: Types.ObjectId[]
     optOutEm: Date | null
     converter: boolean
-    /** Retomada: conversas e lead passam ao cliente numa transação só, junto com esta conferência. */
+    /** Conversas, lead e os eventos dos dois são gravados numa transação só, junto com esta conferência. */
     juntoCom?: JoinedWrite
 }
 
@@ -274,8 +277,8 @@ interface FinishLinkInput {
 async function finishLink(ctx: CompanyContext, { contactId, targetContactId, client, conversationIds, semCliente, optOutEm, converter, juntoCom }: FinishLinkInput) {
     const linkConversation = (id: Types.ObjectId, session?: ClientSession) =>
         Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } }, { session })
-    const recordLinked = (id: Types.ObjectId) =>
-        recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId })
+    const recordLinked = (id: Types.ObjectId, session?: ClientSession) =>
+        recordConversationEvent({ companyId: ctx.companyId, conversationId: id, tipo: "vinculada", dados: { clientId: String(client._id), razaoSocial: client.razaoSocial }, userId: ctx.auth.userId, session })
     if (!juntoCom) {
         for (const id of semCliente) {
             await linkConversation(id)
@@ -294,13 +297,14 @@ async function finishLink(ctx: CompanyContext, { contactId, targetContactId, cli
         juntoCom:
             juntoCom &&
             (async (session) => {
-                for (const id of semCliente) await linkConversation(id, session)
-                await juntoCom(session)
+                for (const id of semCliente) {
+                    await linkConversation(id, session)
+                    await recordLinked(id, session)
+                }
+                await juntoCom(session, targetContactId)
             }),
     })
-    if (juntoCom) for (const id of semCliente) await recordLinked(id)
     if (optOutPendente) await onOptOut(ctx.companyId, client._id)
-    for (const id of conversationIds) await applyPortfolioOnLink(ctx, id, client)
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,
@@ -311,8 +315,25 @@ async function finishLink(ctx: CompanyContext, { contactId, targetContactId, cli
         antes: { clientId: null },
         depois: { clientId: String(client._id), mesclado: String(targetContactId) !== String(contactId), leadId: leadResult.leadId, leadMesclado: leadResult.mesclado },
     })
+    for (const id of conversationIds) await applyPortfolioOnLink(ctx, id, client)
     for (const id of conversationIds) await publishConversationUpdated((await Conversation.findById(id).lean()) as IConversation)
     return leadResult
+}
+
+/**
+ * Refaz o que vem depois de gravar o vínculo e pode ter se perdido: a carteira e os avisos das conversas e do lead.
+ * Repetir não muda nada nem duplica o histórico, que é gravado junto com o vínculo.
+ */
+export async function settleContactLink(ctx: CompanyContext, contactId: Types.ObjectId): Promise<void> {
+    const contact = await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).select("clientId").lean()
+    const client = contact?.clientId ? ((await Client.findOne({ _id: contact.clientId, companyId: ctx.companyId }).lean()) as IClient | null) : null
+    if (!client) return
+    const linked = { companyId: ctx.companyId, contactId, clientId: client._id }
+    const conversations = (await Conversation.find(linked).select("_id").lean()) as Pick<IConversation, "_id">[]
+    for (const { _id } of conversations) await applyPortfolioOnLink(ctx, _id, client)
+    for (const conversation of (await Conversation.find(linked).lean()) as IConversation[]) await publishConversationUpdated(conversation)
+    const lead = await findOpenLead(ctx.companyId, { clientId: client._id })
+    if (lead) await publishLeadMoved(lead)
 }
 
 /**

@@ -11,7 +11,7 @@ import { decryptSecret } from "@/lib/crypto/secretBox"
 import { runAfterResponse } from "@/lib/after-response"
 import { loggerFor } from "@/lib/logger"
 import { getActiveCustomFields } from "@/features/custom-fields/services/custom-field-service"
-import { resumeContactLink } from "@/features/conversations/services/conversation-service"
+import { resumeContactLink, settleContactLink } from "@/features/conversations/services/conversation-service"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { LEAD_ADS, LEAD_ADS_ACTOR, type ReceiptReason, type ReceiptState } from "../constants"
@@ -24,6 +24,7 @@ import { leadAdsUnavailable, markPageForReconnection } from "./connection-servic
 import { destinationIssue } from "./destination"
 import { publishReceiptsUpdated } from "./events"
 import { associateSubmission, claimsProof } from "./origin"
+import { keepPendingLinks } from "./pending-links"
 import { identifyPerson } from "./person"
 import { completeRecord } from "./record"
 import { countOpportunity, countPending, countRead } from "./telemetry"
@@ -42,6 +43,32 @@ async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<IMar
     const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
     const fresh = await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: null }, { $set: { ...reserve, estado: "processando" }, $inc: { tentativas: 1 } }, DUE).lean()
     return (fresh ?? (await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: { $ne: null } }, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean())) as IMarketingMetaReceipt | null
+}
+
+/**
+ * Conclui a carteira e os avisos de um vínculo já gravado, antes de qualquer outra etapa. Não usa nada da Meta: vale
+ * mesmo com a página fora do ar, o prazo encerrado ou os dados eliminados. Até concluir, a marca mantém na fila.
+ */
+async function settleLinks(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<void> {
+    for (let done = 0; done < LEAD_ADS.lote; done++) {
+        const receipt = (await MarketingMetaReceipt.findOneAndUpdate(
+            { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, vinculoContatoId: { $ne: null } },
+            { $set: { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }, $inc: { tentativas: 1 } },
+            DUE,
+        ).lean()) as IMarketingMetaReceipt | null
+        if (!receipt) return
+        try {
+            const ctx = await systemCompanyContext(String(receipt.companyId), LEAD_ADS_ACTOR)
+            if (ctx) await settleContactLink(ctx, receipt.vinculoContatoId!)
+            await release(receipt, ctx ? { vinculoContatoId: null, proximaEm: receipt.leadgenId ? now : null } : { proximaEm: nextAttempt(receipt.tentativas, now) })
+        } catch (error) {
+            loggerFor({ companyId: String(receipt.companyId), module: "marketing" }).error(
+                { recebimentoId: String(receipt._id), erro: error instanceof Error ? error.name : "desconhecido" },
+                "[lead-ads] Falha ao concluir o vínculo: a rotina tenta de novo",
+            )
+            await release(receipt, { proximaEm: nextAttempt(receipt.tentativas, now) })
+        }
+    }
 }
 
 /** Solta a reserva; `false` = outro executor (ou um cancelamento) já mudou o recebimento. */
@@ -159,9 +186,9 @@ async function completePending(receipt: IMarketingMetaReceipt, loaded: Loaded, a
     if (!ctx) return waiting
     const current = respostas.filter((item) => item.situacao !== "vazio" && fichaPendente.some(({ pergunta }) => pergunta === item.pergunta))
     // Reserva e prazo valem na hora de cada gravação: a limpeza disputa o mesmo recebimento e desfaz quem chega depois.
-    const hold: JoinedWrite = async (session) => {
+    const hold: JoinedWrite = async (session, contatoVinculado) => {
         const now = at()
-        const held = await MarketingMetaReceipt.updateOne(await heldReceipt(receipt, now), { $set: { proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) } }, { session })
+        const held = await MarketingMetaReceipt.updateOne(await heldReceipt(receipt, now), { $set: { proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs), ...(contatoVinculado ? { vinculoContatoId: contatoVinculado } : {}) } }, { session })
         if (held.matchedCount === 0) throw new LostReceiptError()
     }
     await hold(undefined)
@@ -228,7 +255,7 @@ async function processReceipt(claimed: IMarketingMetaReceipt, now: Date): Promis
         }
         const ficha = await completePending(receipt, loaded, at)
         // Gravado já: o que a origem encontrar pela frente não desfaz o que a ficha recebeu.
-        await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: ficha })
+        await MarketingMetaReceipt.updateOne({ _id: receipt._id, companyId: receipt.companyId, token: receipt.token }, { $set: { ...ficha, vinculoContatoId: null } })
         if (receipt.origemPendente && loaded.provaPendente) {
             // A oportunidade já está no funil; a autorização espera a Meta confirmar o texto da caixa.
             await release(receipt, { ...ficha, proximaEm: nextAttempt(receipt.tentativas, now) })
@@ -255,6 +282,7 @@ export async function expireReceipts(now = new Date()): Promise<number> {
     const expired = await MarketingMetaReceipt.updateMany({ ...due, leadId: null }, { $set: { ...cleared, estado: "expirado", motivo: "prazo_encerrado", camposPendentes: [], resolvidaEm: now } })
     for (let i = 0; i < expired.modifiedCount; i++) countPending(null, "prazo_encerrado")
     await MarketingMetaReceipt.updateMany({ ...due, leadId: { $ne: null } }, { $set: cleared })
+    await keepPendingLinks({}, now)
     await MarketingMetaReceipt.deleteMany({ apagarEm: { $lte: now } })
     return expired.modifiedCount
 }
@@ -264,6 +292,7 @@ let running: Promise<number> | null = null
 async function drain(): Promise<number> {
     await dbConnect()
     const deadline = Date.now() + LEAD_ADS.orcamentoMs
+    await settleLinks(new Date())
     let done = 0
     while (done < LEAD_ADS.lote && Date.now() < deadline) {
         const receipt = await claim(new Date())
@@ -283,6 +312,7 @@ export function runLeadAdsQueue(): Promise<number> {
 }
 
 export async function processReceiptById(id: IMarketingMetaReceipt["_id"], now = new Date()): Promise<void> {
+    await settleLinks(now, id)
     const receipt = await claim(now, id)
     if (receipt) await processReceipt(receipt, now)
 }

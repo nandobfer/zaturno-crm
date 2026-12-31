@@ -69,6 +69,7 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead, juntoC
             { $addToSet: { leadsAbsorvidos: { $each: [temp._id, ...(temp.leadsAbsorvidos ?? [])] }, ...(absorbed.length > 0 ? { mensagensAbsorvidas: { $each: absorbed } } : {}) } },
             { session },
         )
+        await recordLeadEvent({ companyId: ctx.companyId, leadId: target._id, tipo: "mescla", de: String(temp._id), para: String(target._id), caminho: "vinculo", userId: ctx.auth.userId }, session)
         await juntoCom?.(session)
         if (target.responsavelId || !temp.responsavelId) return target
         return (await Lead.findOneAndUpdate(
@@ -77,7 +78,6 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead, juntoC
             { returnDocument: "after", session },
         ).lean()) as ILead
     })
-    await recordLeadEvent({ companyId: ctx.companyId, leadId: target._id, tipo: "mescla", de: String(temp._id), para: String(target._id), caminho: "vinculo", userId: ctx.auth.userId })
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,
@@ -106,10 +106,10 @@ async function transfer(ctx: CompanyContext, temp: ILead, input: AttachLeadInput
         ).lean()) as ILead | null
         if (!lead) throw alreadyLinked()
         await linkJourney(ctx.companyId, temp._id, { clientId: input.client._id, contactId: input.targetContactId }, session)
+        await recordLeadEvent({ companyId: ctx.companyId, leadId: temp._id, tipo: "vinculo", de: null, para: String(input.client._id), caminho: "vinculo", userId: ctx.auth.userId }, session)
         await input.juntoCom?.(session)
         return lead
     })
-    await recordLeadEvent({ companyId: ctx.companyId, leadId: temp._id, tipo: "vinculo", de: null, para: String(input.client._id), caminho: "vinculo", userId: ctx.auth.userId })
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,

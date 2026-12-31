@@ -1,8 +1,11 @@
-import type { ClientSession } from "mongoose"
+import type { ClientSession, Types } from "mongoose"
 import { inTransaction } from "./transaction"
 
-/** Gravação ou conferência que só vale junto com outra, na mesma transação: se lançar, nenhuma das duas fica. */
-export type JoinedWrite = (session: ClientSession | undefined) => Promise<void>
+/**
+ * Gravação ou conferência que só vale junto com outra, na mesma transação: se lançar, nenhuma das duas fica. Quando a
+ * outra vincula um contato a um cliente, recebe o contato, para quem precisa retomar o que vem depois do vínculo.
+ */
+export type JoinedWrite = (session: ClientSession | undefined, contatoVinculado?: Types.ObjectId) => Promise<void>
 
 /** Opções da gravação: nenhuma quando ela é feita sozinha. */
 type WriteOptions = [] | [{ session: ClientSession | undefined }]
