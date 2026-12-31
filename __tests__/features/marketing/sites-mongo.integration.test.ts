@@ -36,6 +36,7 @@ import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
 import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
 import { MarketingForm } from '@/lib/db/models/MarketingForm'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
+import { MarketingRateBucket } from '@/lib/db/models/MarketingRateBucket'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
 import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
@@ -504,6 +505,41 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
       await redeemWith(there.comprovante)
       await call(postRevoke, { comprovante: there.comprovante }, { origin: OTHER })
       expect(await MarketingTransfer.countDocuments()).toBe(0)
+    })
+
+    it.each(['destino', 'saída'])('revogação na %s concluída entre a conferência e a reserva: nada é devolvido nem reservado', async (side) => {
+      const [proof, there] = [await consent(), await consentThere()]
+      await send(proof.comprovante)
+      const findOne = MarketingTransfer.findOne.bind(MarketingTransfer)
+      const spy = vi.spyOn(MarketingTransfer, 'findOne').mockImplementationOnce(((filter: object) => ({
+        lean: async () => {
+          const transfer = await findOne(filter).lean()
+          const [comprovante, origin] = side === 'destino' ? [there.comprovante, OTHER] : [proof.comprovante, ORIGIN]
+          expect((await call(postRevoke, { comprovante }, { origin })).status).toBe(202)
+          return transfer
+        },
+      })) as never)
+      try {
+        expect(await redeemWith(there.comprovante)).toEqual({ origem: null, encerrada: true })
+      } finally {
+        spy.mockRestore()
+      }
+      expect(await MarketingTransfer.countDocuments({ resgatadoPor: { $ne: null } })).toBe(0)
+      expect(await MarketingTransfer.countDocuments()).toBe(side === 'destino' ? 1 : 0)
+    })
+
+    it('revogação simultânea ao resgate nunca deixa uma reserva gravada', async () => {
+      for (let round = 0; round < 6; round++) {
+        await MarketingTransfer.deleteMany({})
+        // As voltas somadas passariam do limite de chamadas por minuto.
+        await MarketingRateBucket.deleteMany({})
+        const [proof, there] = [await consent(), await consentThere()]
+        await send(proof.comprovante)
+        const [, revoked] = await Promise.all([redeemWith(there.comprovante), call(postRevoke, { comprovante: there.comprovante }, { origin: OTHER })])
+        expect(revoked.status).toBe(202)
+        expect(await MarketingTransfer.countDocuments({ resgatadoPor: { $ne: null } })).toBe(0)
+        expect((await redeemWith(there.comprovante)).origem).toBeNull()
+      }
     })
 
     it('destino fora do cadastro é recusado; comprovante revogado ou código vencido não entrega nada', async () => {

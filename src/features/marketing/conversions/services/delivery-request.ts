@@ -29,7 +29,7 @@ export interface DeliveryEvaluation {
     attributed: boolean
 }
 
-const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], interacao: null, origemPendente: false }
+const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], submissoes: new Set(), interacao: null, origemPendente: false }
 
 export async function evaluateForDestination(conversion: IMarketingConversion, lead: ILead | null, { capacidades }: Pick<DestinationConnector, "capacidades">, { availability, policy, now, session }: DeliveryContext): Promise<DeliveryEvaluation> {
     const signals = lead ? await loadLeadSignals(lead, policy, now, session) : NO_SIGNALS
