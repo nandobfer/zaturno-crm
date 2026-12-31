@@ -2,6 +2,7 @@ import type { MessageContent } from "@/lib/db/models/Message"
 import { isPersonJid, jidNumber, STATUS_BROADCAST_JID } from "../evolution/constants"
 import type { ParsedMessage } from "../evolution/message"
 import type { NormalizedInbound } from "./normalizer"
+import { separateReference } from "./site-reference"
 
 /**
  * Mensagem do WhatsApp Web (já lida por `parseEvolutionMessage`) → o mesmo `NormalizedInbound` da Meta (ZC-47). Função
@@ -17,6 +18,11 @@ export function isConversationJid(chatJid: string): boolean {
 }
 
 export function normalizeWebInbound(message: ParsedMessage): NormalizedInbound | null {
+    const inbound = normalizeMessage(message)
+    return inbound && separateReference(inbound)
+}
+
+function normalizeMessage(message: ParsedMessage): NormalizedInbound | null {
     if (message.isGroup || !isConversationJid(message.chatJid) || message.ignorable) return null
     const base: MessageContent = message.quotedId ? { citacao: { canalMessageId: message.quotedId } } : {}
     const result = (tipo: NormalizedInbound["tipo"], conteudo: MessageContent, extra: Partial<NormalizedInbound> = {}): NormalizedInbound => ({

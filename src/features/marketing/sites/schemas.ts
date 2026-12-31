@@ -101,6 +101,30 @@ export const visitSchema = z.strictObject({
 })
 export type VisitInput = z.output<typeof visitSchema>
 
+/** Botão de WhatsApp (ZC-97). */
+const buttonBase = z.strictObject({
+    nome: z.string().trim().min(2, "Informe o nome do botão").max(SITE_LIMITS.nome),
+    identificador: z.string().trim().regex(FORM_ID_PATTERN, "Use letras minúsculas, números, hífen ou sublinhado").describe("Identificador usado no atributo data-zaturno-whatsapp; não muda depois"),
+    seletor: z.string().trim().max(SITE_LIMITS.seletor).default("").describe("Seletor CSS dos links; vazio usa data-zaturno-whatsapp"),
+    whatsappNumberId: objectId.describe("Número da Meta ou instância de WhatsApp Web da empresa"),
+    mensagem: z.string().trim().max(SITE_LIMITS.mensagemWhatsapp, `Use no máximo ${SITE_LIMITS.mensagemWhatsapp} caracteres`).default("").describe("Mensagem inicial quando o link do site não tem texto"),
+})
+export const buttonCreateSchema = buttonBase
+export type ButtonCreateInput = z.input<typeof buttonCreateSchema>
+export type ButtonCreateData = z.output<typeof buttonCreateSchema>
+export const buttonUpdateSchema = z.strictObject({
+    versao,
+    nome: buttonBase.shape.nome.optional(),
+    seletor: z.string().trim().max(SITE_LIMITS.seletor).optional(),
+    whatsappNumberId: objectId.optional(),
+    mensagem: z.string().trim().max(SITE_LIMITS.mensagemWhatsapp, `Use no máximo ${SITE_LIMITS.mensagemWhatsapp} caracteres`).optional(),
+    ativo: z.boolean().optional().describe("true identifica as conversas; false pausa o botão"),
+})
+export type ButtonUpdateInput = z.input<typeof buttonUpdateSchema>
+export type ButtonUpdateData = z.output<typeof buttonUpdateSchema>
+export const buttonTestSchema = z.strictObject({ texto: z.string().max(SITE_LIMITS.mensagemWhatsapp).optional().describe("Texto que o link do site já teria; vazio usa a mensagem do botão") })
+export type ButtonTestData = z.output<typeof buttonTestSchema>
+
 /** Sinais do visitante no envio (ZC-99): só com o compartilhamento autorizado. Do visitante, nunca do servidor do site. */
 export const conversionSignalsSchema = z.strictObject({
     em: z.iso.datetime({ offset: true }).nullish().describe("Quando o site aceitou o formulário; sem ele, vale o recebimento"),
@@ -132,6 +156,16 @@ export const captureSchema = z
     })
     .refine((value) => Boolean(value.campos) !== Boolean(value.complemento), { message: "Envie `campos` ou `complemento`" })
 export type CaptureInput = z.output<typeof captureSchema>
+
+/** Pedido de referência do script. O número, a empresa e o contato nunca vêm do navegador. */
+export const referenceSchema = z.strictObject({
+    sessao: signed,
+    botao: z.string().regex(FORM_ID_PATTERN).describe("Identificador do botão"),
+    solicitacao: submissionId.describe("Identificador opaco do pedido; repeti-lo devolve a mesma referência"),
+    atribuicao: attributionSchema,
+    outrosComprovantes: z.array(signed).max(SITE_LIMITS.origens).default([]).describe("Demais autorizações que cobrem as visitas, quando a origem veio de outro endereço do site"),
+})
+export type ReferenceInput = z.output<typeof referenceSchema>
 
 const consentTexts = z.strictObject({ atribuicao: z.number().int().min(1).nullish(), compartilhamento: z.number().int().min(1).nullish() })
 const consentFields = {
@@ -177,11 +211,14 @@ export const webRevokeSchema = z
     .refine((value) => Boolean(value.comprovante) !== Boolean(value.submissaoId), { message: "Envie `comprovante` ou `submissaoId`" })
 export type WebRevokeInput = z.output<typeof webRevokeSchema>
 
-export const diagnosticSchema = z.strictObject({
-    sessao: signed,
-    problemas: z.array(z.enum(SCRIPT_PROBLEMS)).min(1).max(SCRIPT_PROBLEMS.length),
-    formulario: z.string().regex(FORM_ID_PATTERN).optional().describe("Formulário em que o problema aconteceu, quando houver um"),
-})
+export const diagnosticSchema = z
+    .strictObject({
+        sessao: signed,
+        problemas: z.array(z.enum(SCRIPT_PROBLEMS)).max(SCRIPT_PROBLEMS.length).default([]),
+        formulario: z.string().regex(FORM_ID_PATTERN).optional().describe("Formulário em que o problema aconteceu, quando houver um"),
+        botoes: z.array(z.string().regex(FORM_ID_PATTERN)).max(50).default([]).describe("Botões de WhatsApp encontrados na página"),
+    })
+    .refine((value) => value.problemas.length > 0 || value.botoes.length > 0, { path: ["problemas"], message: "Informe um problema ou um botão encontrado" })
 
 const transferCode = z.string().regex(/^[\w-]{32,64}$/).describe("Código aleatório criado pelo script; vale para uma autorização e por poucos minutos")
 /** Origem levada a outro endereço autorizado do mesmo site: na URL vai só o código. */

@@ -52,6 +52,20 @@ describe('Prometheus privado', () => {
         expect(text).toContain('zaturno_ads_conversao_atraso_seconds_bucket{le="120"} 1\n')
     })
 
+    it('referência do WhatsApp (ZC-97): categorias fixas e atraso em histograma', () => {
+        const metrics = new Metrics()
+        metrics.countReference('emitida')
+        metrics.countReference('rejeicao', 'vencida')
+        metrics.countReference('tentativa', 'sem_vinculo')
+        metrics.observeReferenceDelay(90)
+        const text = metrics.render()
+        expect(text).toContain('zaturno_ads_referencia_emitidas_total 1\n')
+        expect(text).toContain('zaturno_ads_referencia_resgatadas_total 0\n')
+        expect(text).toContain('zaturno_ads_referencia_rejeicoes_total{motivo="vencida"} 1\n')
+        expect(text).toContain('zaturno_ads_referencia_tentativas_total{resultado="sem_vinculo"} 1\n')
+        expect(text).toContain('zaturno_ads_referencia_atraso_seconds_bucket{le="120"} 1\n')
+    })
+
     it('Google Ads (ZC-98): fatos, tentativas e chamadas HTTP são contados à parte', () => {
         const metrics = new Metrics()
         metrics.countGoogle('fatos', 'processado')

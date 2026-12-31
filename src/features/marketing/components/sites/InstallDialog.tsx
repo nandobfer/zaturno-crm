@@ -13,7 +13,7 @@ import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { pixelTargets } from "../../conversions/destinations/meta-web/pixel-target"
 import { useMetaWebConnections } from "../../hooks/useMetaWeb"
 import type { MarketingSiteDto, MarketingSitesDto } from "../../sites/types"
-import { apiSnippet, confirmSnippet, consentSnippet, dataLayerSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet, type SnippetContext } from "../../sites/utils/snippets"
+import { apiSnippet, confirmSnippet, consentSnippet, dataLayerSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet, whatsappSnippet, whatsappUrlSnippet, type SnippetContext } from "../../sites/utils/snippets"
 import { CopyBlock } from "../CopyBlock"
 
 const GUIDES = [
@@ -21,6 +21,7 @@ const GUIDES = [
     { value: "gtm", label: "Tag Manager" },
     { value: "javascript", label: "JavaScript" },
     { value: "ocultos", label: "Campos ocultos" },
+    { value: "whatsapp", label: "WhatsApp" },
     { value: "api", label: "API" },
     { value: "pixel", label: "Pixel" },
     { value: "ajuda", label: "Ajuda" },
@@ -117,6 +118,20 @@ function GuideSteps({ guide, context, siteId, formId }: { guide: Guide; context:
             </Step>
         )
     }
+    if (guide === "whatsapp") {
+        return (
+            <>
+                <Step title="Marque o link de WhatsApp">
+                    <p>Use o identificador do botão cadastrado ou informe o seletor no cadastro. O script e o consentimento precisam estar instalados na página.</p>
+                    <CopyBlock label="Link de WhatsApp" value={whatsappSnippet(context)} />
+                </Step>
+                <Step title="Botão aberto por código">
+                    <p>Se o site abre o WhatsApp por JavaScript, peça o endereço ao script. Sem autorização ou sem campanha, ele devolve o endereço original.</p>
+                    <CopyBlock label="Código do botão" value={whatsappUrlSnippet(context)} />
+                </Step>
+            </>
+        )
+    }
     if (guide === "api") {
         return (
             <Step title="Envie pelo servidor do site">
@@ -159,13 +174,13 @@ export function InstallDialog({ site, data, onClose }: { site: MarketingSiteDto;
     const [guide, setGuide] = useState<Guide>("direta")
     const [formId, setFormId] = useState(site.formularios[0]?.id ?? "")
     const form = site.formularios.find((item) => item.id === formId) ?? null
-    const context: SnippetContext = { site, form, empresa, instalacao: data.instalacao, textos: data.textos }
+    const context: SnippetContext = { site, form, botao: site.botoes[0] ?? null, empresa, instalacao: data.instalacao, textos: data.textos }
     return (
         <Modal open size="lg" onOpenChange={(open) => !open && onClose()} icon={Code} title={`Instalar em ${site.nome}`} description="Escolha como o site vai falar com o CRM." footer={<Button type="button" onClick={onClose}>Fechar</Button>}>
             <div className="space-y-4">
                 {data.origemIndisponivel && <Alert appearance="warning">{data.origemIndisponivel}</Alert>}
                 <OptionTabs options={GUIDES} value={guide} onChange={setGuide} aria-label="Forma de instalação" />
-                {site.formularios.length > 1 && guide !== "direta" && guide !== "ajuda" && <Select label="Formulário do exemplo" options={site.formularios.map((item) => ({ value: item.id, label: item.nome }))} value={formId} onValueChange={setFormId} />}
+                {site.formularios.length > 1 && guide !== "direta" && guide !== "whatsapp" && guide !== "ajuda" && <Select label="Formulário do exemplo" options={site.formularios.map((item) => ({ value: item.id, label: item.nome }))} value={formId} onValueChange={setFormId} />}
                 <AnimatePresence mode="wait" initial={false}>
                     <motion.ol key={guide} className="space-y-5" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
                         <GuideSteps guide={guide} context={context} siteId={site.id} formId={formId} />

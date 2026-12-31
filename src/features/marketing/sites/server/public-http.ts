@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import type { ZodType } from "zod"
 import { fail, notFoundResponse, ok } from "@/lib/api/responses"
-import { observeFormInstallation, observeFormRejection, type FormRejection } from "@/lib/analytics/metrics"
+import { observeFormInstallation, observeFormRejection, observeReferenceRejection, type FormRejection } from "@/lib/analytics/metrics"
 import { DomainError } from "@/lib/auth/company-route"
 import { findActiveCompanyBySlug } from "@/lib/auth/server"
 import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingForm"
@@ -44,6 +44,8 @@ interface PublicOptions {
     canal: "navegador" | "servidor" | "ambos"
     /** Rota que grava envio: limite próprio, menor. */
     captura?: boolean
+    /** Onde as recusas são contadas; ausente = formulários. */
+    metrica?: "referencia"
     handler: (args: PublicArgs) => Promise<Response>
 }
 
@@ -123,17 +125,19 @@ function withCors(response: Response, origem: string | null): Response {
     return response
 }
 
-function errorResponse(error: unknown, req: NextRequest, companyId?: string): Response {
+function errorResponse(error: unknown, req: NextRequest, companyId?: string, observeRejection: (reason: FormRejection) => void = observeFormRejection): Response {
     if (error instanceof NotFound) return notFoundResponse()
     if (error instanceof PublicError) {
-        observeFormRejection(error.reason)
+        observeRejection(error.reason)
         const response = fail(error.status, error.message, error.code, error.details)
         if (error.status === 429) response.headers.set("Retry-After", "60")
         return response
     }
     if (error instanceof DomainError) {
-        if (error.status < 500) observeFormRejection("validacao")
-        return fail(error.status, error.message, error.code)
+        if (error.status < 500) observeRejection(error.status === 429 ? "abuso" : "validacao")
+        const response = fail(error.status, error.message, error.code)
+        if (error.status === 429) response.headers.set("Retry-After", "60")
+        return response
     }
     logApiError({ route: req.nextUrl?.pathname ?? "", method: req.method, error, companyId })
     return fail(500, "Erro interno. Tente novamente.")
@@ -149,7 +153,7 @@ export function publicSiteRoute(options: PublicOptions) {
             return withCors(await options.handler({ req, site, params, caller }), caller.tipo === "navegador" ? caller.origem : null)
         } catch (error) {
             const origem = req.headers.get("origin")
-            return withCors(errorResponse(error, req, site ? String(site.companyId) : undefined), origem && site?.origens.includes(origem) ? origem : null)
+            return withCors(errorResponse(error, req, site ? String(site.companyId) : undefined, options.metrica === "referencia" ? observeReferenceRejection : observeFormRejection), origem && site?.origens.includes(origem) ? origem : null)
         }
     }
 }

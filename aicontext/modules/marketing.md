@@ -23,7 +23,7 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 - `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`) e o envio aos destinos que a empresa ativar (`marketing-meta-web.md`, `marketing-meta-whatsapp.md`, `marketing-google-ads.md`).
 - A pessoa registra uma manifestação explícita já obtida, com fonte, data, versão do texto e onde está a prova. Clique, mensagem ou aceite de atendimento não autorizam.
-- A autorização dada num formulário de site vale só para aquele envio e não muda a situação do contato (`marketing-sites.md`).
+- A autorização dada no site vale só para aquele formulário ou aquela referência do WhatsApp e não muda a situação do contato (`marketing-sites.md`).
 - Vale dali em diante. Revogar bloqueia na hora. Recusa, revogação e eliminação continuam disponíveis com o módulo desligado.
 - **Eliminar** apaga interações, evidências, conversões e o contexto do anúncio em todas as mensagens do contato; conversas, leads, cotações e propostas ficam.
 

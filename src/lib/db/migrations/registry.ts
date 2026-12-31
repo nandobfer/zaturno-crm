@@ -88,6 +88,7 @@ import { marketingMetaLeadAdsMigration } from "./marketing-meta-lead-ads"
 import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
 import { marketingMetaWebMigration } from "./marketing-meta-web"
 import { marketingSitesMigration } from "./marketing-sites"
+import { marketingWhatsAppReferencesMigration } from "./marketing-whatsapp-references"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -189,6 +190,8 @@ registerMigrations(
     marketingMetaWhatsAppMigration,
     // ZC-94: unicidade dos envios de formulário e do lead que cada um cria, antes de abrir o recebimento.
     marketingSitesMigration,
+    // ZC-97: unicidade da referência do WhatsApp, da solicitação e da mensagem antes de emitir ou vincular.
+    marketingWhatsAppReferencesMigration,
     // ZC-98: unicidade dos vínculos e das autorizações do Google Ads antes de a rotina de envios rodar.
     marketingGoogleAdsMigration,
     // ZC-99: vínculos, sinais do site e fila dos envios de formulário antes de a rotina de conversões rodar.

@@ -4,7 +4,7 @@ import { normalizeOrigin } from '@/features/marketing/sites/utils/origins'
 import { fingerprintIfAvailable, readSigned, signPayload } from '@/features/marketing/sites/services/signing'
 import { siteStatus, type SiteState } from '@/features/marketing/sites/utils/status'
 import { isAdvertisingVisit, toReference, visitSource } from '@/features/marketing/sites/utils/visits'
-import { apiSnippet, confirmSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet } from '@/features/marketing/sites/utils/snippets'
+import { apiSnippet, confirmSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet, whatsappSnippet, whatsappUrlSnippet } from '@/features/marketing/sites/utils/snippets'
 
 const NOW = new Date('2026-12-20T12:00:00Z')
 const visit = (extra: object = {}) => visitSchema.parse({ id: 'visita-0001', em: NOW.toISOString(), ...extra })
@@ -101,7 +101,10 @@ describe('trechos de instalação', () => {
     expect(gtmSnippet(context)).toContain('"site-publico"')
     const pixel = (value: typeof context) => pixelSnippet(value, { pixelId: '77777', evento: 'Lead' })
     for (const snippet of [confirmSnippet, pixel, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).toContain('contato')
-    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, pixel, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).not.toContain('zms_')
+    const botao = { identificador: 'orcamento', numero: { titulo: 'Vendas', canal: 'meta' as const, telefone: '5545999887766' } }
+    expect(whatsappSnippet({ ...context, botao })).toContain('href="https://wa.me/5545999887766" data-zaturno-whatsapp="orcamento"')
+    expect(whatsappUrlSnippet({ ...context, botao })).toContain('zaturnoMarketing.whatsapp("orcamento", endereco)')
+    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, pixel, hiddenFieldsSnippet, apiSnippet, whatsappSnippet, whatsappUrlSnippet]) expect(snippet({ ...context, botao })).not.toContain('zms_')
   })
 })
 

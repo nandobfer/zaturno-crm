@@ -159,6 +159,7 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
     const interactions = await MarketingInteraction.find({ companyId }).sort({ ocorridaEm: 1 }).lean()
     expect(interactions.map((item) => [item.classificacao, item.natureza, item.campanha?.nome, item.campanha?.id])).toEqual([['campanha_site', 'aquisicao', 'verao', 'ID-verao'], ['campanha_site', 'aquisicao', 'outono', 'ID-outono']])
     expect(String(lead?.origemMarketing?.ultima?.interacaoId)).toBe(String(interactions[1]!._id))
+    expect(interactions.map((item) => [item.canal, String(item.web?.submissaoId), item.vinculo ?? null])).toEqual(Array(2).fill(['site', String(submission?._id), null]))
     expect(JSON.stringify([interactions, await MarketingEvidence.find({ companyId }).lean()])).not.toContain('clique-')
   })
 
@@ -257,8 +258,15 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
     await capture(ID('p'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-p1', 'verao', 1)] } })
     expect(await config(proof.manifestacaoId)).toMatchObject({ manifestacaoRevogada: false, compartilhamentoRevogado: false })
     const contact = await Contact.findOne({ companyId }).lean()
+    const crossed = await consent({ compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 2 } })
+    const original = (await saved(ID('p')))!
+    const authorization = (await MarketingConsent.findOne({ companyId, submissaoId: original._id, finalidade: 'atribuicao' }).lean())!
+    const { _id: originalId, ...scopedConsent } = authorization
+    expect(originalId).toBeTruthy()
+    await MarketingConsent.create({ ...scopedConsent, submissaoId: null, referenciaId: new Types.ObjectId(), manifestacoes: [proof.manifestacaoId, crossed.manifestacaoId] })
     await revokeConsent(ctx(), String(contact!._id), 'compartilhamento')
     expect(await config(proof.manifestacaoId)).toMatchObject({ manifestacaoRevogada: false, compartilhamentoRevogado: true })
+    expect(await config(crossed.manifestacaoId)).toMatchObject({ manifestacaoRevogada: false, compartilhamentoRevogado: true })
     expect(await config(other.manifestacaoId)).toMatchObject({ compartilhamentoRevogado: false })
     // O mesmo comprovante com outro telefone: só a origem é autorizada.
     await capture(ID('q'), { campos: { nome: 'João', celular: '(45) 99911-2233' }, atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-q1', 'outono', 1)] } })

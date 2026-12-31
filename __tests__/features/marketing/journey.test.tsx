@@ -46,6 +46,17 @@ describe('Origem e jornada', () => {
     expect(screen.getByText('conversões de l1')).toBeTruthy()
   })
 
+  it('mostra o vínculo do site com a conversa; sem ele, diz que não há evidência (ZC-97)', () => {
+    const view = render(<JourneySection leadId="l1" contacts={contacts} />)
+    expect(screen.getByText(/Sem evidência de vínculo com o site/)).toBeTruthy()
+    view.unmount()
+    const current = mocks.journey()
+    mocks.journey.mockReturnValue({ ...current, data: { ...current.data, vinculoSite: { site: 'Loja', em: first.ocorridaEm }, interacoes: [{ ...first, vinculoEm: first.ocorridaEm }] } })
+    render(<JourneySection leadId="l1" contacts={contacts} />)
+    expect(screen.getByText(/vínculo confirmado por referência \(Loja\)/)).toBeTruthy()
+    expect(screen.getByText(/Conversa no WhatsApp confirmada por referência/)).toBeTruthy()
+  })
+
   it('só com a permissão de autorização, não consulta a jornada; sem nenhuma, não aparece', () => {
     mocks.journey.mockClear()
     mocks.perms = new Set(['marketing.consent'])

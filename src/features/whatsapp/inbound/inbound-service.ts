@@ -17,6 +17,7 @@ import { WINDOW_MS } from "@/features/conversations/utils/window"
 import { detectOptOut } from "@/features/conversations/utils/opt-out"
 import { incrementUnread, publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
 import { prepareInboundMarketing } from "@/features/marketing/services/attribution-service"
+import { referenceCandidate } from "@/features/marketing/sites/services/whatsapp-reference-redemption"
 import { settleOpportunity, settleOrigin } from "@/features/marketing/services/recovery-service"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
 import { advanceRouting, applyInboundOptOut, releaseRoutingClaim, attributeInboundReply, newRoutingClaim, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
@@ -72,6 +73,8 @@ export interface InboundTarget {
     canal: WhatsAppChannel
     /** Referência do canal gravada no roteamento (Phone number ID da Meta; `web:{id}` no WhatsApp Web). */
     channelRef: string
+    /** WhatsApp Web: telefone que recebeu, só quando o evento informa. A instância continua a mesma quando troca de telefone. */
+    telefone?: string | null
     confirmacaoLeitura: ReadReceiptMode
     /** Confirma a leitura (com "Digitando", quando ligado) pelo canal do número. */
     markRead: (channelMessageId: string) => Promise<void>
@@ -138,6 +141,9 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
               phoneNumberId: target.channelRef,
           })
         : null
+    // ZC-97: a referência do site fica só pela impressão, até a oportunidade ser resolvida.
+    const referencia = marketing && (await referenceCandidate({ companyId, numberId: String(target.numberId), telefone: target.telefone ?? null, from: celular, codigos: inbound.referencias }))
+    if (marketing && referencia) marketing.referencia = referencia
 
     const claim = newRoutingClaim()
     let message: IMessage

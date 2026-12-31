@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { MarketingSiteDto, MarketingSitesDto } from '@/features/marketing/sites/types'
 
-const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), updateForm: vi.fn(), issue: vi.fn(), refetch: vi.fn(), connections: {} as Record<string, unknown> }))
+const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), updateForm: vi.fn(), createButton: vi.fn(), updateButton: vi.fn(), issue: vi.fn(), refetch: vi.fn(), connections: {} as Record<string, unknown> }))
 const mutation = (mutateAsync: unknown = vi.fn()) => ({ isPending: false, mutate: vi.fn(), mutateAsync })
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
@@ -21,7 +21,10 @@ vi.mock('@/features/marketing/hooks/useMarketingSites', () => ({
   useIssueCredential: () => mutation(mocks.issue),
   useRevokeCredential: () => mutation(),
   useTestForm: () => mutation(),
-  useSiteOptions: () => ({ data: { filiais: [], etapas: [] } }),
+  useCreateButton: () => mutation(mocks.createButton),
+  useUpdateButton: () => mutation(mocks.updateButton),
+  useTestButton: () => mutation(),
+  useSiteOptions: () => ({ data: { filiais: [], etapas: [], numeros: [{ id: '64b000000000000000000009', titulo: 'Vendas', canal: 'meta', telefone: '5545999887766', motivo: null }] } }),
   usePendingSubmissions: () => ({ data: undefined, isLoading: true }),
   usePendingSubmission: () => ({ data: undefined, isLoading: true }),
   useResolvePending: () => mutation(),
@@ -37,6 +40,7 @@ const site: MarketingSiteDto = {
   id: 's1', nome: 'Site principal', publicId: 'site-publico', origens: ['https://www.acme.com.br'], ativo: true, situacao: 'atencao',
   problema: { categoria: 'campo_nao_encontrado', titulo: 'Campo mapeado não encontrado', orientacao: 'Confira o nome dos campos.', em: '2026-12-20T12:00:00.000Z' },
   ultimaComunicacaoEm: null, ultimaSubmissaoEm: null, pendencias: 2, credencial: null, versao: 4,
+  botoes: [{ id: 'b1', nome: 'Orçamento', identificador: 'orcamento', seletor: '', whatsappNumberId: '64b000000000000000000009', numero: { titulo: 'Vendas', canal: 'meta', telefone: '5545999887766' }, mensagem: 'Olá', ativo: true, situacao: 'aguardando_conversa', motivo: null, detectadoEm: null, totais: { emitidas: 3, vinculadas: 0, ultimoVinculoEm: null }, versao: 2 }],
   formularios: [{ id: 'f1', nome: 'Contato', identificador: 'contato', seletor: '', confirmacao: 'evento', confirmacaoValor: '', mapeamento: { nome: '', celular: 'fone', telefone: '', email: '', cargo: '' }, filialId: null, filialNome: null, etapa: 'lead', etapaNome: 'Lead', ativo: true, problema: null, ultimaSubmissaoEm: null, pendencias: 2, versao: 1 }],
 }
 const data = (extra: Partial<MarketingSitesDto> = {}): MarketingSitesDto => ({ sites: [site], instalacao: { scriptUrl: 'https://crm.test/marketing/v1.js', apiUrl: 'https://crm.test/api' }, textos: { atribuicao: 1, compartilhamento: null }, origemIndisponivel: null, ativacaoIndisponivel: null, ...extra })
@@ -123,10 +127,34 @@ describe('Configurações › Marketing › Sites e formulários', () => {
     })
   })
 
+  it('botão de WhatsApp: mostra a situação e os totais, e pausar pede confirmação (ZC-97)', async () => {
+    mocks.updateButton.mockResolvedValue(site)
+    render(<MarketingSitesTab />)
+    expect(screen.getByText('Aguardando confirmação')).toBeTruthy()
+    expect(screen.getByText(/Referências emitidas: 3 · conversas confirmadas: 0/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar Orçamento' }))
+    expect(mocks.updateButton).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar botão' }))
+    await waitFor(() => expect(mocks.updateButton).toHaveBeenCalledWith({ siteId: 's1', id: 'b1', versao: 2, ativo: false }))
+  })
+
+  it('edição do botão mostra a prévia com a referência de exemplo e envia a versão lida', async () => {
+    mocks.updateButton.mockResolvedValue(site)
+    render(<MarketingSitesTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Orçamento' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText(/Mensagem inicial/), { target: { value: 'Quero comprar' } })
+    const preview = within(dialog.getByRole('region', { name: 'Prévia da mensagem' }))
+    await waitFor(() => expect(preview.getByText(/Quero comprar\s+Ref: ZT-A7K2M9PX4Q/)).toBeTruthy())
+    expect(preview.queryByRole('link')).toBeNull()
+    fireEvent.submit(document.getElementById('marketing-button-form')!)
+    await waitFor(() => expect(mocks.updateButton).toHaveBeenCalledWith(expect.objectContaining({ siteId: 's1', id: 'b1', versao: 2, mensagem: 'Quero comprar' })))
+  })
+
   it('quem só consulta não vê ações de configuração', () => {
     mocks.can = false
     render(<MarketingSitesTab />)
-    for (const name of ['Novo site', 'Credencial', 'Instalar', 'Pausar Site principal', 'Novo formulário']) expect(screen.queryByRole('button', { name }), name).toBeNull()
+    for (const name of ['Novo site', 'Credencial', 'Instalar', 'Pausar Site principal', 'Novo formulário', 'Novo botão', 'Pausar Orçamento']) expect(screen.queryByRole('button', { name }), name).toBeNull()
   })
 
   it('vazio orienta o cadastro; erro permite tentar de novo', () => {

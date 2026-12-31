@@ -16,13 +16,27 @@ export interface IMarketingReference {
 export interface IMarketingWebOrigin {
     siteId: Types.ObjectId
     siteNome: string
-    submissaoId: Types.ObjectId
+    /** Um dos dois: o envio de formulário ou a referência do WhatsApp (ZC-97). */
+    submissaoId?: Types.ObjectId | null
+    referenciaId?: Types.ObjectId | null
     visitaId: string
     origem: string | null
     meio: string | null
     termo: string | null
     conteudo: string | null
     pagina: string | null
+}
+
+/**
+ * Conversa do WhatsApp ligada à visita pela referência da mensagem (ZC-97). Tem autorização própria: também complementa
+ * uma visita que chegou antes por formulário, e sai sozinha quando a autorização dela termina.
+ */
+export interface IMarketingWhatsAppLink {
+    referenciaId: Types.ObjectId
+    messageId: Types.ObjectId
+    consentId: Types.ObjectId
+    validaAte: Date
+    em: Date
 }
 
 export interface IMarketingInteraction {
@@ -38,6 +52,7 @@ export interface IMarketingInteraction {
     canal: InteractionChannel
     fonte: InteractionSource
     web?: IMarketingWebOrigin | null
+    vinculo?: IMarketingWhatsAppLink | null
     classificacao: OriginClass
     natureza: InteractionKind
     titulo: string | null
@@ -66,13 +81,31 @@ const webSchema = new Schema<IMarketingWebOrigin>(
     {
         siteId: { type: Schema.Types.ObjectId, ref: "MarketingSite", required: true },
         siteNome: { type: String, required: true },
-        submissaoId: { type: Schema.Types.ObjectId, ref: "MarketingSubmission", required: true },
+        submissaoId: {
+            type: Schema.Types.ObjectId,
+            ref: "MarketingSubmission",
+            required: function (this: IMarketingWebOrigin) {
+                return !this.referenciaId
+            },
+        },
+        referenciaId: { type: Schema.Types.ObjectId, ref: "MarketingWhatsAppReference" },
         visitaId: { type: String, required: true },
         origem: { type: String, default: null },
         meio: { type: String, default: null },
         termo: { type: String, default: null },
         conteudo: { type: String, default: null },
         pagina: { type: String, default: null },
+    },
+    { _id: false },
+)
+
+const linkSchema = new Schema<IMarketingWhatsAppLink>(
+    {
+        referenciaId: { type: Schema.Types.ObjectId, ref: "MarketingWhatsAppReference", required: true },
+        messageId: { type: Schema.Types.ObjectId, ref: "Message", required: true },
+        consentId: { type: Schema.Types.ObjectId, ref: "MarketingConsent", required: true },
+        validaAte: { type: Date, required: true },
+        em: { type: Date, required: true },
     },
     { _id: false },
 )
@@ -90,6 +123,7 @@ const interactionSchema = new Schema<IMarketingInteraction>(
         canal: { type: String, enum: INTERACTION_CHANNELS, required: true },
         fonte: { type: String, enum: INTERACTION_SOURCES, required: true },
         web: { type: webSchema },
+        vinculo: { type: linkSchema },
         classificacao: { type: String, enum: RECORDED_ORIGIN_CLASSES, required: true },
         natureza: { type: String, enum: INTERACTION_KINDS, required: true },
         titulo: { type: String, default: null },
@@ -122,6 +156,7 @@ interactionSchema.index({ companyId: 1, "campanha.id": 1 }, { partialFilterExpre
 interactionSchema.index({ companyId: 1, "formulario.id": 1 }, { partialFilterExpression: { "formulario.id": { $type: "string" } } })
 interactionSchema.index({ companyId: 1, "campanha.nome": 1 }, { partialFilterExpression: { "campanha.nome": { $type: "string" } } })
 interactionSchema.index({ companyId: 1, "web.visitaId": 1, leadId: 1 }, { partialFilterExpression: { "web.visitaId": { $type: "string" } } })
+interactionSchema.index({ companyId: 1, "vinculo.consentId": 1 }, { partialFilterExpression: { "vinculo.consentId": { $type: "objectId" } } })
 interactionSchema.index({ venceEm: 1 })
 
 export const MarketingInteraction: Model<IMarketingInteraction> =

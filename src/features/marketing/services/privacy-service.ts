@@ -7,6 +7,7 @@ import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
+import { MarketingWhatsAppReference } from "@/lib/db/models/MarketingWhatsAppReference"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { Message } from "@/lib/db/models/Message"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -36,7 +37,7 @@ export async function getContactPrivacy(ctx: CompanyContext, contactId: string, 
         MarketingConsent.countDocuments(where),
         countContactConversions(ctx.companyId, contact),
     ])
-    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map(toInteractionDto), totalInteracoes, evidencias: evidencias + sinais, manifestacoes, conversoes }
+    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map((doc) => toInteractionDto(doc, now)), totalInteracoes, evidencias: evidencias + sinais, manifestacoes, conversoes }
 }
 
 /**
@@ -57,11 +58,12 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         const evidencias = await MarketingEvidence.deleteMany(where, { session })
         const sinais = await MarketingWebConversionEvidence.deleteMany(where, { session })
         const interacoes = await MarketingInteraction.deleteMany(where, { session })
+        await MarketingWhatsAppReference.deleteMany(where, { session })
         const conversations = (await Conversation.find(where, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
         const messages = { companyId: company, conversationId: { $in: conversations.map((item) => item._id) } }
         await Message.updateMany({ ...messages, "conteudo.origemAnuncio": { $exists: true } }, { $unset: { "conteudo.origemAnuncio": "" } }, { session })
         // Em qualquer estado; o resto do controle fica, para a associação pendente ainda registrar a oportunidade.
-        await Message.updateMany({ ...messages, "marketing.estado": { $exists: true } }, { $set: { "marketing.origem": null, "marketing.evidencia": null } }, { session })
+        await Message.updateMany({ ...messages, "marketing.estado": { $exists: true } }, { $set: { "marketing.origem": null, "marketing.evidencia": null, "marketing.referencia": null } }, { session })
         // Formulários da Meta (ZC-96): a associação pendente não grava mais nada e o id da submissão sai.
         await MarketingMetaReceipt.updateMany(where, { $set: { origemPendente: false, leadgenId: null, camposPendentes: [], fichaPendente: [], proximaEm: null, token: null } }, { session })
         await keepPendingLinks(where, now, session)

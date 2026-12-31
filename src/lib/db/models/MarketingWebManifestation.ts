@@ -12,6 +12,8 @@ export interface IMarketingWebManifestation {
     /** Só o compartilhamento foi retirado: a atribuição segue valendo (ZC-99). */
     compartilhamentoRevogadoEm: Date | null
     usos: number
+    /** Manifestações de outros endereços do site cuja origem esta recebeu por travessia (ZC-97). */
+    travessias?: string[]
     expiraEm: Date
 }
 
@@ -22,6 +24,7 @@ const manifestationSchema = new Schema<IMarketingWebManifestation>(
         revogadaEm: { type: Date, default: null },
         compartilhamentoRevogadoEm: { type: Date, default: null },
         usos: { type: Number, default: 0 },
+        travessias: { type: [String], default: undefined },
         expiraEm: { type: Date, required: true },
     },
     { collection: "marketing_web_manifestations" },

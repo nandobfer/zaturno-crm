@@ -63,6 +63,8 @@ function matchValue(actual: unknown, condition: unknown): boolean {
         case '$options':
           return true
         case '$type':
+          if (expected === 'objectId') return (actual as { _bsontype?: string } | null | undefined)?._bsontype === 'ObjectId'
+          if (expected === 'date') return actual instanceof Date
           return typeof actual === expected
         case '$not':
           return !matchValue(actual, expected)
