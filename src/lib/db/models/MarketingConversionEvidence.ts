@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
-import { EVIDENCE_CHANNELS, type EvidenceChannel } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
+import { EVIDENCE_CHANNELS, type EvidenceChannel } from "@/features/marketing/conversions/destinations/meta/constants"
 
 /**
  * Comprovação do canal de uma conversão (`marketing_conversion_evidence`, ZC-100): quem declarou onde o resultado

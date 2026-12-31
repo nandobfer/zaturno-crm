@@ -13,6 +13,7 @@ const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
 const STAGES = '/[slug]/marketing/meta-conversion-leads/connections'
 const META = '/[slug]/marketing/meta-whatsapp/connections'
+const META_ADS = '/[slug]/marketing/meta-ads/connections'
 const SITES = '/[slug]/marketing/sites'
 const GOOGLE = '/[slug]/marketing/google-ads'
 const EXPECTED = [
@@ -59,6 +60,17 @@ const EXPECTED = [
   ['marketing_meta_whatsapp_ativar', 'destructive', 'marketing.manage_sends', `POST ${META}/[connectionId]/activate`],
   ['marketing_meta_whatsapp_pausar', 'destructive', 'marketing.manage_sends', `POST ${META}/[connectionId]/pause`],
   ['marketing_meta_whatsapp_reprocessar', 'destructive', 'marketing.manage_sends', `POST ${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`],
+  ['marketing_meta_web_listar', 'read', 'marketing.view,marketing.configure', `GET ${META_ADS}`],
+  ['marketing_meta_web_ler', 'read', 'marketing.view,marketing.configure', `GET ${META_ADS}/[connectionId]`],
+  ['marketing_meta_web_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${META_ADS}/options`],
+  ['marketing_meta_web_configurar', 'destructive', 'marketing.configure', `PATCH ${META_ADS}/[connectionId]`],
+  ['marketing_meta_web_verificar', 'destructive', 'marketing.configure', `POST ${META_ADS}/[connectionId]/verify`],
+  ['marketing_meta_web_diagnostico', 'read', 'marketing.view', `GET ${META_ADS}/[connectionId]/diagnostics`],
+  ['marketing_meta_web_simular', 'read', 'marketing.view', `POST ${CONVERSIONS}/[conversionId]/meta-ads/simulate`],
+  ['marketing_meta_web_testar', 'destructive', 'marketing.manage_sends', `POST ${META_ADS}/[connectionId]/test`],
+  ['marketing_meta_web_ativar', 'destructive', 'marketing.manage_sends', `POST ${META_ADS}/[connectionId]/activate`],
+  ['marketing_meta_web_pausar', 'destructive', 'marketing.manage_sends', `POST ${META_ADS}/[connectionId]/pause`],
+  ['marketing_meta_web_reprocessar', 'destructive', 'marketing.manage_sends', `POST ${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`],
   ['marketing_sites_listar', 'read', 'marketing.view,marketing.configure', `GET ${SITES}`],
   ['marketing_site_diagnostico', 'read', 'marketing.view,marketing.configure', `GET ${SITES}/[siteId]`],
   ['marketing_site_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${SITES}/options`],

@@ -1,6 +1,6 @@
 import { decryptSecret } from "@/lib/crypto/secretBox"
 import type { DestinationConnector } from "../../destination-contract"
-import { toOutcome } from "../meta-whatsapp/connector"
+import { toOutcome } from "../meta/outcome"
 import { capabilities, type StageCase } from "./delivery-case"
 import { postStage } from "./graph-client"
 import { serializeStage } from "./payload"

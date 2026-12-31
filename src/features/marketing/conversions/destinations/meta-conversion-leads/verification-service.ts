@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto"
+import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { decryptSecret } from "@/lib/crypto/secretBox"
@@ -68,12 +69,18 @@ export async function testConnection(ctx: CompanyContext, id: string, input: Con
         throw invalid()
     const json = serializeStage(doc.etapas[0]!.nome, item.conversion.ocorridaEm, leadId, input.codigoTeste)
     const departure = randomUUID()
+    const reservation = { companyId, _id: item.identity.receipt._id, "testesMeta.token": departure }
+    const release = () => MarketingMetaReceipt.updateOne(reservation, { $pull: { testesMeta: { token: departure } } })
     let response: Awaited<ReturnType<typeof postStage>>
     try {
-        await authorize(row, item, departure).catch(() => {
-            throw invalid()
+        await authorize(row, item, departure).catch(async () => {
+            await release()
+            throw new DomainError(409, "Teste indisponível ou já solicitado. Confira o resultado na Meta e use outro recebimento de teste.")
         })
-        response = await postStage(doc.datasetId, token, json)
+        response = await postStage(doc.datasetId, token, json).catch(() => ({ tipo: "incerto", motivo: "sem_confirmacao" } as const))
+        if (response.tipo === "aceito" || response.tipo === "incerto") {
+            await MarketingMetaReceipt.updateOne(reservation, { $set: { "testesMeta.$.estado": response.tipo } })
+        } else await release()
     } finally {
         await endDeparture(companyId, departure)
     }

@@ -9,10 +9,10 @@ const mocks = vi.hoisted(() => ({ aggregate: vi.fn(), find: vi.fn(), observe: vi
 vi.mock('@/lib/analytics/metrics', () => ({ observeStageMark: mocks.observe }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: mocks.warn }) }))
 vi.mock('@/lib/db/models/MarketingConversion', () => ({
-  MarketingConversion: { collection: { name: 'conversions' }, findOneAndUpdate: () => ({ lean: mocks.update }), findOne: () => ({ lean: mocks.read }) },
+  MarketingConversion: { collection: { name: 'conversions' }, findOneAndUpdate: (filter: object) => ({ lean: () => mocks.update(filter) }), findOne: () => ({ lean: mocks.read }) },
 }))
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({
-  MarketingConversionDelivery: { aggregate: mocks.aggregate, find: () => ({ sort: () => ({ lean: mocks.find }) }) },
+  MarketingConversionDelivery: { aggregate: mocks.aggregate, find: (filter: object) => ({ sort: () => ({ lean: () => mocks.find(filter) }) }) },
 }))
 vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: { find: () => ({ lean: async () => [] }) } }))
 vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { find: () => ({ lean: async () => [] }) } }))
@@ -69,6 +69,16 @@ describe('Diagnóstico dos formulários', () => {
     expect(list?.[1]?.eventoMeta).toBe('Purchase')
     expect(JSON.stringify(list)).not.toContain('receiptId')
   })
+  it('mantém o aceite original na reabertura e reconversão sem oferecer reprocessamento', async () => {
+    mocks.find.mockResolvedValue([row])
+    for (const revisao of [2, 3]) {
+      const result = await loadDestinations([{ companyId, _id: conversionId, revisao }])
+      expect(mocks.find.mock.lastCall![0].$or).toContainEqual({ conversionId: { $in: [conversionId] }, modo: 'transmissao', situacao: 'aceito', 'formularioMeta.ordem': { $type: 'number' } })
+      expect(result.get(String(conversionId))).toMatchObject([{
+        versaoAnterior: true, podeReprocessar: false, conferencia: null, transmitidaEm: at.toISOString(), eventoMeta: 'Converted', formularioMeta: { datasetId: '1234' },
+      }])
+    }
+  })
   it('segue mescla e registra a recuperação uma vez, sem interromper em falha de coleta', async () => {
     mocks.update
       .mockResolvedValueOnce(null)
@@ -78,6 +88,7 @@ describe('Diagnóstico dos formulários', () => {
       .mockRejectedValueOnce(new Error())
     mocks.read.mockResolvedValueOnce({ consolidadaEm: new Types.ObjectId() }).mockResolvedValue(null)
     for (let n = 0; n < 3; n++) await mark(companyId, conversionId, 'aceito')
+    expect(mocks.update.mock.calls[0]![0]).toEqual({ companyId, _id: conversionId, consolidadaEm: null, marcosFormulario: { $ne: 'aceito', $all: ['elegivel'] } })
     expect(mocks.observe.mock.calls).toEqual([['aceito'], ['recuperado']])
     expect(mocks.warn).toHaveBeenCalledOnce()
   })

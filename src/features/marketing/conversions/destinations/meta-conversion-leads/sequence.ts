@@ -7,6 +7,7 @@ import type { Impediment } from "../../constants"
 
 type Previous = { ordem: number; em: Date; situacao: string }
 export function checkSequence(order: number, at: Date, rows: Previous[], simulate: boolean): Impediment | null {
+    if (!simulate && order > 0 && !rows.some(r => r.ordem === 0)) return "estagio_inicial_ausente"
     for (const r of rows) {
         if ((r.ordem === order && r.em <= at) || (r.ordem > order && (r.em < at || r.situacao === "aceito")) || (r.ordem < order && r.em > at)) return "estagio_ordem"
         if (r.ordem < order && r.situacao !== "aceito" && !(simulate && r.situacao === "simulado")) return "estagio_anterior"
@@ -30,7 +31,11 @@ export async function sequence(delivery: Delivery, fact: IMarketingConversion, s
             modo,
             _id: { $ne: delivery._id },
             "formularioMeta.receiptId": stage!.receiptId,
-            "formularioMeta.configuracao": stage!.configuracao,
+            "formularioMeta.datasetId": stage!.datasetId,
+            $or: [
+                { "formularioMeta.configuracao": stage!.configuracao },
+                { "formularioMeta.ordem": 0, situacao: "aceito" },
+            ],
             situacao: { $nin: ["cancelado", "substituido"] },
         },
         null,

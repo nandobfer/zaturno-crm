@@ -87,6 +87,7 @@ import { marketingGoogleAdsMigration } from "./marketing-google-ads"
 import { marketingMetaConversionLeadsMigration } from "./marketing-meta-conversion-leads"
 import { marketingMetaLeadAdsMigration } from "./marketing-meta-lead-ads"
 import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
+import { marketingMetaWebMigration } from "./marketing-meta-web"
 import { marketingSitesMigration } from "./marketing-sites"
 import { marketingWhatsAppReferencesMigration } from "./marketing-whatsapp-references"
 
@@ -195,4 +196,6 @@ registerMigrations(
     marketingWhatsAppReferencesMigration,
     // ZC-98: unicidade dos vínculos e das autorizações do Google Ads antes de a rotina de envios rodar.
     marketingGoogleAdsMigration,
+    // ZC-99: vínculos, sinais do site e fila dos envios de formulário antes de a rotina de conversões rodar.
+    marketingMetaWebMigration,
 )

@@ -2,7 +2,7 @@
 
 Recebimento de formulários de sites, origem das campanhas na web, gerador de links (ZC-94, E02 do épico Marketing) e ligação do site à conversa do WhatsApp por referência (ZC-97, E03). Código em `src/features/marketing/{sites,links}`; telas em `src/features/marketing/components/{sites,links}`; script em `public/marketing/v1.js`. Jornada, autorização e prazos: `marketing.md`.
 
-Nenhum dado é enviado a plataformas de anúncios.
+O recebimento não envia nada a plataformas de anúncios. Com a Meta Ads ativada, o envio vira uma conversão própria (`marketing-meta-web.md`).
 
 ## Cadastro
 
@@ -76,10 +76,13 @@ A rotina `marketing-retencao` retoma envios parados e descarta os vencidos.
 - O CRM valida a versão do texto e devolve um comprovante assinado, com o horário do servidor. Só contam visitas posteriores a ele.
 - A autorização vale **só para os envios que trazem o comprovante** (`MarketingConsent.submissaoId`), nunca para a situação geral do contato: quem preenche pode digitar o telefone de outra pessoa. Recusa ou revogação feita diretamente à empresa prevalece.
 - Revogar no site bloqueia o que foi guardado e o que ainda chegar com o mesmo comprovante (`marketing_web_manifestations`). Telefone nunca é aceito para revogar.
+- Retirar só o compartilhamento na ficha marca `compartilhamentoRevogadoEm` nos comprovantes do contato: a origem continua, mas `/config` devolve `compartilhamentoRevogado`, o navegador apaga `_fbc`/`_fbp`, o Pixel não dispara e nenhum envio com eles é compartilhado.
 - Revogar ou eliminar o contato no CRM também invalida os comprovantes dele. Funciona sem a chave de criptografia.
 - Armazenamento no navegador: até 90 dias, limitado pelos prazos globais. Guarda `utm_*`, `zt_conjunto*`, `zt_anuncio*`, `gclid`, `gbraid`, `wbraid`, `fbclid`, a primeira visita e as 19 mais recentes e, só com autorização de compartilhamento, `_fbc` e `_fbp`. Nunca a URL completa.
 - **Entre endereços autorizados do mesmo site**, os links levam `zt_origem`, um código aleatório; a origem fica cifrada em `marketing_transfers` por 5 minutos, só no destino, e fica presa à primeira autorização que a resgata. Essa autorização pode repetir o resgate (a página pode fechar antes da resposta) até enviar `aplicada: true`, que apaga o registro. A reserva confere as duas autorizações (saída e destino) na mesma transação e disputa com a revogação o registro da manifestação: revogar antes impede a reserva, revogar depois a apaga. As duas são relidas logo antes da resposta, que sai sem origem se alguma foi revogada nesse intervalo. O destino retira o código da URL e só resgata com o comprovante emitido nele (o endereço vai assinado no comprovante); o CRM confere as finalidades e os textos antes de entregar as visitas. Se a gravação da saída ainda não terminou, repete até o prazo do código, também nas páginas seguintes da aba. Revogar no destino descarta o código e a resposta em trânsito. O prazo é o do endereço de saída. Redirecionamento por código usa `zaturnoMarketing.transferir(url)`. Terceiros nunca recebem código.
 - Na jornada: canal **Site**, classe `campanha_site`. A plataforma vem do identificador de clique, nunca de `utm_source`. Identificadores de clique ficam cifrados em `marketing_evidence`. Macro não substituída é ignorada e id nunca vira nome.
+
+- **Sinais da conversão** (`sinais`, ZC-99): horário do aceite, página sem parâmetros, User-Agent, `_fbc`, `_fbp` e `pixel` (`{ id, evento }`), só com o compartilhamento concedido antes do envio. Ficam cifrados em `marketing_web_conversion_evidence`, com o e-mail do formulário. O horário é o da chamada de `confirmar`, mantido nas retentativas; na modalidade API o script não o conhece e vale o recebimento, salvo se o servidor do site informar `em`. Se chegar só no complemento, corrige o envio e a conversão. Código do Pixel: `marketing-meta-web.md`.
 
 ## Botões de WhatsApp e referência (ZC-97)
 

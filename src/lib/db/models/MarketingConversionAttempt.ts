@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { SEND_REASON_CODES, type SendReason as GoogleSendReason } from "@/features/marketing/google-ads/constants"
 import { DELIVERY_STATUSES, type DeliveryStatus } from "@/features/marketing/conversions/constants"
-import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
+import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta/constants"
 
 /** Tentativa de um processamento (`marketing_conversion_attempts`, ZC-95): evidência técnica, sem conteúdo nem erro bruto. */
 export interface IMarketingConversionAttempt {

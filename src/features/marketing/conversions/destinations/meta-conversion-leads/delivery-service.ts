@@ -56,12 +56,13 @@ export async function authorize(row: Delivery, item: StageCase, token: string, c
         if (!enabled.matchedCount || !held.matchedCount) throw new Error("Configuração alterada")
         const departure = { companyId, conexaoId: conexaoId!, token, consentIds }
         if (!claim) {
+            const chave = JSON.stringify([fresh.connection.datasetId, fresh.connection.etapas[0]!.nome])
             const test = await MarketingMetaReceipt.updateOne(
-                { companyId, _id: fresh.identity!.receipt._id, apagarEm: { $gt: new Date() } },
-                { $set: { testeExterno: true } },
+                { companyId, _id: fresh.identity!.receipt._id, apagarEm: { $gt: new Date() }, "testesMeta.chave": { $ne: chave } },
+                { $set: { testeExterno: true }, $push: { testesMeta: { chave, token, estado: "reservado" } } },
                 { session },
             )
-            if (!test.matchedCount) throw new Error("Recebimento expirado")
+            if (!test.matchedCount) throw new Error("Teste indisponível ou já reservado")
             return registerTestDeparture(departure, session)
         }
         await updateHeld(Deliveries, row, claim, { transmitidaEm: new Date() }, session)

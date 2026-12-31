@@ -9,12 +9,12 @@ export interface Configuration {
 export interface Stage {
     eventoId: string
     nome: string
-    acontecimento: ConversionFact
+    acontecimento: Exclude<ConversionFact, "submissao_site">
     referencia: string | null
 }
 export interface Options {
     formularios: Array<{ id: string; nome: string }>
-    eventos: Array<{ id: string; nome: string; acontecimento: ConversionFact; referencia: string | null }>
+    eventos: Array<{ id: string; nome: string; acontecimento: Exclude<ConversionFact, "submissao_site">; referencia: string | null }>
 }
 export interface ConnectionDto extends Configuration {
     id: string

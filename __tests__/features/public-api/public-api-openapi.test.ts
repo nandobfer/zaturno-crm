@@ -101,7 +101,7 @@ describe('buildPublicApiSpec', () => {
     expect(server.security).toEqual([{ siteCredential: [] }])
     expect(Object.keys(server.responses)).toEqual(expect.arrayContaining(['202', '400', '401', '404', '409', '413', '429']))
     expect(raw.paths[`${site}/formularios/{formId}/captura`]!.post!.security).toEqual([])
-    expect(Object.keys(raw.components.schemas.MarketingSubmissao!.properties!).sort()).toEqual(['atribuicao', 'campos', 'consentimento', 'submissaoId', 'visitas'])
+    expect(Object.keys(raw.components.schemas.MarketingSubmissao!.properties!).sort()).toEqual(['atribuicao', 'campos', 'consentimento', 'sinais', 'submissaoId', 'visitas'])
     expect(raw.components.schemas.MarketingSubmissao!.additionalProperties).toBe(false)
   })
 

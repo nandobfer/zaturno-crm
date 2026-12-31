@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { MarketingSiteDto, MarketingSitesDto } from '@/features/marketing/sites/types'
 
-const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), updateForm: vi.fn(), createButton: vi.fn(), updateButton: vi.fn(), issue: vi.fn(), refetch: vi.fn() }))
+const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), updateForm: vi.fn(), createButton: vi.fn(), updateButton: vi.fn(), issue: vi.fn(), refetch: vi.fn(), connections: {} as Record<string, unknown> }))
 const mutation = (mutateAsync: unknown = vi.fn()) => ({ isPending: false, mutate: vi.fn(), mutateAsync })
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
@@ -30,6 +30,8 @@ vi.mock('@/features/marketing/hooks/useMarketingSites', () => ({
   useResolvePending: () => mutation(),
   useReprocessPending: () => mutation(),
 }))
+
+vi.mock('@/features/marketing/hooks/useMetaWeb', () => ({ useMetaWebConnections: () => mocks.connections }))
 
 import { MarketingSitesTab } from '@/features/marketing/components/sites/MarketingSitesTab'
 import { MarketingLinksTab } from '@/features/marketing/components/links/MarketingLinksTab'
@@ -99,6 +101,30 @@ describe('Configurações › Marketing › Sites e formulários', () => {
     fireEvent.change(screen.getByLabelText(/Nome do formulário/), { target: { value: 'Fale conosco' } })
     fireEvent.submit(document.getElementById('marketing-form-form')!)
     await waitFor(() => expect(mocks.updateForm).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', versao: 1, nome: 'Fale conosco' })))
+  })
+
+  describe('código do Pixel', () => {
+    const connection = (extra: object = {}) => ({ modo: 'transmissao', pixel: { modo: 'existente', pixelId: '77777' }, sites: [{ id: 's1' }], mapeamentos: [{ eventoMeta: 'OrcamentoPedido', ativo: true, formulario: 'form:f1' }], ...extra })
+    const open = (...connections: object[]) => {
+      mocks.connections = { isLoading: false, isError: false, data: connections, refetch: vi.fn() }
+      render(<MarketingSitesTab />)
+      fireEvent.click(screen.getByRole('button', { name: 'Instalar' }))
+      fireEvent.click(screen.getByText('Pixel'))
+      return document.body.innerHTML
+    }
+
+    it('sai com o Pixel e o evento do vínculo que atende o formulário', () => {
+      const html = open(connection({ modo: 'simulacao', mapeamentos: [{ eventoMeta: 'Lead', ativo: true, formulario: 'site:s1' }] }), connection())
+      for (const text of ['trackSingleCustom', '77777', 'OrcamentoPedido', 'pixelLiberado']) expect(html).toContain(text)
+    })
+
+    it('sem vínculo do formulário, ou com dois diferentes, orienta em vez de dar um código errado', () => {
+      expect(open(connection({ sites: [{ id: 'outro' }] }))).toContain('Antes, em Meta Ads')
+      cleanup()
+      const html = open(connection(), connection({ pixel: { modo: 'existente', pixelId: '88888' } }))
+      expect(html).toContain('Mais de um vínculo')
+      expect(html).not.toContain('trackSingle')
+    })
   })
 
   it('botão de WhatsApp: mostra a situação e os totais, e pausar pede confirmação (ZC-97)', async () => {

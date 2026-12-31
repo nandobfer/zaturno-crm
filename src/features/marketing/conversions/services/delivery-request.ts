@@ -7,7 +7,7 @@ import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "
 import { ATTEMPT_PATHS, getRetentionPolicy } from "../../services/policy-service"
 import { activeConditions, type RetentionPolicy } from "../../utils/expiration"
 import { CONVERSION_CURRENCY, PROCESSING } from "../constants"
-import { assessForDestination, CONTRACT_VERSION, type ConversionEnvelope, type DeliveryAssessment, type DeliveryExecution, type DeliveryRequest, type DeliverySnapshot, type DestinationConnector, type DestinationSignal } from "../destination-contract"
+import { assessForDestination, CONTRACT_VERSION, type ConversionChannel, type ConversionEnvelope, type DeliveryAssessment, type DeliveryExecution, type DeliveryRequest, type DeliverySnapshot, type DestinationConnector, type DestinationSignal } from "../destination-contract"
 import { marketingAvailability, type MarketingAvailability } from "./availability"
 import { assessEligibility, loadLeadSignals, type LeadSignals } from "./conversion-eligibility"
 import { isAnyEventActive } from "./event-activity"
@@ -27,8 +27,8 @@ export interface DeliveryEvaluation {
     autorizacoes: IMarketingConsent[]
     /** Contato e origem só podem ser usados com a atribuição autorizada. */
     attributed: boolean
-    /** Interação e canal confirmados na conversa; sem isto vale a aquisição, sem canal. */
-    comprovacao?: { interacaoId: string } | null
+    /** Canal confirmado e, no WhatsApp, a interação da conversa; sem isto vale a aquisição, sem canal. */
+    comprovacao?: { interacaoId: string | null; canal: ConversionChannel } | null
 }
 
 const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], submissoes: new Set(), interacao: null, origemPendente: false }
@@ -36,7 +36,7 @@ const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], submissoes: new
 export async function evaluateForDestination(conversion: IMarketingConversion, lead: ILead | null, { capacidades }: Pick<DestinationConnector, "capacidades">, { availability, policy, now, session }: DeliveryContext): Promise<DeliveryEvaluation> {
     const signals = lead ? await loadLeadSignals(lead, policy, now, session) : NO_SIGNALS
     const { ocorridaEm } = conversion
-    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo: await isAnyEventActive(conversion, session), contactId: signals.contactId, consents: signals.consents, submissoes: signals.submissoes, policy, ocorridaEm, now })
+    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo: await isAnyEventActive(conversion, session), contactId: signals.contactId, consents: signals.consents, submissoes: signals.submissoes, submissaoId: conversion.submissaoId ? String(conversion.submissaoId) : null, policy, ocorridaEm, now })
     const attributed = autorizacoes.some((record) => record.finalidade === "atribuicao")
     const sinais: DestinationSignal[] = attributed ? ["contato", ...(signals.interacao ? (["origem_publicitaria"] as const) : [])] : []
     const consentimentos = autorizacoes.map((record) => ({ finalidade: record.finalidade, consentId: String(record._id), manifestadaEm: record.manifestadaEm, validaAte: record.validaAte!, politicaVersao: record.politicaVersao }))
@@ -55,7 +55,7 @@ export function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<D
         origem: {
             interacaoId: attributed ? (comprovacao?.interacaoId ?? (signals.interacao ? String(signals.interacao._id) : null)) : null,
             caminhoRegistro: conversion.caminho,
-            canalConversao: comprovacao ? "whatsapp" : null,
+            canalConversao: comprovacao?.canal ?? null,
         },
         // Só revisão vigente é processada; depois da primeira, ela sempre substitui uma cancelada.
         ajuste: revisao > 1 ? { tipo: "substituicao", revisaoAnterior: revisao - 1 } : { tipo: "nenhum", revisaoAnterior: null },

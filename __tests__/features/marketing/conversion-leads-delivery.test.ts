@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { IMarketingConversionDelivery as Delivery } from '@/lib/db/models/MarketingConversionDelivery'
 import type { DeliveryContext } from '@/features/marketing/conversions/services/delivery-request'
 const mocks = vi.hoisted(() => ({
+  receipt: vi.fn(),
   load: vi.fn(),
   begin: vi.fn(),
   free: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('@/features/marketing/conversions/destinations/meta-conversion-leads/gra
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateMany: mocks.lock } }))
 vi.mock('@/lib/db/models/MarketingMetaConversionLeadsConnection', () => ({ MarketingMetaConversionLeadsConnection: { updateOne: mocks.update } }))
 vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: mocks.update } }))
-vi.mock('@/lib/db/models/MarketingMetaReceipt', () => ({ MarketingMetaReceipt: { updateOne: mocks.update } }))
+vi.mock('@/lib/db/models/MarketingMetaReceipt', () => ({ MarketingMetaReceipt: { updateOne: mocks.receipt } }))
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { findOne: () => ({ lean: mocks.read }) } }))
 vi.mock('@/features/marketing/conversions/destinations/meta-conversion-leads/connection-service', () => ({
   findConnection: mocks.find,
@@ -155,6 +156,39 @@ const test = () =>
     recebimentoId: String(item.identity.receipt._id),
   })
 describe('Teste deliberado', () => {
+  beforeEach(() => {
+    const attempts = new Map<string, string>()
+    mocks.receipt.mockImplementation(async (filter, update) => {
+      if (update.$push) {
+        const { chave, token } = update.$push.testesMeta
+        if (filter['testesMeta.chave']?.$ne === chave && attempts.has(chave)) return { matchedCount: 0 }
+        attempts.set(chave, token)
+      }
+      if (update.$pull) for (const [key, token] of attempts) if (token === filter['testesMeta.token']) attempts.delete(key)
+      return { matchedCount: 1 }
+    })
+  })
+  it('reserva o mesmo recebimento uma vez antes do POST de duas abas', async () => {
+    const results = await Promise.allSettled([test(), test()])
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect(mocks.receipt).toHaveBeenCalledBefore(mocks.post)
+    expect(mocks.receipt.mock.calls[0]![0]).toMatchObject({ companyId, _id: item.identity.receipt._id, 'testesMeta.chave': { $ne: '["55555","Lead"]' } })
+    await expect(test()).rejects.toThrow()
+    expect(mocks.post).toHaveBeenCalledOnce()
+  })
+  it('mantém a reserva em caso de interrupção ou resultado incerto', async () => {
+    mocks.post.mockRejectedValueOnce(new Error('timeout'))
+    await test()
+    expect(mocks.receipt.mock.lastCall![1]).toEqual({ $set: { 'testesMeta.$.estado': 'incerto' } })
+    await expect(test()).rejects.toThrow()
+    expect(mocks.post).toHaveBeenCalledOnce()
+  })
+  it('permite nova tentativa após recusa comprovada', async () => {
+    mocks.post.mockResolvedValueOnce({ tipo: 'recusado' })
+    await test()
+    await test()
+    expect(mocks.post).toHaveBeenCalledTimes(2)
+  })
   it('exige que a Meta confirme o lead na lista do formulário', async () => {
     mocks.verify.mockResolvedValue({ ok: true, data: { data: [{ id: 'outro' }] } })
     await expect(test()).rejects.toThrow()

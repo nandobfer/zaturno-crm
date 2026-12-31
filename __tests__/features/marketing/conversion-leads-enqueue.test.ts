@@ -54,6 +54,7 @@ describe('Registro durável por destino', () => {
     expect(row).toMatchObject({
       companyId,
       modo: 'transmissao',
+      canal: 'meta_conversion_leads',
       conexaoId: connection._id,
       situacao: 'pendente',
       formularioMeta: { receiptId: receipt._id, etapa: 'Lead', configuracao: 3 },
@@ -61,6 +62,11 @@ describe('Registro durável por destino', () => {
     expect(row.destino).toContain('meta_conversion_leads:')
     expect(row).not.toHaveProperty('leadgenId')
     expect(mocks.receipts.mock.calls[0]![0]).toMatchObject({ companyId, leadId: lead._id, criado: true })
+  })
+  it('não captura uma submissão do canal de sites', async () => {
+    await enqueueStages({ ...fact, acontecimento: 'submissao_site' }, at)
+    expect(mocks.connections).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
   })
   it.each(['inbound', 'formulario', 'manual'])('ignora a criação por %s', async (caminho) => {
     await enqueueStages({ ...fact, caminho }, at)

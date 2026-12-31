@@ -77,12 +77,13 @@ export const GARIMPEIRO_SETTINGS_SCREEN_TABS: readonly ScreenTab<GarimpeiroSetti
 
 const MARKETING_READ = ["marketing.view", "marketing.configure"] as const
 
-/** Sub-abas do Marketing (ZC-95, ZC-100). Quem só gere os envios vê apenas o Google Ads (ZC-98). */
+/** Sub-abas do Marketing (ZC-95, ZC-99, ZC-100). Quem só gere os envios vê apenas o Google Ads (ZC-98). */
 export const MARKETING_SETTINGS_TABS = [
     { id: "geral", label: "Geral", permissoes: MARKETING_READ },
     { id: "conversoes", label: "Conversões", permissoes: MARKETING_READ },
     { id: "sites", label: "Sites e formulários", permissoes: MARKETING_READ },
     { id: "links", label: "Gerador de links", permissoes: MARKETING_READ },
+    { id: "meta-ads", label: "Meta Ads", permissoes: MARKETING_READ },
     { id: "meta-whatsapp", label: "Meta Ads — WhatsApp", permissoes: MARKETING_READ },
     { id: "google-ads", label: "Google Ads", permissoes: ["marketing.view", "marketing.configure", "marketing.manage_sends"] },
     { id: "formularios-meta", label: "Formulários da Meta", permissoes: [...MARKETING_READ, "marketing.manage_sends"] },

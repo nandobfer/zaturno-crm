@@ -35,7 +35,7 @@ async function options(companyId: string): Promise<Options> {
     const events = await MarketingEventDefinition.find({ companyId, ativo: true }, "nome acontecimento referencia").lean()
     return {
         formularios: forms.map((f) => ({ id: String(f._id), nome: `${pages.find((p) => p.pageId === f.pageId)?.nome} · ${f.nome}` })),
-        eventos: events.map((e) => ({ id: String(e._id), nome: e.nome, acontecimento: e.acontecimento, referencia: e.referencia ?? null })),
+        eventos: events.flatMap((e) => e.acontecimento === "submissao_site" ? [] : [{ id: String(e._id), nome: e.nome, acontecimento: e.acontecimento, referencia: e.referencia ?? null }]),
     }
 }
 export async function getConnectionOptions(ctx: CompanyContext): Promise<Options> {

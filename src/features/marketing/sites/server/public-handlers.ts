@@ -10,7 +10,7 @@ import { captureSchema, consentProofSchema, diagnosticSchema, referenceSchema, s
 import { completeSubmission, issueCompletion, receiveSubmission, type ReceiveInput } from "../services/ingestion-service"
 import { trafficKey } from "../services/rate-limit"
 import { createTransfer, redeemTransfer, storageDays } from "../services/transfer-service"
-import { attributionFromProof, attributionFromServer, isManifestationRevoked, issueConsentProof, manifestationOf, revokeFromSite, serverManifestation } from "../services/web-consent"
+import { attributionFromProof, attributionFromServer, isManifestationRevoked, isSharingRevoked, issueConsentProof, manifestationOf, revokeFromSite, serverManifestation } from "../services/web-consent"
 import { loadDestinationsOf } from "../services/whatsapp-destination"
 import { markButtonsFound } from "../services/whatsapp-diagnostics"
 import { issueReference } from "../services/whatsapp-reference-service"
@@ -43,13 +43,15 @@ export const configRoute = publicSiteRoute({
         const { searchParams } = new URL(req.url)
         // Renovar a sessão acompanha um envio: contar como comunicação revelaria o movimento de outra filial.
         if (!searchParams.has("renovacao")) await markCommunication(site)
-        const manifestacao = searchParams.get("manifestacao")
-        const [forms, coleta, settings, policy, revogada] = await Promise.all([
+        const informada = searchParams.get("manifestacao")
+        const manifestacao = informada && informada.length <= 64 ? informada : null
+        const [forms, coleta, settings, policy, revogada, semCompartilhar] = await Promise.all([
             site.ativo ? (MarketingForm.find({ companyId: site.companyId, siteId: site._id, ativo: true }).lean() as Promise<IMarketingForm[]>) : [],
             isCollectionEnabled(companyId),
             loadMarketingSettings(companyId),
             getRetentionPolicy(),
-            manifestacao && manifestacao.length <= 64 ? isManifestationRevoked(companyId, manifestacao) : false,
+            manifestacao ? isManifestationRevoked(companyId, manifestacao) : false,
+            manifestacao ? isSharingRevoked(companyId, manifestacao) : false,
         ])
         return ok({
             ativo: site.ativo,
@@ -62,6 +64,7 @@ export const configRoute = publicSiteRoute({
             destinos: site.origens.filter((origem) => caller.tipo !== "navegador" || origem !== caller.origem),
             armazenamentoDias: storageDays(policy),
             manifestacaoRevogada: revogada,
+            compartilhamentoRevogado: semCompartilhar,
             formularios: forms.map(({ identificador, seletor, confirmacao, confirmacaoValor, mapeamento }) => ({ id: identificador, seletor, confirmacao, confirmacaoValor, mapeamento })),
             whatsapp: await availableButtons(site, coleta),
         })

@@ -3,6 +3,8 @@ import { Types } from 'mongoose'
 import { serializeStage, validId, validTime } from '@/features/marketing/conversions/destinations/meta-conversion-leads/payload'
 import { postStage } from '@/features/marketing/conversions/destinations/meta-conversion-leads/graph-client'
 import { checkSequence } from '@/features/marketing/conversions/destinations/meta-conversion-leads/sequence'
+import { metaQueues } from '@/features/marketing/conversions/services/meta-queues'
+import { modeFor } from '@/features/marketing/conversions/destinations/meta-whatsapp/mapping'
 import { stagesOf, stageIndex } from '@/features/marketing/conversions/destinations/meta-conversion-leads/mapping'
 import { connectionUpdateSchema } from '@/features/marketing/conversions/destinations/meta-conversion-leads/schemas'
 import { occurrenceIdentity } from '@/features/marketing/conversions/utils/occurrence-identity'
@@ -98,6 +100,24 @@ describe('Etapas', () => {
     const key = (leadId: string, referencia: string) => occurrenceIdentity({ acontecimento: 'criacao_lead', leadId, referencia })
     expect(key('a', 'meta-lead:1')).toBe(key('b', 'meta-lead:1'))
     expect(key('a', 'meta-lead:1')).not.toBe(key('a', 'meta-lead:2'))
+  })
+  it('separa sites, WhatsApp e formulários, inclusive entregas anteriores à gravação do canal', () => {
+    expect(metaQueues.web.canal).toBe('meta_web')
+    expect(metaQueues.whatsapp).toMatchObject({ canal: { $in: ['meta_whatsapp', null] }, formularioMeta: null })
+    expect(metaQueues.forms).toMatchObject({ canal: { $in: ['meta_conversion_leads', null] }, 'formularioMeta.ordem': { $type: 'number' } })
+  })
+  it('não transmite qualificação nem venda após ativar um destino que só simulou a entrada', () => {
+    const before = new Date(+at - 1000)
+    expect(modeFor({ modo: 'simulacao', ativadaEm: null }, before)).toBe('simulacao')
+    const active = { modo: 'transmissao', ativadaEm: at } as const
+    expect(modeFor(active, before)).toBeNull()
+    for (const ordem of [1, 2]) {
+      const em = new Date(+at + ordem * 1000)
+      expect(modeFor(active, em)).toBe('transmissao')
+      expect(checkSequence(ordem, em, [], false)).toBe('estagio_inicial_ausente')
+      expect(checkSequence(ordem, em, [{ ordem: 0, em: at, situacao: 'aceito' }], false)).toBeNull()
+    }
+    expect(checkSequence(2, at, [{ ordem: 1, em: before, situacao: 'aceito' }], false)).toBe('estagio_inicial_ausente')
   })
   it.each(['pendente', 'aguardando', 'incerto', 'falha', 'simulado'])('não ultrapassa o estágio %s', (situacao) => {
     const row = { ordem: 0, em: new Date(+at - 1000), situacao }

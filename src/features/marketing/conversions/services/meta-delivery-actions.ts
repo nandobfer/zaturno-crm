@@ -9,6 +9,13 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { publishLeadOrigin } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
+import { findConnection as findWebConnection } from "../destinations/meta-web/connection-service"
+import { mark } from "../destinations/meta-conversion-leads/telemetry"
+import { META_WEB_CHANNEL } from "../destinations/meta-web/constants"
+import { loadWebCase } from "../destinations/meta-web/delivery-case"
+import { webStanding } from "../destinations/meta-web/eligibility"
+import { webGuided } from "../destinations/meta-web/guidance"
+import { mappedWebEvent } from "../destinations/meta-web/mapping"
 import type { ConversionDetailDto } from "../types"
 import { findConnection } from "../destinations/meta-whatsapp/connection-service"
 import { REPROCESSABLE } from "../destinations/meta-whatsapp/constants"
@@ -22,10 +29,9 @@ import { openManagedConversion } from "./conversion-evidence"
 import { findVisibleConversion, getLeadConversion } from "./conversion-query"
 import { recordAttempt } from "./conversion-simulator"
 import { resolveUncertain } from "./meta-dispatch"
-import { mark } from "../destinations/meta-conversion-leads/telemetry"
-import { countAcceptance, countConclusion } from "./meta-fact"
+import { countAcceptance, countConclusion, countWebAcceptance, countWebConclusion } from "./meta-fact"
 
-/** Ações de uma pessoa sobre um envio da Meta (ZC-100): prévia, reprocessar e conferir um resultado incerto. */
+/** Ações de uma pessoa sobre um envio da Meta (ZC-100 e ZC-99): prévia, reprocessar e conferir um resultado incerto. */
 
 const REQUEUE = (now: Date) => ({ "marketing.estado": "pendente" as const, "marketing.proximaEm": now, "marketing.token": null, "marketing.reservadaAte": null, situacao: "pendente" as const, impedimentos: [], motivo: null, concluidaEm: null })
 
@@ -41,6 +47,20 @@ export async function simulateMetaDelivery(ctx: CompanyContext, leadId: string, 
     if (!item) return none
     const standing = standingOf(item.snapshot.avaliacao)
     return { ...none, situacao: standing === "elegivel" ? "simulado" : standing, impedimentos: guided(standing === "expirado" ? ["prazo_vencido"] : item.snapshot.avaliacao.impedimentos) }
+}
+
+/** A mesma prévia para um vínculo da Meta Ads (ZC-99). */
+export async function simulateMetaWebDelivery(ctx: CompanyContext, leadId: string, conversionId: string, conexaoId: string, now = new Date()): Promise<MetaSimulationDto> {
+    const { conversion } = await findVisibleConversion(ctx, leadId, conversionId, now)
+    const connection = await findWebConnection(ctx.companyId, conexaoId)
+    const eventoMeta = mappedWebEvent(connection, conversion)
+    const none: MetaSimulationDto = { conexaoId, eventoMeta, situacao: null, impedimentos: [] }
+    if (!eventoMeta || !conversion.vigente) return none
+    const [availability, policy] = await Promise.all([marketingAvailability(ctx.companyId, now), getRetentionPolicy()])
+    const item = await loadWebCase({ companyId: conversion.companyId, conversionId: conversion._id, revisao: conversion.revisao, conexaoId: connection._id, eventoMeta, modo: "simulacao" }, { availability, policy, now })
+    if (!item) return none
+    const standing = webStanding(item.snapshot.avaliacao)
+    return { ...none, situacao: standing === "elegivel" ? "simulado" : standing, impedimentos: webGuided(standing === "expirado" ? ["prazo_vencido"] : item.snapshot.avaliacao.impedimentos) }
 }
 
 interface Managed {
@@ -104,8 +124,9 @@ export async function resolveMetaDelivery(ctx: CompanyContext, leadId: string, c
     if (recebido && delivery.formularioMeta) {
         await mark(companyId, conversion._id, "aceito")
     } else if (recebido) {
-        await countConclusion(companyId, conversion._id, "aceito", conversion.ocorridaEm, null)
-        await countAcceptance(companyId, conversion._id)
+        const web = delivery.canal === META_WEB_CHANNEL
+        await (web ? countWebConclusion : countConclusion)(companyId, conversion._id, "aceito", conversion.ocorridaEm, null)
+        await (web ? countWebAcceptance : countAcceptance)(companyId, conversion._id)
     }
     return settle(ctx, { lead, delivery }, conversionId, { operacao: "conferencia", recebido, revisao: delivery.revisao })
 }

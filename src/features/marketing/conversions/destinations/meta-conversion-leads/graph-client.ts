@@ -1,6 +1,6 @@
 import { observeStageHttp } from "@/lib/analytics/metrics"
-import { call, metaGet } from "../meta-whatsapp/graph-client"
-import { interpretSend } from "../meta-whatsapp/outcome"
+import { sendSerializedMetaEvent, metaGet } from "../meta/graph-client"
+import { interpretSend } from "../meta/outcome"
 
 export async function verifyAsset(path: string, token: string) {
     const start = performance.now()
@@ -11,7 +11,7 @@ export async function verifyAsset(path: string, token: string) {
 export async function postStage(dataset: string, token: string, json: string, productionAt?: Date) {
     const start = performance.now()
     const delay = productionAt ? (Date.now() - productionAt.getTime()) / 1000 : undefined
-    const response = await call(`${dataset}/events`, token, { method: "POST", json })
+    const response = await sendSerializedMetaEvent(dataset, token, json)
     const result = interpretSend(response.ok && (response.data.events_received !== 1 || response.data.error) ? { ok: false, falha: "ambiguo", esperarMs: null } : response)
     observeStageHttp(
         productionAt ? "transmissao" : "teste",

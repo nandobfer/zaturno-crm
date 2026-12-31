@@ -22,6 +22,7 @@ export interface IMarketingMetaReceipt {
     /** Apagado ao concluir sem autorização publicitária, ao expirar ou ao cancelar. */
     leadgenId: EncryptedSecret | null
     testeExterno?: boolean
+    testesMeta?: Array<{ chave: string; token: string; estado: "reservado" | "aceito" | "incerto" }>
     submetidaEm: Date
     recebidaEm: Date
     estado: ReceiptState
@@ -64,6 +65,7 @@ const receiptSchema = new Schema<IMarketingMetaReceipt>(
         formId: { type: String, required: true },
         leadgenId: { type: Schema.Types.Mixed, default: null },
         testeExterno: Boolean,
+        testesMeta: { type: [new Schema({ chave: String, token: String, estado: String }, { _id: false })], default: undefined },
         submetidaEm: { type: Date, required: true },
         recebidaEm: { type: Date, required: true },
         estado: { type: String, enum: RECEIPT_STATES, required: true },

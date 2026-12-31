@@ -1,7 +1,7 @@
 import type { ClientSession, Types } from "mongoose"
 import { MarketingMetaDispatch, type IMarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import type { Impediment } from "../constants"
-import type { DispatchState } from "../destinations/meta-whatsapp/constants"
+import type { DispatchState } from "../destinations/meta/constants"
 
 /**
  * Envio lógico compartilhado pelas rotas Meta (ZC-100). Todo conector Meta (WhatsApp, sites, CRM) chama `beginDispatch`

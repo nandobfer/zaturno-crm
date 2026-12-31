@@ -4,6 +4,9 @@ import { occurrenceIdentity } from "../utils/occurrence-identity"
 import { mergeDispatches } from "./meta-dispatch"
 import { closePendingDeliveries } from "./occurrence-service"
 
+/** Marcos já contados na telemetria: passam a quem ficou. */
+const COUNTERS = ["avaliacaoContadaEm", "metaContadaEm", "metaAceitaEm", "metaWebContadaEm", "metaWebAceitaEm"] as const
+
 /** Vale o marco vigente; entre dois iguais, o que aconteceu primeiro. */
 const prefers = (a: IMarketingConversion, b: IMarketingConversion) => (a.vigente !== b.vigente ? a.vigente : a.ocorridaEm.getTime() <= b.ocorridaEm.getTime())
 
@@ -20,7 +23,7 @@ export async function mergeConversions(companyId: string, from: Types.ObjectId, 
             await MarketingConversion.updateOne({ _id: doc._id, companyId: company }, moved, { session })
             continue
         }
-        const identidade = occurrenceIdentity({ acontecimento: doc.acontecimento, leadId: to, referencia: doc.referencia, appointmentId: doc.appointmentId })
+        const identidade = occurrenceIdentity({ acontecimento: doc.acontecimento, leadId: to, referencia: doc.referencia, appointmentId: doc.appointmentId, submissaoId: doc.submissaoId })
         const twin = identidade === doc.identidade ? null : ((await MarketingConversion.findOne({ companyId: company, identidade }, null, { session }).lean()) as IMarketingConversion | null)
         const winner = twin && !prefers(doc, twin) ? twin : doc
         const loser = !twin ? null : winner === doc ? twin : doc
@@ -33,7 +36,7 @@ export async function mergeConversions(companyId: string, from: Types.ObjectId, 
             )
             await closePendingDeliveries(company, [loser._id], "substituido", now, session)
             await mergeDispatches(company, loser._id, winner._id, session)
-            const counted = { ...(loser.metaContadaEm && !winner.metaContadaEm ? { metaContadaEm: loser.metaContadaEm } : {}), ...(loser.metaAceitaEm && !winner.metaAceitaEm ? { metaAceitaEm: loser.metaAceitaEm } : {}) }
+            const counted = Object.fromEntries(COUNTERS.flatMap((field) => (loser[field] && !winner[field] ? [[field, loser[field]]] : [])))
             const google = { ...(loser.marcosFormulario?.length ? { marcosFormulario: { $each: loser.marcosFormulario } } : {}), googleContadas: { $each: loser.googleContadas ?? [] }, googleProcessadas: { $each: loser.googleProcessadas ?? [] } }
             await MarketingConversion.updateOne({ _id: winner._id, companyId: company }, { ...(Object.keys(counted).length > 0 ? { $set: counted } : {}), $addToSet: google }, { session })
         }

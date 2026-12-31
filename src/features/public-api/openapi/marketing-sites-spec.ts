@@ -44,6 +44,11 @@ const VISIT = { id: "6f1c0f4b7a2e4d5c", em: "2026-12-20T13:05:00.000Z", pagina: 
 const TRANSFER_CODE = "4f1d0c7be2a94c0f8d3b5a6e7f8091a2"
 const CONSENT = { atribuicao: true, compartilhamento: false, textos: { atribuicao: 2 }, referencia: "cmp-registro-000123" }
 
+const SHARED = { atribuicao: true, compartilhamento: true, textos: { atribuicao: 2, compartilhamento: 1 }, referencia: "cmp-registro-000123" }
+const SIGNALS = { em: "2026-12-20T13:09:41.000Z", pagina: "https://www.empresa.com.br/oferta", navegador: "Mozilla/5.0 (Linux; Android 14)", fbp: "fb.1.1766235900000.1234567890", pixel: { id: "123456789012345", evento: "Lead" } }
+const SIGNALS_HELP =
+    "`sinais` é opcional e só vale com `compartilhamento` autorizado: sem ele, é descartado. São dados do visitante: `navegador` é o User-Agent dele, nunca o do seu servidor, e nenhum IP é aceito. `em` é quando o site aceitou o formulário; sem ele, vale o recebimento. `pixel` informa o Pixel e o evento que mediram este envio com o `submissaoId` como `eventID`: precisam ser os do vínculo da Meta Ads, senão o envio à Meta é bloqueado para não contar duas vezes."
+
 const body = (schema: string, example: unknown) => ({ required: true, content: json(ref(schema), example) })
 const browser = (summary: string, description: string) => ({ tags: [TAG], summary, description: `${description}\n\nChamada pelo navegador: exige o cabeçalho \`Origin\` de uma origem autorizada.`, security: [] })
 
@@ -117,9 +122,9 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/captura": {
         post: {
-            ...browser("Envio confirmado pelo navegador", "Use só depois de o site aceitar o formulário. Aceita apenas os campos suportados. Para acrescentar a origem a um envio já aceito, em até 30 minutos, repita o `submissaoId` com o `complemento` recebido no lugar de `campos`."),
+            ...browser("Envio confirmado pelo navegador", "Use só depois de o site aceitar o formulário. Aceita apenas os campos suportados. Para acrescentar a origem a um envio já aceito, em até 30 minutos, repita o `submissaoId` com o `complemento` recebido no lugar de `campos`.\n\n" + SIGNALS_HELP),
             parameters: parameters(true),
-            requestBody: body("MarketingCaptura", { sessao: "sessao-devolvida-por-config", submissaoId: "0d9f2f0e4d6b4f0f9a51", campos: FIELDS, atribuicao: { comprovante: "comprovante-assinado", visitas: [VISIT] } }),
+            requestBody: body("MarketingCaptura", { sessao: "sessao-devolvida-por-config", submissaoId: "0d9f2f0e4d6b4f0f9a51", campos: FIELDS, atribuicao: { comprovante: "comprovante-assinado", visitas: [VISIT], sinais: SIGNALS } }),
             responses: {
                 "202": { ...RECEIPT, content: json(ref("MarketingRecibo"), { success: true, data: { recebido: true, complemento: "recibo-assinado" } }) },
                 "422": failure("Recibo inválido ou vencido", "Recibo inválido ou vencido", "INVALID_COMPLETION"),
@@ -132,10 +137,10 @@ export const marketingSitePaths: Record<string, JsonObject> = {
             tags: [TAG],
             summary: "Enviar formulário pelo servidor do site",
             description:
-                "Modalidade indicada quando é preciso comprovar a origem do envio. Repasse em `atribuicao` o campo oculto `zaturno_atribuicao` como veio do formulário, ou informe `consentimento` e `visitas` quando o seu servidor guarda a prova. Sem consentimento, o envio comercial é aceito e a origem não é guardada. Filial, responsável e oportunidade nunca são aceitos no corpo.",
+                "Modalidade indicada quando é preciso comprovar a origem do envio. Repasse em `atribuicao` o campo oculto `zaturno_atribuicao` como veio do formulário, ou informe `consentimento` e `visitas` quando o seu servidor guarda a prova. Sem consentimento, o envio comercial é aceito e a origem não é guardada. Filial, responsável e oportunidade nunca são aceitos no corpo.\n\nO campo oculto já leva os `sinais`; com `consentimento`, informe-os ao lado de `visitas`. " + SIGNALS_HELP,
             security: [{ [SITE_CREDENTIAL_SCHEME]: [] }],
             parameters: parameters(true),
-            requestBody: body("MarketingSubmissao", { submissaoId: "0d9f2f0e4d6b4f0f9a51", campos: FIELDS, consentimento: { ...CONSENT, manifestadaEm: "2026-12-20T13:04:58.000Z" }, visitas: [VISIT] }),
+            requestBody: body("MarketingSubmissao", { submissaoId: "0d9f2f0e4d6b4f0f9a51", campos: FIELDS, consentimento: { ...SHARED, manifestadaEm: "2026-12-20T13:04:58.000Z" }, visitas: [VISIT], sinais: SIGNALS }),
             responses: { "202": RECEIPT, "400": INVALID, "401": failure("Credencial ausente, inválida ou revogada", "Credencial ausente, inválida ou revogada", "INVALID_CREDENTIAL"), "404": NOT_FOUND, "409": CONFLICT, "413": TOO_LARGE, "422": failure("Manifestação inválida", "Informe a versão do texto apresentado", "CONSENT_TEXT_UNKNOWN"), "429": RATE_LIMITED, "500": UNAVAILABLE },
         },
     },

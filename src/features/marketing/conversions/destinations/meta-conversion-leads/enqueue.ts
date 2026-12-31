@@ -6,12 +6,14 @@ import { MarketingMetaConversionLeadsConnection as Connections, type LeadConnect
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { newMarker } from "../../marker"
 import { destinationKey } from "../../destination-contract"
+import { CHANNEL } from "./constants"
 import { modeFor } from "../meta-whatsapp/mapping"
 import { destination, stageIndex } from "./mapping"
 
 import type { FactInput } from "../../services/occurrence-service"
 export async function enqueueStages(fact: FactInput & Pick<IMarketingConversion, "eventos" | "revisao"> & { conversionId: Types.ObjectId }, now: Date, session?: ClientSession) {
     const { companyId, conversionId, revisao, lead, ocorridaEm } = fact
+    if (fact.acontecimento === "submissao_site") return
     if (fact.acontecimento === "criacao_lead" && fact.caminho !== "meta_lead_ads") return
     const connections = await Connections.find(
         { companyId, inicio: { $lte: ocorridaEm }, modo: { $ne: "pausado" }, "etapas.eventoId": { $in: fact.eventos.map((e) => String(e.definitionId)) } },
@@ -52,6 +54,7 @@ export async function enqueueStages(fact: FactInput & Pick<IMarketingConversion,
                     companyId,
                     conversionId,
                     revisao,
+                    canal: CHANNEL,
                     conexaoId: connection._id,
                     formularioMeta,
                     destino: destinationKey(destination(connection, stage.nome)),

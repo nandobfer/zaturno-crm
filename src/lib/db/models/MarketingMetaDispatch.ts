@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
-import { DISPATCH_STATES, type DispatchState } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
+import { DISPATCH_STATES, type DispatchState } from "@/features/marketing/conversions/destinations/meta/constants"
 
 /**
  * Envio lógico de um resultado comercial à Meta (`marketing_meta_dispatches`, ZC-100), compartilhado por TODAS as rotas

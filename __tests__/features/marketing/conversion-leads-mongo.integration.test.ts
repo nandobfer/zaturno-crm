@@ -5,6 +5,9 @@ import { Lead } from '@/lib/db/models/Lead'
 import { MarketingMetaForm } from '@/lib/db/models/MarketingMetaForm'
 import { MarketingMetaPage } from '@/lib/db/models/MarketingMetaPage'
 import { MarketingMetaReceipt } from '@/lib/db/models/MarketingMetaReceipt'
+import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
+import { mark } from '@/features/marketing/conversions/destinations/meta-conversion-leads/telemetry'
+import { metaQueues } from '@/features/marketing/conversions/services/meta-queues'
 import { MarketingConversionDelivery as Deliveries } from '@/lib/db/models/MarketingConversionDelivery'
 import { MarketingEventDefinition } from '@/lib/db/models/MarketingEventDefinition'
 import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
@@ -33,6 +36,27 @@ describe.skipIf(!uri)('Exclusividade de transmissão no MongoDB isolado', () => 
     if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase()
     await mongoose.disconnect()
     vi.unstubAllEnvs()
+  })
+  it('registra o primeiro aceite elegível e a recuperação no MongoDB', async () => {
+    const companyId = new Types.ObjectId(), _id = new Types.ObjectId()
+    const collection = mongoose.connection.collection(MarketingConversion.collection.name)
+    await collection.insertOne({ companyId, _id, consolidadaEm: null, marcosFormulario: ['falhou'] })
+    await mark(companyId, _id, 'aceito')
+    expect((await collection.findOne({ companyId, _id }))?.marcosFormulario).toEqual(['falhou'])
+    await mark(companyId, _id, 'elegivel')
+    await Promise.all([mark(companyId, _id, 'aceito'), mark(companyId, _id, 'aceito')])
+    expect((await collection.findOne({ companyId, _id }))?.marcosFormulario).toEqual(['falhou', 'elegivel', 'aceito', 'recuperado'])
+  })
+  it('seleciona cada entrega em apenas uma fila', async () => {
+    const companyId = new Types.ObjectId(), conexaoId = new Types.ObjectId()
+    const collection = mongoose.connection.collection(Deliveries.collection.name)
+    const formularioMeta = { ordem: 0 }
+    await collection.insertMany([{}, { canal: 'meta_whatsapp' }, { canal: 'meta_web' }, { formularioMeta }, { formularioMeta, canal: 'meta_conversion_leads' }]
+      .map((item, i) => ({ companyId, conexaoId, conversionId: new Types.ObjectId(), i, ...item })))
+    for (const [name, filter] of Object.entries(metaQueues)) {
+      const rows = await collection.find({ companyId, ...filter }).sort({ i: 1 }).toArray()
+      expect(rows.map(r => r.i)).toEqual(name === 'forms' ? [3, 4] : name === 'web' ? [2] : [0, 1])
+    }
   })
   it('reconhece índice equivalente, repete a migração e disputa um formulário em comum', async () => {
     await Connections.collection.createIndex({ companyId: 1, formularios: 1 }, { unique: true, name: 'equivalente', partialFilterExpression: { modo: 'transmissao' } })

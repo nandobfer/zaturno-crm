@@ -61,9 +61,12 @@ export async function resolveIdentity(
         null,
         { session },
     ).lean()
+    // mergeJourney move a aquisição para o sobrevivente como posterior. O recebimento conserva o lead original.
+    const absorbed = receipt.criado && lead.leadsAbsorvidos?.some(id => String(id) === String(receipt.leadId))
+        && String(interaction?.leadId) === String(lead._id)
     if (
         !interaction ||
-        (!initial && interaction.natureza !== "aquisicao") ||
+        (!initial && interaction.natureza !== "aquisicao" && !absorbed) ||
         !evaluation.autorizacoes.some((a) => a.finalidade === "atribuicao" && String(a._id) === String(interaction.consentId))
     )
         return { reason: "formulario_ausente" }

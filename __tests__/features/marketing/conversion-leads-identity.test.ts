@@ -57,6 +57,8 @@ beforeEach(() => {
 })
 describe('Identidade nativa', () => {
   it('reconhece a aquisição após mescla e exige correspondência em todas as consultas', async () => {
+    mocks.receipt.mockReturnValue(query({ ...receipt, leadId: absorbed }))
+    mocks.interaction.mockReturnValue(query({ _id: oid(), natureza: 'posterior', leadId: lead._id, consentId }))
     expect(await resolve()).toMatchObject({ leadgenId: identity.leadgenId })
     for (const fn of [mocks.form, mocks.interaction, mocks.receipt, mocks.evidence]) expect(fn.mock.calls[0]![0]).toMatchObject({ companyId })
     expect(mocks.receipt.mock.calls[0]![0]).toMatchObject({ contactId, leadId: { $in: [lead._id, absorbed] } })
@@ -73,6 +75,8 @@ describe('Identidade nativa', () => {
     expect(await resolve(false, true, key)).toEqual({ reason: 'formulario_ausente' }),
   )
   it('não escolhe uma submissão dentre várias', async () => {
+    mocks.receipt.mockReturnValue(query({ ...receipt, leadId: absorbed }))
+    mocks.interaction.mockReturnValue(query({ _id: oid(), natureza: 'posterior', leadId: lead._id, consentId }))
     mocks.other.mockResolvedValue(true)
     expect(await resolve()).toEqual({ reason: 'formulario_ambiguo' })
     expect(mocks.evidence).not.toHaveBeenCalled()

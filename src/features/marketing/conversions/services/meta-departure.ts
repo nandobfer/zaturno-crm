@@ -2,7 +2,7 @@ import type { ClientSession, Types } from "mongoose"
 import { MarketingMetaDeparture } from "@/lib/db/models/MarketingMetaDeparture"
 import { MarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import { loggerFor } from "@/lib/logger"
-import { META_HTTP_TIMEOUT_MS } from "../destinations/meta-whatsapp/constants"
+import { META_HTTP_TIMEOUT_MS } from "../destinations/meta/constants"
 
 /**
  * Saída de um envio à Meta (ZC-100). Entre o commit que autoriza a chamada e o fim dela, existe no banco um registro só

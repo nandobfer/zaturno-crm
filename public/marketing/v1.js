@@ -56,6 +56,8 @@
     var completing = {}
     var purgeTimer = null
     var lastAttempt = {}
+    /* Pixel e evento que o site declarou para medir cada envio. */
+    var pixelKeys = {}
     var sent = {}
     var reported = {}
     var waiting = []
@@ -104,11 +106,10 @@
     function post(path, body) {
         return fetch(API + path, { method: "POST", mode: "cors", credentials: "omit", keepalive: true, headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) })
     }
-    function loadConfig(force) {
-        if (configPromise && !force) return configPromise
+    function requestConfig(renew) {
         var store = read("localStorage", STORE_KEY)
-        var query = [store && store.m ? "manifestacao=" + encodeURIComponent(store.m) : "", force ? "renovacao=1" : ""].filter(Boolean).join("&")
-        configPromise = fetch(API + "/config" + (query ? "?" + query : ""), { mode: "cors", credentials: "omit" })
+        var query = [store && store.m ? "manifestacao=" + encodeURIComponent(store.m) : "", renew ? "renovacao=1" : ""].filter(Boolean).join("&")
+        return fetch(API + "/config" + (query ? "?" + query : ""), { mode: "cors", credentials: "omit" })
             .then(function (response) {
                 if (!response.ok) throw new Error("config")
                 return response.json()
@@ -118,9 +119,13 @@
                 clockOffset = Date.parse(config.agora) - Date.now()
                 var current = read("localStorage", STORE_KEY)
                 if (current && (!config.coleta || (config.manifestacaoRevogada && store && current.m === store.m))) clearOrigin()
-                if (!config.compartilhamento) dropShared()
+                if (!config.compartilhamento || (config.compartilhamentoRevogado && store && current && current.m === store.m)) dropShared()
                 return config
             })
+    }
+    function loadConfig(force) {
+        if (configPromise && !force) return configPromise
+        configPromise = requestConfig(force)
         configPromise.catch(function () { configPromise = null })
         return configPromise
     }
@@ -548,9 +553,28 @@
         write("localStorage", STORE_KEY, store)
         fillAll()
     }
-    function attribution() {
+    function pageAddress() {
+        return (location.origin + location.pathname).slice(0, 400)
+    }
+    /* Sinais da conversão: só com o compartilhamento em vigor e a escolha feita antes do envio. */
+    function signals(store, id, attempt) {
+        if (!sharing(store) || store.em > attempt.w) return null
+        /* Sem a confirmação nesta página (modalidade API), o horário é o do recebimento no CRM. */
+        var data = { em: attempt.c ? new Date(attempt.c).toISOString() : null, pagina: attempt.p, navegador: String(navigator.userAgent || "").slice(0, 512) || null, pixel: pixelKeys[id] || attempt.x || null }
+        ;["fbc", "fbp"].forEach(function (name) {
+            var text = cookie("_" + name)
+            if (text && text.length <= 500) data[name] = text
+        })
+        return data
+    }
+    /* `attempt`: envio a que o pacote se refere; sem ele, só a origem. */
+    function attribution(id, attempt) {
         var store = originStore()
-        return store ? { comprovante: store.c, visitas: store.v.map(function (item) { return sharing(store) ? item.d : withoutShared(item.d) }) } : null
+        if (!store) return null
+        var pack = { comprovante: store.c, visitas: store.v.map(function (item) { return sharing(store) ? item.d : withoutShared(item.d) }) }
+        var data = attempt ? signals(store, id, attempt) : null
+        if (data) pack.sinais = data
+        return pack
     }
 
     /* Formulários */
@@ -605,10 +629,11 @@
     }
     function fill(element, form, id) {
         var create = form.confirmacao === "api"
-        var pack = attribution()
-        setHidden(element, "zaturno_atribuicao", pack ? JSON.stringify(pack) : "", create)
         var current = named(element, "zaturno_submissao")[0]
-        if (id || create || current) setHidden(element, "zaturno_submissao", id || (current && current.value) || newId(), create)
+        var chosen = id || (current && current.value) || newId()
+        if (id || create || current) setHidden(element, "zaturno_submissao", chosen, create)
+        var pack = attribution(chosen, { w: attemptTime(), p: pageAddress() })
+        setHidden(element, "zaturno_atribuicao", pack ? JSON.stringify(pack) : "", create)
     }
     function fillAll() {
         prepareWhatsApp()
@@ -665,7 +690,7 @@
             var open = openAttempts(form.id)
             id = open.filter(function (item) { return JSON.stringify(all[item].campos) === content })[0] || id
             var newest = open.length ? all[open[0]].n : 0
-            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, w: attemptTime() })
+            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, w: attemptTime(), p: pageAddress() })
         }
         lastAttempt[form.id] = id
         fill(element, form, id)
@@ -684,7 +709,7 @@
         var origin = null
         sent[id] = true
         deliver(id, pending, function () {
-            origin = attribution()
+            origin = attribution(id, pending)
             if (origin && !origin.visitas.length && claimCode()) origin = null
             return origin
         })
@@ -695,7 +720,7 @@
                 return response.json().catch(function () { return null }).then(function (result) {
                     var receipt = result && result.data && result.data.complemento
                     /* Fica só o recibo: os dados da pessoa já chegaram ao CRM. */
-                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, ok: true, e: receipt } : null)
+                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, c: pending.c, p: pending.p, x: pixelKeys[id] || pending.x || null, ok: true, e: receipt } : null)
                     complete()
                 })
             })
@@ -709,12 +734,13 @@
             var pending = all[id]
             if (!pending.e || completing[id]) return
             function origin() {
-                var pack = attribution()
+                var pack = attribution(id, pending)
                 if (!pack) throw new Error("origem")
                 pack.visitas = pack.visitas.filter(function (visit) { return Date.parse(visit.em) <= pending.w })
                 return pack
             }
-            if (!origin().visitas.length) return claimCode() ? undefined : savePending(id, null)
+            var ready = origin()
+            if (!ready.visitas.length && !ready.sinais) return claimCode() ? undefined : savePending(id, null)
             completing[id] = true
             deliver(id, pending, origin)
                 .then(function (response) {
@@ -726,6 +752,8 @@
     }
     /* Só depois do sucesso do formulário, e só a tentativa que o site aceitou. */
     function confirm(formId, data) {
+        /* A hora do aceite é a desta chamada, não a do clique de envio nem a de uma retentativa. */
+        var at = Date.now()
         loadConfig()
             .then(function () {
                 if (!config.ativo) return
@@ -738,7 +766,7 @@
                 if (id && (sent[id] || (all[id] && all[id].ok))) return
                 if (data && data.campos) {
                     id = id || (open.length === 1 ? open[0] : newId())
-                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, w: attemptTime() }
+                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, w: attemptTime(), p: pageAddress() }
                 } else if (!id) {
                     if (!open.length) {
                         if (Object.keys(all).some(function (item) { return all[item].f === formId && all[item].ok })) return
@@ -751,10 +779,34 @@
                 var pending = all[id]
                 if (!pending || pending.f !== formId) return problem("confirmacao_sem_dados", formId)
                 pending.ok = true
+                pending.c = pending.c || Math.max(at + clockOffset, pending.w)
+                pending.x = pixelKeys[id] || pending.x || null
                 savePending(id, pending)
                 send(id, pending)
             })
             .catch(function () {})
+    }
+    /* Pixel e evento no formato da Meta; qualquer outra coisa não declara nada. */
+    function pixelPair(input) {
+        var id = String((input && input.id) || "")
+        var evento = String((input && input.evento) || "")
+        return /^\d{5,25}$/.test(id) && /^[A-Za-z][A-Za-z0-9_]{1,49}$/.test(evento) ? { id: id, evento: evento } : null
+    }
+    /*
+     * A autorização pode ter sido retirada em outro endereço do site ou no CRM com esta página aberta: pergunta ao CRM
+     * antes de cada disparo. Sem resposta, não libera. Consulta própria, para uma falha dela não atingir a confirmação.
+     */
+    function releasePixel(id) {
+        var store = originStore()
+        var pending = pendings()[id]
+        var pair = pixelKeys[id] || (pending && pending.x) || null
+        if (!pair || !store || !sharing(store)) return Promise.resolve(null)
+        return requestConfig(true)
+            .then(function (result) {
+                var current = originStore()
+                return !result.manifestacaoRevogada && !result.compartilhamentoRevogado && current && current.m === store.m && sharing(current) ? pair : null
+            })
+            .catch(function () { return null })
     }
     function trimPath(path) {
         return path.length > 1 ? path.replace(/\/+$/, "") : path
@@ -819,8 +871,37 @@
         consentimento: consent,
         revogar: function () { revoke() },
         confirmar: function (formId, data) { confirm(formId, data) },
-        /* Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. */
-        envio: function (formId) { return lastAttempt[formId] || null },
+        /*
+         * Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. Para usá-lo como
+         * `eventID` do Pixel, declare `{ pixel: { id, evento } }`: é o que confirma ao CRM a chave, o Pixel e o evento.
+         */
+        envio: function (formId, options) {
+            var id = lastAttempt[formId] || null
+            var pair = options ? pixelPair(options.pixel) : null
+            if (id && pair) {
+                pixelKeys[id] = pair
+                var pending = pendings()[id]
+                if (pending) {
+                    pending.x = pair
+                    savePending(id, pending)
+                }
+                var form = formById(formId)
+                if (form) elementsOf(form).forEach(function (element) {
+                    var field = named(element, "zaturno_submissao")[0]
+                    if (field && field.value === id) fill(element, form, id)
+                })
+            }
+            return id
+        },
+        /*
+         * Chame depois do sucesso do formulário: `callback` recebe o Pixel e o evento declarados só se o CRM confirmar que o
+         * compartilhamento continua autorizado. `null` (sem escolha, recusado, revogado ou sem resposta) = não dispare o
+         * Pixel. Não afeta a confirmação.
+         */
+        pixelLiberado: function (id, callback) {
+            if (typeof callback !== "function") return
+            releasePixel(id).then(function (pair) { safe(function () { callback(pair) }) })
+        },
         /* Para redirecionamento por código a outro endereço do mesmo site. */
         transferir: handoff,
         /* Para botão de WhatsApp aberto por código: devolve o endereço com a referência, ou o mesmo. */
@@ -830,7 +911,7 @@
             var form = formById(formId)
             return form && element ? prepare(form, element) : null
         },
-        atribuicao: attribution,
+        atribuicao: function () { return attribution() },
         pronto: function (callback) {
             if (config) callback()
             else waiting.push(callback)

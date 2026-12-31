@@ -1,9 +1,10 @@
 /** Conversões do Marketing (ZC-95): vocabulário e parâmetros de operação. Módulo PURO: tela e servidor. */
 
-export const CONVERSION_FACTS = ["criacao_lead", "entrada_coluna", "compromisso", "primeira_cotacao", "venda"] as const
+export const CONVERSION_FACTS = ["submissao_site", "criacao_lead", "entrada_coluna", "compromisso", "primeira_cotacao", "venda"] as const
 export type ConversionFact = (typeof CONVERSION_FACTS)[number]
 
 export const FACT_LABELS: Record<ConversionFact, string> = {
+    submissao_site: "Formulário enviado",
     criacao_lead: "Lead criado",
     entrada_coluna: "Entrada em uma coluna do funil",
     compromisso: "Compromisso agendado",
@@ -11,6 +12,7 @@ export const FACT_LABELS: Record<ConversionFact, string> = {
     venda: "Venda com cotação aceita",
 }
 export const FACT_HINTS: Record<ConversionFact, string> = {
+    submissao_site: "Registrar cada envio confirmado de um formulário do site, mesmo quando a pessoa já tem uma oportunidade aberta.",
     criacao_lead: "Registrar quando um lead for criado no funil, por qualquer caminho.",
     entrada_coluna: "Registrar quando o lead entrar na coluna escolhida pela primeira vez, movido ou criado nela.",
     compromisso: "Registrar quando um compromisso do tipo escolhido for agendado e estiver vinculado a uma oportunidade.",
@@ -19,12 +21,13 @@ export const FACT_HINTS: Record<ConversionFact, string> = {
 }
 
 /** Acontecimentos que apontam para um cadastro da empresa. */
-export type ReferenceKind = "coluna" | "tipo_compromisso"
-export const REFERENCE_OF: Partial<Record<ConversionFact, ReferenceKind>> = { entrada_coluna: "coluna", compromisso: "tipo_compromisso" }
+export type ReferenceKind = "coluna" | "tipo_compromisso" | "formulario"
+export const REFERENCE_OF: Partial<Record<ConversionFact, ReferenceKind>> = { submissao_site: "formulario", entrada_coluna: "coluna", compromisso: "tipo_compromisso" }
 
 /** Sugestões opcionais: só preenchem o formulário, nada nasce ativo sozinho. */
 export const EVENT_SUGGESTIONS: ReadonlyArray<{ id: string; nome: string; acontecimento: ConversionFact }> = [
     { id: "lead", nome: "Lead recebido", acontecimento: "criacao_lead" },
+    { id: "formulario", nome: "Formulário enviado", acontecimento: "submissao_site" },
     { id: "qualificado", nome: "Lead qualificado", acontecimento: "entrada_coluna" },
     { id: "demonstracao", nome: "Demonstração agendada", acontecimento: "compromisso" },
     { id: "oportunidade", nome: "Oportunidade", acontecimento: "primeira_cotacao" },
@@ -107,7 +110,20 @@ export const IMPEDIMENTS = [
     "ja_transmitido",
     "revisao_transmitida",
     "resultado_incerto",
-    "formulario_teste", "formulario_ausente", "formulario_invalido", "formulario_ambiguo", "formulario_data", "formulario_configuracao", "estagio_anterior", "estagio_ordem",
+    "formulario_teste", "formulario_ausente", "formulario_invalido", "formulario_ambiguo", "formulario_data", "formulario_configuracao", "estagio_anterior", "estagio_ordem", "estagio_inicial_ausente",
+    // Meta Ads (ZC-99).
+    "canal_nao_informado",
+    "canal_de_mensagem",
+    "sinais_da_visita_ausentes",
+    "pagina_ausente",
+    "envio_nao_identificado",
+    "formulario_ja_registrado",
+    "pixel_divergente",
+    "pixel_sem_chave",
+    "pixel_janela_vencida",
+    "destino_ambiguo",
+    "pixel_evento_divergente",
+    "fora_da_transmissao",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -128,7 +144,6 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     autoridade_ausente: "Quem ativou ou pediu este envio não tem mais permissão para isso. Outra pessoa autorizada precisa refazer a ação.",
     origem_fora_do_vinculo: "A oportunidade não veio da origem escolhida neste vínculo.",
     origem_ambigua: "A oportunidade tem visitas de origens ligadas a contas diferentes. Revise os vínculos deste evento.",
-    sinais_insuficientes: "Não há clique do Google nem dado do contato autorizado e suficiente para o envio.",
     contagem_incompativel: "A ação conta uma conversão por clique e este tipo de clique exige contar todas. Ajuste a ação no Google Ads.",
     termos_pendentes: "Sem clique do Google, o envio depende do telefone do contato, que a conta do Google Ads não aceita. Ative as conversões otimizadas para leads no Google Ads e atualize as contas.",
     clique_fora_da_janela: "Passou o prazo do Google para associar este acontecimento ao clique.",
@@ -155,6 +170,7 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     ja_transmitido: "Este resultado já foi enviado à Meta.",
     revisao_transmitida: "Uma versão anterior deste resultado já foi enviada à Meta.",
     formulario_teste: "Este recebimento foi usado em teste externo e não entra na transmissão comercial.",
+    estagio_inicial_ausente: "Falta o aceite do estágio inicial neste conjunto. Confira a vigência da transmissão. Simulações e fatos anteriores à ativação não são enviados retroativamente.",
     formulario_ausente: "Não há uma submissão nativa comprovada. Confira a origem e a validade da evidência.",
     formulario_invalido: "O identificador não corresponde ao recebimento. Confira a página e o formulário.",
     formulario_ambiguo: "Há mais de uma submissão possível. Revise o vínculo original antes de reprocessar.",
@@ -163,13 +179,26 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     estagio_anterior: "Aguardando o estágio anterior. Confira a primeira pendência na jornada.",
     estagio_ordem: "A sequência registrada diverge da ordem configurada. Revise os estágios.",
     resultado_incerto: "A Meta pode já ter recebido este resultado.",
+    canal_nao_informado: "Falta informar em qual canal o resultado aconteceu.",
+    canal_de_mensagem: "O resultado aconteceu no WhatsApp, que é enviado só pela Meta Ads — WhatsApp.",
+    sinais_da_visita_ausentes: "O site não informou o navegador do visitante.",
+    pagina_ausente: "O site não informou uma página segura para o envio.",
+    sinais_insuficientes: "Não há e-mail, telefone ou identificador da Meta que permita reconhecer a pessoa.",
+    envio_nao_identificado: "O envio do formulário não corresponde a esta oportunidade.",
+    formulario_ja_registrado: "O lead nasceu de um formulário do site, que já tem o próprio evento.",
+    pixel_divergente: "O Pixel deste site usa outro conjunto de dados.",
+    pixel_sem_chave: "O site não confirmou a chave comum com o Pixel. Enviar poderia contar a conversão duas vezes.",
+    pixel_janela_vencida: "Passou o prazo em que a Meta reconhece o mesmo evento do Pixel e do servidor.",
+    destino_ambiguo: "Mais de um vínculo da Meta Ads recebe este evento.",
+    pixel_evento_divergente: "O Pixel do site mediu este envio com outro nome de evento.",
+    fora_da_transmissao: "O vínculo mudou e não transmite mais este resultado.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const
 export type RevisionKind = (typeof REVISION_KINDS)[number]
 export const REVISION_KIND_LABELS: Record<RevisionKind, string> = { registro: "Registro", cancelamento: "Cancelamento", restauracao: "Novo registro" }
 
-export const REVISION_REASONS = ["fato", "venda_reaberta", "reconversao", "compromisso_cancelado", "compromisso_alterado", "compromisso_vinculado"] as const
+export const REVISION_REASONS = ["fato", "venda_reaberta", "reconversao", "compromisso_cancelado", "compromisso_alterado", "compromisso_vinculado", "horario_corrigido"] as const
 export type RevisionReason = (typeof REVISION_REASONS)[number]
 export const REVISION_REASON_LABELS: Record<RevisionReason, string> = {
     fato: "Fato reconhecido",
@@ -178,6 +207,7 @@ export const REVISION_REASON_LABELS: Record<RevisionReason, string> = {
     compromisso_cancelado: "Compromisso cancelado",
     compromisso_alterado: "O compromisso deixou de corresponder ao evento",
     compromisso_vinculado: "O compromisso voltou a corresponder ao evento",
+    horario_corrigido: "No horário real do envio, o evento não valia",
 }
 
 /** O que uma plataforma externa precisaria fazer com a revisão. Se ela consegue, quem diz é o conector. */

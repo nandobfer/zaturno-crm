@@ -52,17 +52,21 @@ export interface MetaTestDto {
 
 /** Situação de uma conversão num destino externo. */
 export interface ConversionDestinationDto {
-    formularioMeta?: { etapa: string; datasetId: string; proximaEm: string | null }
     id: string
+    canal: "meta_whatsapp" | "meta_web" | "meta_conversion_leads"
+    formularioMeta?: { etapa: string; datasetId: string; proximaEm: string | null }
     conexaoId: string
     conexaoNome: string
-    eventoMeta: MetaEvent | null
+    eventoMeta: string
     modo: "simulacao" | "transmissao"
     situacao: DeliveryStatus
     impedimentos: GuidedImpediment[]
     motivo: string | null
     transmitidaEm: string | null
     tentativas: number
+    proximaTentativaEm: string | null
+    /** Só nos envios de formulário com Pixel: a chave comum quando o envio foi avaliado. Não comprova a deduplicação. */
+    chavePixel: "presente" | "ausente" | "divergente" | null
     podeReprocessar: boolean
     /** Tentativa incerta à espera de conferência; volta em `resolve`. */
     conferencia: string | null
@@ -73,6 +77,8 @@ export interface ConversionDestinationDto {
 export interface ConversionEvidenceDto {
     /** O marco pode ser enviado à Meta e não foi enviado ainda. */
     editavel: boolean
+    /** Canais que podem ser informados neste marco. */
+    canais: EvidenceChannel[]
     atual: { canal: EvidenceChannel; confirmadaEm: string; confirmadaPorNome: string | null } | null
     conversas: Array<{ id: string; numero: string; ultimaMensagemEm: string | null }>
     mensagens: Array<{ id: string; texto: string; enviadaEm: string }>
@@ -82,7 +88,7 @@ export interface ConversionEvidenceDto {
 export interface MetaSimulationDto {
     conexaoId: string
     /** `null` = o vínculo não tinha este evento ligado quando o fato aconteceu. */
-    eventoMeta: MetaEvent | null
+    eventoMeta: string | null
     situacao: "simulado" | "aguardando" | "bloqueado" | "expirado" | null
     impedimentos: GuidedImpediment[]
 }
