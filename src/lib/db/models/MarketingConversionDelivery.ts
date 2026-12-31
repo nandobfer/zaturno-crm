@@ -2,6 +2,7 @@ import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { DELIVERY_STATUSES, IMPEDIMENTS, type DeliveryStatus, type Impediment } from "@/features/marketing/conversions/constants"
 import { DELIVERY_MODES, type DeliveryMode } from "@/features/marketing/conversions/destination-contract"
 import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta/constants"
+import { PIXEL_KEY_STATES, type PixelKeyState } from "@/features/marketing/conversions/destinations/meta-web/constants"
 import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
 
 /** Processamento de uma revisão em um destino e modo (`marketing_conversion_deliveries`, ZC-95). `marketing` é a fila. */
@@ -19,6 +20,8 @@ export interface IMarketingConversionDelivery {
     /** Nome do evento na plataforma, congelado quando o fato aconteceu. */
     eventoMeta: string | null
     motivo: SendReason | null
+    /** Meta Ads: situação da chave comum com o Pixel na última avaliação. `null` = não avaliada. */
+    chavePixel: PixelKeyState | null
     /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
     transmitidaEm: Date | null
     situacao: DeliveryStatus
@@ -39,6 +42,7 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         conexaoId: { type: Schema.Types.ObjectId, default: null },
         eventoMeta: { type: String, default: null },
         motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
+        chavePixel: { type: String, enum: [...PIXEL_KEY_STATES, null], default: null },
         transmitidaEm: { type: Date, default: null },
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },

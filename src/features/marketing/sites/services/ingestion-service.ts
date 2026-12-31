@@ -43,11 +43,12 @@ interface CollectableOrigin {
 }
 
 /** Falha ao avaliar a coleta descarta só a origem. */
-async function collectable(companyId: string, atribuicao: WebAttribution | null): Promise<CollectableOrigin | null> {
+async function collectable(companyId: string, atribuicao: WebAttribution | null, email: string | null = null): Promise<CollectableOrigin | null> {
     if (!atribuicao) return null
     try {
         const origin = await permittedOrigin(companyId, atribuicao)
-        return origin && { origin, policy: await getRetentionPolicy() }
+        // `sinais` só sobrevive a `permittedOrigin` com o compartilhamento autorizado e em vigor na empresa.
+        return origin && { origin: origin.sinais && email ? { ...origin, email } : origin, policy: await getRetentionPolicy() }
     } catch (error) {
         loggerFor({ companyId, module: "marketing" }).warn({ err: error }, "[marketing] Origem do envio não avaliada: descartada")
         return null
@@ -76,7 +77,7 @@ export async function receiveSubmission(input: ReceiveInput): Promise<ReceiveRes
     const now = input.now ?? new Date()
     const companyId = String(site.companyId)
     const phone = phoneOf(campos)
-    const origin = await collectable(companyId, input.atribuicao)
+    const origin = await collectable(companyId, input.atribuicao, campos.email ?? null)
     const conteudoHash = fingerprint("conteudo", companyId, contentKey(form, campos))
     const fields = {
         companyId: site.companyId,
@@ -146,8 +147,11 @@ async function repeated({ site, submissaoId }: Pick<ReceiveInput, "site" | "subm
             const atribuicao = await originToStore(site, origin, now, session)
             if (atribuicao.estado !== "pendente") return
             const missing = { ...where, "atribuicao.estado": "ausente" }
-            const reopened = await MarketingSubmission.updateOne({ ...missing, estado: "concluida" }, { $set: { atribuicao, estado: "processando", etapa: "origem", proximaEm: now } }, { session })
-            if (reopened.modifiedCount === 0) await MarketingSubmission.updateOne({ ...missing, estado: { $in: ["processando", "pendente"] } }, { $set: { atribuicao } }, { session })
+            // O aceite informado agora corrige o horário do recebimento, que veio sem os sinais.
+            const aceite = conversionTime(origin.origin, now)
+            const ocorridaEm = existing.ocorridaEm ?? (aceite && aceite <= existing.recebidaEm ? aceite : null)
+            const reopened = await MarketingSubmission.updateOne({ ...missing, estado: "concluida" }, { $set: { atribuicao, ocorridaEm, estado: "processando", etapa: "origem", proximaEm: now } }, { session })
+            if (reopened.modifiedCount === 0) await MarketingSubmission.updateOne({ ...missing, estado: { $in: ["processando", "pendente"] } }, { $set: { atribuicao, ocorridaEm } }, { session })
         })
     }
     await processSubmission(existing._id, existing.companyId, { now })

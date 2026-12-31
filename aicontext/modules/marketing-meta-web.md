@@ -35,21 +35,31 @@ Conta de anúncios, empresa dona, conjunto de dados, credencial própria (cifrad
 | `pausado` | não recebe fatos novos nem envia os pendentes |
 | `revogado` | credencial apagada, sem volta; o histórico fica |
 
-- **Destino do fato** (`routeFact`): formulário vai só ao vínculo que atende o site. Fato do CRM prefere o vínculo do site que trouxe o lead; sem ele, o vínculo sem sites. Dois transmitindo o mesmo fato = `destino_ambiguo`, e a ativação recusa a sobreposição.
+- **Destino do fato** (`routeFact`): formulário vai só ao vínculo que atende o site. Fato do CRM prefere o vínculo do site que trouxe o lead; sem ele, o vínculo sem sites. Dois transmitindo o mesmo fato = `destino_ambiguo`, e a ativação recusa a sobreposição. Ativar e editar rodam um por vez na empresa (disputam `marketing_settings.usos`): de duas ativações sobrepostas ao mesmo tempo, uma recebe 409.
+- **O destino é conferido de novo** antes da reserva e antes da chamada: se o vínculo não transmite mais aquele fato (reativado depois dele, sem o site ou sem o evento), o processamento fica `fora_da_transmissao`.
 - **Verificar** confere acesso à conta e ao conjunto de dados, empresa dona, associação entre os dois, permissões e o Pixel. O que a Meta não confirma fica "Não foi possível confirmar" e impede ativar. Falha temporária não muda nada.
 - **Testar** envia uma pessoa fictícia com o código da aba Testar eventos. O código nunca é gravado nem usado num envio real.
 - Ativação com prova de uso único, revisão (409 `META_CONNECTION_CONFLICT`), espera das chamadas em curso e atenção: iguais às da Meta Ads — WhatsApp.
+- **Auditoria da ativação**: gravada em `marketing_activation_audits` na mesma transação (única por vínculo, revisão e ação); se falhar, nada é ativado. `audit_logs` é capped e não aceita transação, então o evento é copiado para lá em seguida, e a rotina `marketing-conversoes` repete a cópia que faltar.
 - Revogar apaga a credencial no CRM; o token continua válido na Meta até ser invalidado lá.
 
 ## Pixel e contagem dupla
 
 A Meta reconhece o evento do Pixel e o do servidor como um só com o mesmo conjunto de dados, nome e identificador, em até 48 h. Com o Pixel marcado como existente, o envio é bloqueado se:
 
-- o Pixel é de outro conjunto de dados (`pixel_divergente`);
-- o site não informou que usa o identificador (`pixel_sem_chave`);
+- o Pixel, do cadastro ou declarado pelo site, é de outro conjunto de dados (`pixel_divergente`);
+- o site mediu com outro nome de evento (`pixel_evento_divergente`);
+- o site não declarou o Pixel daquele envio (`pixel_sem_chave`);
 - passaram 48 h do fato (`pixel_janela_vencida`).
 
-O site lê `zaturnoMarketing.envio(id, { pixel: true })` e o passa como `eventID`; isso marca `sinais.chaveComum`. O código pronto está em Instalar › Pixel. O nome do evento no Pixel precisa ser o do vínculo. O CRM não consegue provar que a Meta deduplicou.
+Um Pixel declarado pelo site vale mesmo que o vínculo diga que não há nenhum.
+
+O código pronto está em Instalar › Pixel, com o Pixel e o evento do vínculo que atende o formulário (`pixelTargets`); vínculo que mude de Pixel ou evento exige copiar de novo. Ele faz duas coisas:
+
+1. No envio, `zaturnoMarketing.envio(id, { pixel: { id, evento } })` devolve o identificador e declara o par (`sinais.pixel`).
+2. Depois do sucesso, `zaturnoMarketing.pixelLiberado(envio)` devolve o par só com o compartilhamento autorizado **naquele momento**; `null` = o Pixel não dispara. A confirmação ao CRM segue igual. O disparo é `trackSingle` (evento padrão) ou `trackSingleCustom`, com o envio em `eventID`.
+
+`MarketingConversionDelivery.chavePixel` guarda a situação da chave na avaliação (`presente`, `ausente`, `divergente`, `nao_se_aplica`). A ficha lê esse registro, nunca a configuração atual. O CRM não consegue provar que a Meta deduplicou.
 
 ## Envio único
 
@@ -60,6 +70,7 @@ Usa a reserva `marketing_meta_dispatches` e as saídas `marketing_meta_departure
 ## Privacidade
 
 - Exige as duas autorizações, atribuição e compartilhamento, no instante do fato e agora. A dada num formulário vale só para aquele envio.
+- O e-mail vem do formulário e é guardado, cifrado, só com as duas autorizações no recebimento. Origem que chega depois, no complemento, não o recupera.
 - Sinais do visitante ficam cifrados em `marketing_web_conversion_evidence`, só com as duas autorizações. Página com e-mail, telefone ou documento no caminho, ou fora dos endereços do site, é descartada.
 - Encerrar qualquer uma das duas apaga os sinais e bloqueia o que não saiu. Eliminar apaga também a fila. Prazo: **Evidências**.
 - Credencial, dado do contato e resposta da Meta nunca vão para DTO, log, auditoria ou tempo real.
@@ -89,4 +100,4 @@ Com conta real: cadastrar, verificar, testar com o código da aba Testar eventos
 
 ## Testes
 
-`__tests__/features/marketing/meta-web-*.test.ts(x)` e `__tests__/features/mcp/marketing-meta-web.test.ts`; `meta-web-mongo.integration.test.ts` só roda com `MONGODB_TEST_URI` (replica set descartável).
+`__tests__/features/marketing/meta-web-*.test.ts(x)` e `__tests__/features/mcp/marketing-meta-web.test.ts`; `meta-web-mongo.integration.test.ts` e `meta-web-activation-mongo.integration.test.ts` só rodam com `MONGODB_TEST_URI` (replica set descartável).

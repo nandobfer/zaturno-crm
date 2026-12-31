@@ -20,7 +20,7 @@ import { ConversionStatus, formatWhen, Impediments } from "./ConversionStatus"
 const FACTS: readonly string[] = Object.values(META_EVENT_FACT)
 const CHANNEL_LABELS: Record<ConversionDestinationDto["canal"], string> = { meta_web: META_WEB_LABEL, meta_whatsapp: "Meta Ads — WhatsApp" }
 const EVENT_LABELS: Partial<Record<string, string>> = META_EVENT_LABELS
-const PIXEL_KEY = { presente: "Identificador comum com o Pixel disponível. Só a Meta confirma que juntou os dois registros.", ausente: "O Pixel do site não recebeu o identificador deste envio." } as const
+const PIXEL_KEY = { presente: "Identificador comum com o Pixel disponível. Só a Meta confirma que juntou os dois registros.", ausente: "O Pixel do site não recebeu o identificador deste envio.", divergente: "O Pixel do site mediu este envio com outro evento ou conjunto de dados." } as const
 
 /** Situação da conversão em cada vínculo da Meta (ZC-99, ZC-100) e o que a pessoa pode fazer a respeito. */
 export function ConversionDestinations({ leadId, conversion }: { leadId: string; conversion: ConversionDetailDto }) {

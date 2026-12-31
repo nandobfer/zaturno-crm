@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pixelSnippet } from '@/features/marketing/sites/utils/snippets'
 
 /** Script público dos sites (ZC-94), executado como o navegador executa. */
 const SOURCE = readFileSync(join(process.cwd(), 'public/marketing/v1.js'), 'utf8')
@@ -10,7 +11,7 @@ const API = 'https://crm.test/api/entrada/v1/acme/marketing/sites/site-publico'
 const STORE = 'zaturno:origem:site-publico'
 const GRANT = ['consentimento', { atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1' }]
 
-type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string, options?: { pixel: boolean }) => string; transferir: (url: string) => string } }
+type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string, options?: { pixel: unknown }) => string; pixelLiberado: (id: string) => { id: string; evento: string } | null; transferir: (url: string) => string } }
 const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, never> | null }> = []
 let config: Record<string, unknown>
@@ -209,7 +210,8 @@ describe('consentimento e origem', () => {
       config.compartilhamento = true
       granted = { atribuicao: true, compartilhamento: true }
     }
-    const sent = async (options?: { pixel: boolean }) => {
+    const PIXEL = { id: '77777', evento: 'Lead' }
+    const sent = async (options?: { pixel: unknown }) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
       submitForm()
       const submissaoId = win.zaturnoMarketing.envio('contato', options)
@@ -218,22 +220,24 @@ describe('consentimento e origem', () => {
       return captures().at(-1)! as unknown as { submissaoId: string; atribuicao: Pack | null }
     }
 
-    it('acompanham o envio, com a página sem parâmetros; a chave comum só vale quando o Pixel a usou', async () => {
+    it('acompanham o envio, com a página sem parâmetros; a chave comum só vale com o Pixel e o evento declarados', async () => {
       share()
       await load([both])
       const plain = await sent()
-      expect(plain.atribuicao!.sinais).toMatchObject({ pagina: `${location.origin}/oferta`, navegador: navigator.userAgent, fbp: FBP, chaveComum: false })
+      expect(plain.atribuicao!.sinais).toMatchObject({ pagina: `${location.origin}/oferta`, navegador: navigator.userAgent, fbp: FBP, pixel: null })
       document.querySelector<HTMLInputElement>('input[name="fone"]')!.value = '(45) 99911-2233'
-      const shared = await sent({ pixel: true })
+      const shared = await sent({ pixel: PIXEL })
       expect(shared.submissaoId).not.toBe(plain.submissaoId)
-      expect(shared.atribuicao!.sinais).toMatchObject({ chaveComum: true })
+      expect(shared.atribuicao!.sinais).toMatchObject({ pixel: PIXEL })
+      document.querySelector<HTMLInputElement>('input[name="fone"]')!.value = '(45) 99911-2244'
+      expect((await sent({ pixel: true })).atribuicao!.sinais).toMatchObject({ pixel: null })
     })
 
     it('sem o compartilhamento concedido, nenhum sinal sai, mesmo com o Pixel', async () => {
       share()
       granted = { atribuicao: true, compartilhamento: false }
       await load([both])
-      expect((await sent({ pixel: true })).atribuicao!.sinais).toBeUndefined()
+      expect((await sent({ pixel: PIXEL })).atribuicao!.sinais).toBeUndefined()
     })
 
     it('na modalidade API, o campo oculto leva a chave comum ao servidor do site', async () => {
@@ -242,10 +246,74 @@ describe('consentimento e origem', () => {
       await load([both])
       await new Promise((resolve) => setTimeout(resolve, 5))
       submitForm()
-      const id = win.zaturnoMarketing.envio('contato', { pixel: true })
+      const id = win.zaturnoMarketing.envio('contato', { pixel: PIXEL })
       const value = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value
       expect(value('zaturno_submissao')).toBe(id)
-      expect((JSON.parse(value('zaturno_atribuicao')) as Pack).sinais).toMatchObject({ chaveComum: true })
+      // Quem confirma é o servidor do site: o horário do clique não vai como o do aceite.
+      expect((JSON.parse(value('zaturno_atribuicao')) as Pack).sinais).toMatchObject({ pixel: PIXEL, em: null })
+    })
+
+    it('o horário é o da confirmação do site, e a retentativa o mantém', async () => {
+      share()
+      await load([both])
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      submitForm()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      captureStatus = 500
+      const accepted = Date.now()
+      win.zaturnoMarketing.confirmar('contato')
+      await flush()
+      const at = () => (captures().at(-1)! as unknown as { atribuicao: { sinais: { em: string } } }).atribuicao.sinais.em
+      const first = at()
+      expect(Math.abs(Date.parse(first) - accepted)).toBeLessThan(40)
+      captureStatus = 202
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await load([both])
+      expect(captures()).toHaveLength(2)
+      expect(at()).toBe(first)
+    })
+
+    describe('código do Pixel copiado da instalação', () => {
+      const context = { form: { identificador: 'contato' } } as never
+      /** Roda o trecho como o site o usa: a primeira parte no envio, a segunda depois do aceite. */
+      const run = async (evento: string, between: () => void = () => undefined) => {
+        const fbq = vi.fn()
+        win.fbq = fbq
+        const code = pixelSnippet(context, { pixelId: '77777', evento })
+        const cut = code.indexOf('// Depois')
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        submitForm()
+        const envio = new Function(`${code.slice(0, cut)}return envio`)() as string
+        between()
+        new Function('envio', code.slice(cut))(envio)
+        win.zaturnoMarketing.confirmar('contato', { submissaoId: envio })
+        await flush()
+        delete win.fbq
+        return { envio, fbq }
+      }
+
+      it.each([['Lead', 'trackSingle'], ['Search', 'trackSingle'], ['OrcamentoPedido', 'trackSingleCustom']])('%s sai por %s, no Pixel do vínculo e com o identificador do envio', async (evento, method) => {
+        share()
+        await load([both])
+        const { envio, fbq } = await run(evento)
+        expect(fbq.mock.calls).toEqual([[method, '77777', evento, {}, { eventID: envio }]])
+        expect((captures()[0] as unknown as { submissaoId: string; atribuicao: Pack })).toMatchObject({ submissaoId: envio, atribuicao: { sinais: { pixel: { id: '77777', evento } } } })
+      })
+
+      it.each<[string, unknown[], () => void]>([
+        ['sem escolha', [], () => undefined],
+        ['compartilhamento recusado', [GRANT], () => undefined],
+        ['revogado entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(['revogar'])],
+        ['reduzido entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(GRANT)],
+      ])('%s: o Pixel não dispara e o contato chega ao CRM', async (_caso, queue, between) => {
+        share()
+        if (queue[0] === GRANT) granted = { atribuicao: true, compartilhamento: false }
+        await load(queue)
+        const { fbq } = await run('Lead', between)
+        expect(fbq).not.toHaveBeenCalled()
+        expect(captures()).toHaveLength(1)
+        expect(captures()[0]).toMatchObject({ campos: { nome: 'Maria' } })
+      })
     })
   })
 

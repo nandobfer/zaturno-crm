@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import mongoose, { Types } from 'mongoose'
 import { NextRequest } from 'next/server'
@@ -54,6 +54,8 @@ import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
 import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
 import { MarketingTransfer } from '@/lib/db/models/MarketingTransfer'
+import { MarketingWebConversionEvidence } from '@/lib/db/models/MarketingWebConversionEvidence'
+import { matchData, type StoredSignals } from '@/features/marketing/conversions/destinations/meta-web/signals'
 import type { CompanyContext } from '@/lib/auth/context'
 import { marketingOriginMigration } from '@/lib/db/migrations/marketing-origin'
 import { marketingSitesMigration, siteIndexPlan } from '@/lib/db/migrations/marketing-sites'
@@ -582,6 +584,44 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
       expect(await MarketingTransfer.countDocuments()).toBe(0)
       await send(proof.comprovante)
       expect(await redeem()).toBeNull()
+    })
+  })
+
+  describe('sinais da Meta Ads (ZC-99)', () => {
+    const FULL = { ...FIELDS, email: ' Maria@Acme.com ' }
+    const share = async () => {
+      await MarketingSettings.updateOne({ companyId }, { $set: { finalidades: ['atribuicao', 'compartilhamento'], textos: ['atribuicao', 'compartilhamento'].map((finalidade) => ({ finalidade, versao: 1, texto: 'x', criadoEm: new Date(Date.now() - DAY), criadoPor: 'a' })) } })
+      return consent({ compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 1 } })
+    }
+    const signals = (extra: object = {}) => ({ em: new Date().toISOString(), pagina: `${ORIGIN}/contato`, navegador: 'Navegador', ...extra })
+    const evidence = async () => {
+      const row = await MarketingWebConversionEvidence.findOne({ companyId }).lean()
+      return row && (JSON.parse(decryptSecret(row.dados)) as StoredSignals)
+    }
+
+    it('o e-mail do formulário vira o hash enviado à Meta, sem ficar no envio', async () => {
+      const { comprovante } = await share()
+      await capture(ID('m'), { campos: FULL, atribuicao: { comprovante, visitas: [], sinais: signals() } })
+      const stored = await evidence()
+      expect(matchData({ email: stored!.email, celular: null }, stored)).toMatchObject({ em: [createHash('sha256').update('maria@acme.com').digest('hex')] })
+      expect(await saved(ID('m'))).toMatchObject({ estado: 'concluida', dados: null })
+    })
+
+    it('sem o compartilhamento, o e-mail não é guardado para a Meta', async () => {
+      await share()
+      const { comprovante } = await consent()
+      await capture(ID('n'), { campos: FULL, atribuicao: { comprovante, visitas: [], sinais: signals() } })
+      expect(await evidence()).toBeNull()
+    })
+
+    it('o horário do aceite que chega no complemento corrige o do recebimento', async () => {
+      const { comprovante } = await share()
+      const em = new Date().toISOString()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const first = await capture(ID('p'), { campos: FULL })
+      expect((await saved(ID('p')))!.ocorridaEm).toBeNull()
+      await call(postCapture, { sessao: await session(), submissaoId: ID('p'), complemento: first.body.data.complemento, atribuicao: { comprovante, visitas: [], sinais: signals({ em }) } })
+      expect((await saved(ID('p')))!.ocorridaEm).toEqual(new Date(em))
     })
   })
 })

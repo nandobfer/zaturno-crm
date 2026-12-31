@@ -6,7 +6,7 @@ import { hashedEmail, hashedPhone, matchData, protectSignals, safePage } from '@
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 const origens = ['https://acme.com.br']
-const input = { em: null, pagina: 'https://acme.com.br/contato', navegador: ' Mozilla/5.0 ', fbc: 'fb.1.1767182400000.AbC-1_x', fbp: 'fb.1.1767182400000.123456', chaveComum: true }
+const input = { em: null, pagina: 'https://acme.com.br/contato', navegador: ' Mozilla/5.0 ', fbc: 'fb.1.1767182400000.AbC-1_x', fbp: 'fb.1.1767182400000.123456', pixel: { id: '77777', evento: 'Lead' } }
 
 describe('página da conversão', () => {
   it('aceita só o endereço autorizado, sem parâmetros', () => {
@@ -24,7 +24,7 @@ describe('página da conversão', () => {
 
 describe('proteção dos sinais', () => {
   it('guarda só valores no formato da Meta', () => {
-    expect(protectSignals(input, origens)).toEqual({ pagina: 'https://acme.com.br/contato', navegador: 'Mozilla/5.0', fbc: input.fbc, fbp: input.fbp, chaveComum: true })
+    expect(protectSignals(input, origens)).toEqual({ pagina: 'https://acme.com.br/contato', navegador: 'Mozilla/5.0', fbc: input.fbc, fbp: input.fbp, pixel: input.pixel })
     expect(protectSignals({ ...input, fbc: 'maria@acme.com', fbp: 'fb.1.x', navegador: null }, origens)).toMatchObject({ fbc: null, fbp: null, navegador: null })
   })
 

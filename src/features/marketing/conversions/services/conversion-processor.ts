@@ -17,6 +17,7 @@ import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
 import { META_WEB_CHANNEL } from "../destinations/meta-web/constants"
 import { markInterruptedWebDispatches, processMetaWebDelivery } from "../destinations/meta-web/delivery-service"
 import { markInterruptedDispatches, processMetaDelivery } from "../destinations/meta-whatsapp/delivery-service"
+import { flushActivationAudits } from "./activation-audit"
 import { processAppointment } from "./appointment-facts"
 import { marketingAvailability } from "./availability"
 import { recordAttempt, simulateDelivery } from "./conversion-simulator"
@@ -152,6 +153,7 @@ async function deliveryFailed(delivery: IMarketingConversionDelivery, token: str
 async function run(startedAt: Date): Promise<string> {
     await dbConnect()
     const deadline = Date.now() + PROCESSING.orcamentoMs
+    await flushActivationAudits()
     await skipUnconfigured(startedAt)
     const leads = await drain(LeadEvent, startedAt, deadline, async (event, token) => {
         if (await hasEarlierPending(event)) {

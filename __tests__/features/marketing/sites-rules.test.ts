@@ -99,8 +99,9 @@ describe('trechos de instalação', () => {
     const context = { site: { publicId: 'site-publico' }, form: { identificador: 'contato', confirmacaoValor: '' }, empresa: 'acme', instalacao: { scriptUrl: 'https://crm.test/marketing/v1.js', apiUrl: 'https://crm.test/api' }, textos: { atribuicao: 1, compartilhamento: null } }
     expect(scriptSnippet(context)).toContain('data-site="site-publico"')
     expect(gtmSnippet(context)).toContain('"site-publico"')
-    for (const snippet of [confirmSnippet, pixelSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).toContain('contato')
-    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, pixelSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).not.toContain('zms_')
+    const pixel = (value: typeof context) => pixelSnippet(value, { pixelId: '77777', evento: 'Lead' })
+    for (const snippet of [confirmSnippet, pixel, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).toContain('contato')
+    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, pixel, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).not.toContain('zms_')
   })
 })
 

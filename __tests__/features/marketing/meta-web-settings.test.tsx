@@ -37,7 +37,7 @@ const em = '2026-12-30T12:00:00.000Z'
 const connection = {
   id: 'c1', nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencialConfigurada: true, credencialEm: em, sites: [{ id: siteId, nome: 'Loja', ativo: true }], pixel: { modo: 'existente', pixelId: '77777' },
   modo: 'simulacao', ativadaEm: null, atencao: null, verificacao: { em, aprovada: true, itens: [{ chave: 'conta_anuncios', resultado: 'ok' }, { chave: 'empresa', resultado: 'nao_comprovado' }] }, ultimoTeste: null,
-  mapeamentos: [{ eventoMeta: 'Lead', eventoId: formId, eventoNome: 'Formulário', ativo: true }], pendencias: [] as string[], revisao: 4, atualizadoEm: em,
+  mapeamentos: [{ eventoMeta: 'Lead', eventoId: formId, eventoNome: 'Formulário', ativo: true, formulario: 'form:f1' }], pendencias: [] as string[], revisao: 4, atualizadoEm: em,
 }
 const loaded = (...data: unknown[]) => ({ isLoading: false, isError: false, data, refetch: vi.fn() })
 const button = (name: string) => screen.queryByRole('button', { name }) as HTMLButtonElement | null

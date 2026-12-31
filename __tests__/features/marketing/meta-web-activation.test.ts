@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, beforeWrite: null as (() => void) | null, requireCompany: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, beforeWrite: null as (() => void) | null, requireCompany: vi.fn(), staged: [] as Record<string, unknown>[], auditDown: false, trail: vi.fn() }))
 type Where = Record<string, unknown>
 const change = vi.hoisted(() => (where: Where, update: { $set: object; $inc?: { revisao: number } }) => {
   const pending = mocks.doc.confirmacaoAtivacao as { hash: string; revisao: number; expiraEm: Date } | null
@@ -15,7 +15,31 @@ const change = vi.hoisted(() => (where: Where, update: { $set: object; $inc?: { 
 })
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'a1', sessionVersion: 1, ...(mocks.login ? { loginId: mocks.login } : {}) } }) }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
-vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn(), auditEntry: (input: object) => input }))
+// Desfaz o vínculo e a auditoria juntos, como a transação do banco.
+vi.mock('@/lib/db/transaction', () => ({
+  inTransaction: async (run: (session: unknown) => unknown) => {
+    const [doc, staged] = [mocks.doc, [...mocks.staged]]
+    try {
+      return await run(undefined)
+    } catch (error) {
+      if (mocks.auditDown) [mocks.doc, mocks.staged] = [doc, staged]
+      throw error
+    }
+  },
+}))
+vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: vi.fn() } }))
+vi.mock('@/lib/db/models/AuditLog', () => ({ AuditLog: { create: mocks.trail } }))
+vi.mock('@/lib/db/models/MarketingActivationAudit', () => ({
+  MarketingActivationAudit: {
+    create: async ([row]: Record<string, unknown>[]) => {
+      if (mocks.auditDown) throw new Error('auditoria indisponível')
+      mocks.staged.push({ _id: `a${mocks.staged.length}`, ...row })
+    },
+    find: () => ({ sort: () => ({ limit: () => ({ lean: async () => mocks.staged.filter((row) => row.copiadaEm === null) }) }) }),
+    updateOne: async ({ _id }: Where, update: { $set: object }) => { Object.assign(mocks.staged.find((row) => row._id === _id)!, update.$set) },
+  },
+}))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/auth/server', async () => ({ ...(await vi.importActual<object>('@/lib/auth/errors')), requireCompany: mocks.requireCompany, getAuthContext: vi.fn() }))
 vi.mock('@/lib/db/models/MarketingEventDefinition', () => ({ MarketingEventDefinition: { find: () => ({ sort: () => ({ lean: async () => [] }) }) } }))
@@ -37,6 +61,7 @@ vi.mock('@/features/marketing/conversions/services/meta-departure', () => ({ awa
 
 import * as activate from '@/app/api/[slug]/marketing/meta-ads/connections/[connectionId]/activate/route'
 import * as confirmation from '@/app/api/[slug]/marketing/meta-ads/connections/[connectionId]/activate/confirmation/route'
+import { flushActivationAudits } from '@/features/marketing/conversions/services/activation-audit'
 import { runWithTokenPrincipal } from '@/lib/auth/token-principal-store'
 import { companyCtx } from '../../helpers/auth'
 
@@ -62,6 +87,9 @@ beforeEach(() => {
   vi.useFakeTimers({ now, toFake: ['Date'] })
   mocks.doc = connection()
   mocks.beforeWrite = null
+  mocks.staged = []
+  mocks.auditDown = false
+  mocks.trail.mockReset().mockResolvedValue({})
   mocks.requireCompany.mockResolvedValue({ ...companyCtx(['diretoria']), can: () => true })
 })
 
@@ -127,6 +155,26 @@ describe('confirmação da ativação', () => {
     const confirmacao = await confirm()
     expect(JSON.stringify(mocks.doc)).not.toContain(confirmacao)
     expect(await post(confirmation.POST, { revisao: 4 }, null)).toEqual({ status: 403, text: expect.stringContaining('SESSION_RENEWAL_REQUIRED') })
+  })
+
+  it('sem a auditoria gravada não ativa, e a confirmação continua valendo', async () => {
+    const confirmacao = await confirm()
+    mocks.auditDown = true
+    expect((await post(activate.POST, { revisao: 4, confirmacao })).status).toBe(500)
+    expect(mocks.doc).toMatchObject({ modo: 'simulacao', revisao: 4, confirmacaoAtivacao: { revisao: 4 } })
+    mocks.auditDown = false
+    expect((await post(activate.POST, { revisao: 4, confirmacao })).status).toBe(200)
+    expect(mocks.staged).toMatchObject([{ conexaoId: mocks.doc._id, revisao: 5, acao: 'ativacao', evento: { depois: { operacao: 'ativacao', modo: 'transmissao' } } }])
+  })
+
+  it('a trilha geral fora do ar não perde o registro: ele espera a rotina', async () => {
+    mocks.trail.mockRejectedValue(new Error('fora do ar'))
+    expect((await post(activate.POST, { revisao: 4, confirmacao: await confirm() })).status).toBe(200)
+    expect(mocks.staged).toMatchObject([{ copiadaEm: null }])
+    mocks.trail.mockResolvedValue({})
+    await flushActivationAudits()
+    expect(mocks.trail).toHaveBeenLastCalledWith(expect.objectContaining({ _id: 'a0', entidade: expect.any(String) }))
+    expect(mocks.staged).toMatchObject([{ copiadaEm: now }])
   })
 
   it('a ferramenta segue com a confirmação dela', async () => {

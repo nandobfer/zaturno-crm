@@ -1,16 +1,19 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { inTransaction } from "@/lib/db/transaction"
 import { MarketingEventDefinition, type IMarketingEventDefinition } from "@/lib/db/models/MarketingEventDefinition"
 import { MarketingMetaWebConnection, type IMarketingMetaWebConnection } from "@/lib/db/models/MarketingMetaWebConnection"
+import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
 import { MarketingSite, type IMarketingSite } from "@/lib/db/models/MarketingSite"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
-import { recordAudit } from "@/lib/audit/record"
+import { recordAudit, type RecordAuditInput } from "@/lib/audit/record"
 import { loggerFor } from "@/lib/logger"
 import { assertCanConfigureMarketing, assertCanManageSends, assertCanReadSettings } from "../../../services/access"
 import { publishMarketingUpdated } from "../../../services/events"
 import { marketingPlanAvailability } from "../../../services/settings-service"
 import { marketingAvailability } from "../../services/availability"
+import { flushActivationAudits, stageActivationAudit } from "../../services/activation-audit"
 import { awaitDepartures } from "../../services/meta-departure"
 import { ruleSummary } from "../../utils/rule-summary"
 import { activationNotConfirmed, activeMappings, assertRevision, connectionConflict, isDuplicated, nextMappings, sealCredential, usableProof } from "../meta/connection-rules"
@@ -71,7 +74,7 @@ export function overlapping(doc: Pick<Connection, "_id" | "siteIds" | "mapeament
 }
 
 interface Surroundings {
-    definitions: ReadonlyMap<string, Pick<IMarketingEventDefinition, "nome" | "ativo" | "acontecimento">>
+    definitions: ReadonlyMap<string, Pick<IMarketingEventDefinition, "nome" | "ativo" | "acontecimento" | "referencia">>
     connections: readonly Connection[]
     indisponivel: string | null
 }
@@ -110,7 +113,7 @@ function toDto(doc: Connection, sites: ReadonlyMap<string, SiteRow>, around: Sur
         ultimoTeste: doc.ultimoTeste && { em: doc.ultimoTeste.em.toISOString(), resultado: doc.ultimoTeste.resultado },
         mapeamentos: activeMappings(doc.mapeamentos).map((item) => {
             const definition = around.definitions.get(String(item.definitionId))
-            return { eventoMeta: item.eventoMeta, eventoId: String(item.definitionId), eventoNome: definition?.nome ?? "Evento removido", ativo: Boolean(definition?.ativo) }
+            return { eventoMeta: item.eventoMeta, eventoId: String(item.definitionId), eventoNome: definition?.nome ?? "Evento removido", ativo: Boolean(definition?.ativo), formulario: definition?.acontecimento === "submissao_site" ? definition.referencia : null }
         }),
         pendencias: doc.modo === "revogado" ? [] : activationPending(doc, around),
         revisao: doc.revisao,
@@ -118,19 +121,19 @@ function toDto(doc: Connection, sites: ReadonlyMap<string, SiteRow>, around: Sur
     }
 }
 
-async function present(companyId: string, only?: Connection): Promise<MetaWebConnectionDto[]> {
+async function present(companyId: string, only?: Connection, session?: ClientSession): Promise<MetaWebConnectionDto[]> {
     const [definitions, sites, indisponivel, connections] = await Promise.all([
         definitionsOf(companyId),
         sitesOf(companyId),
         unavailable(companyId),
-        MarketingMetaWebConnection.find({ companyId: new Types.ObjectId(companyId) }).sort({ createdAt: 1, _id: 1 }).lean() as unknown as Promise<Connection[]>,
+        MarketingMetaWebConnection.find({ companyId: new Types.ObjectId(companyId) }, null, { session }).sort({ createdAt: 1, _id: 1 }).lean() as unknown as Promise<Connection[]>,
     ])
     const names = new Map(sites.map((site) => [String(site._id), site]))
     const around = { definitions: new Map(definitions.map((item) => [String(item._id), item])), connections, indisponivel }
     return (only ? [only] : connections).map((doc) => toDto(doc, names, around))
 }
 
-export const presentConnection = async (doc: Connection): Promise<MetaWebConnectionDto> => (await present(String(doc.companyId), doc))[0]!
+export const presentConnection = async (doc: Connection, session?: ClientSession): Promise<MetaWebConnectionDto> => (await present(String(doc.companyId), doc, session))[0]!
 
 export async function listConnections(ctx: CompanyContext): Promise<MetaWebConnectionDto[]> {
     assertCanReadSettings(ctx)
@@ -191,19 +194,25 @@ const auditView = (doc: Connection) => ({
     mapeamentos: activeMappings(doc.mapeamentos).map((item) => ({ eventoMeta: item.eventoMeta, eventoId: String(item.definitionId) })),
 })
 
+const auditOf = (ctx: CompanyContext, before: Connection | null, after: Connection, operacao: string): RecordAuditInput => ({
+    companyId: ctx.companyId,
+    userId: ctx.auth.userId,
+    authId: ctx.auth.authId,
+    entidade: AUDIT_ENTITY,
+    entidadeId: String(after._id),
+    acao: before ? "ATUALIZAR" : "CRIAR",
+    ...(before ? { antes: auditView(before) } : {}),
+    depois: { ...auditView(after), operacao },
+})
+
 export async function settleConnection(ctx: CompanyContext, before: Connection | null, after: Connection, operacao: string): Promise<MetaWebConnectionDto> {
-    const entidadeId = String(after._id)
-    await recordAudit({
-        companyId: ctx.companyId,
-        userId: ctx.auth.userId,
-        authId: ctx.auth.authId,
-        entidade: AUDIT_ENTITY,
-        entidadeId,
-        acao: before ? "ATUALIZAR" : "CRIAR",
-        ...(before ? { antes: auditView(before) } : {}),
-        depois: { ...auditView(after), operacao },
-    })
-    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ conexaoId: entidadeId, operacao, modo: after.modo }, "[marketing] Vínculo da Meta Ads alterado")
+    await recordAudit(auditOf(ctx, before, after, operacao))
+    return announce(ctx, before, after, operacao)
+}
+
+/** Depois de gravada e auditada: registro, espera das chamadas em curso e aviso às telas. */
+async function announce(ctx: CompanyContext, before: Connection | null, after: Connection, operacao: string): Promise<MetaWebConnectionDto> {
+    loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ conexaoId: String(after._id), operacao, modo: after.modo }, "[marketing] Vínculo da Meta Ads alterado")
     // Pausa, edição, reconexão e revogação só concluem depois das chamadas que a revisão anterior já tinha autorizado.
     if (before) await awaitDepartures(after.companyId, { conexaoId: after._id })
     await publishMarketingUpdated(ctx.companyId)
@@ -212,13 +221,24 @@ export async function settleConnection(ctx: CompanyContext, before: Connection |
 
 const duplicated = () => new DomainError(409, "Já existe um vínculo com esta conta e este conjunto de dados.", "META_CONNECTION_DUPLICATED")
 
+/**
+ * O que muda quem recebe os fatos roda um por vez na empresa: toda execução escreve na configuração de Marketing, então
+ * duas ao mesmo tempo disputam e a segunda relê os vínculos já com a primeira gravada.
+ */
+function inRouting<T>(companyId: string, run: (session?: ClientSession) => Promise<T>): Promise<T> {
+    return inTransaction(async (session) => {
+        await MarketingSettings.updateOne({ companyId: new Types.ObjectId(companyId) }, { $inc: { usos: 1 } }, { session })
+        return run(session)
+    })
+}
+
 /** Grava sobre a revisão lida. `prova` = a confirmação que esta gravação consome. */
-export async function saveConnection(ctx: CompanyContext, before: Connection, change: Partial<Connection>, prova: string | null = null): Promise<Connection> {
+export async function saveConnection(ctx: CompanyContext, before: Connection, change: Partial<Connection>, prova: string | null = null, session?: ClientSession): Promise<Connection> {
     try {
         const saved = (await MarketingMetaWebConnection.findOneAndUpdate(
             { _id: before._id, companyId: before.companyId, revisao: before.revisao, ...(prova ? usableProof(prova, before.revisao) : {}) },
             { $set: { ...change, updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { revisao: 1 } },
-            { returnDocument: "after" },
+            { returnDocument: "after", session },
         ).lean()) as Connection | null
         if (saved) return saved
         if (prova) await refuseProof(before)
@@ -294,14 +314,16 @@ export async function updateConnection(ctx: CompanyContext, id: string, input: W
     const { nome, contaAnuncios, empresaMetaId, datasetId, pixel } = input
     const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds: input.siteIds.map((site) => new Types.ObjectId(site)), mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
     const moved = assetsOf(before) !== assetsOf(input)
-    if (before.modo === "transmissao" && !moved) await assertStillReady({ ...before, ...change })
-    const after = await saveConnection(ctx, before, { ...change, ...(moved ? suspended(before) : {}) })
+    const after = await inRouting(ctx.companyId, async (session) => {
+        if (before.modo === "transmissao" && !moved) await assertStillReady({ ...before, ...change }, session)
+        return saveConnection(ctx, before, { ...change, ...(moved ? suspended(before) : {}) }, null, session)
+    })
     return settleConnection(ctx, before, after, "configuracao")
 }
 
 /** Um vínculo transmitindo não pode ficar com eventos sem site nem repetidos em outro vínculo. */
-async function assertStillReady(next: Connection): Promise<void> {
-    const pendencias = (await presentConnection({ ...next, atencao: null })).pendencias
+async function assertStillReady(next: Connection, session?: ClientSession): Promise<void> {
+    const pendencias = (await presentConnection({ ...next, atencao: null }, session)).pendencias
     if (pendencias.length > 0) throw new DomainError(422, `${pendencias.join(" ")} Pause o vínculo se quiser salvar assim.`, "META_CONNECTION_PENDING", { pendencias })
 }
 
@@ -327,8 +349,16 @@ export async function activateConnection(ctx: CompanyContext, id: string, revisa
     }
     const { pendencias } = await presentConnection(before)
     if (pendencias.length > 0) throw new DomainError(422, pendencias.join(" "), "META_CONNECTION_PENDING", { pendencias })
-    const after = await saveConnection(ctx, before, { modo: "transmissao", ativadaEm: now, confirmacaoAtivacao: null }, prova)
-    return settleConnection(ctx, before, after, "ativacao")
+    // Ativação, uso da confirmação e auditoria valem juntos: sem o registro da decisão, nada passa a ser transmitido.
+    const after = await inRouting(ctx.companyId, async (session) => {
+        const { pendencias: surgidas } = await presentConnection(before, session)
+        if (surgidas.length > 0) throw new DomainError(409, surgidas.join(" "), "META_CONNECTION_CONFLICT", { pendencias: surgidas })
+        const saved = await saveConnection(ctx, before, { modo: "transmissao", ativadaEm: now, confirmacaoAtivacao: null }, prova, session)
+        await stageActivationAudit(saved, auditOf(ctx, before, saved, "ativacao"), session)
+        return saved
+    })
+    await flushActivationAudits(after._id)
+    return announce(ctx, before, after, "ativacao")
 }
 
 export async function pauseConnection(ctx: CompanyContext, id: string, revisao: number): Promise<MetaWebConnectionDto> {

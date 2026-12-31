@@ -3,11 +3,21 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   docs: [] as Record<string, unknown>[], create: vi.fn(), saved: vi.fn(), audit: vi.fn(), log: vi.fn(), publish: vi.fn(), departures: vi.fn(), get: vi.fn(), listHas: vi.fn(), send: vi.fn(),
-  definitions: [] as Record<string, unknown>[], sites: [] as Record<string, unknown>[], finalidades: ['atribuicao', 'compartilhamento'],
+  definitions: [] as Record<string, unknown>[], sites: [] as Record<string, unknown>[], finalidades: ['atribuicao', 'compartilhamento'], turn: Promise.resolve() as Promise<unknown>, stage: vi.fn(),
 }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: mocks.log, warn: mocks.log, error: mocks.log }) }))
+// Uma por vez, como a disputa pela configuração da empresa no banco.
+vi.mock('@/lib/db/transaction', () => ({
+  inTransaction: (run: (session: unknown) => Promise<unknown>) => {
+    const result = mocks.turn.then(() => run(undefined))
+    mocks.turn = result.catch(() => undefined)
+    return result
+  },
+}))
+vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: vi.fn() } }))
+vi.mock('@/features/marketing/conversions/services/activation-audit', () => ({ stageActivationAudit: mocks.stage, flushActivationAudits: vi.fn() }))
 vi.mock('@/lib/crypto/secretBox', () => ({ isSecretBoxConfigured: () => true, encryptSecret: (value: string) => ({ cifrado: Buffer.from(value).toString('hex') }), decryptSecret: () => 'EAAG-token-publicitario-secreto' }))
 vi.mock('@/lib/db/models/MarketingEventDefinition', () => ({ MarketingEventDefinition: { find: () => ({ sort: () => ({ lean: async () => mocks.definitions }) }) } }))
 vi.mock('@/lib/db/models/MarketingSite', () => ({ MarketingSite: { find: () => ({ sort: () => ({ lean: async () => mocks.sites }) }) } }))
@@ -145,6 +155,15 @@ describe('ativação', () => {
     expect((await refusal(activateConnection(ctxOf(), id(), 4, null)))!.message).toContain('“Outro”')
     other.siteIds = [siteB]
     expect(await activateConnection(ctxOf(), id(), 4, null)).toMatchObject({ modo: 'transmissao' })
+  })
+
+  it('dois vínculos do mesmo site e evento ao mesmo tempo: um ativa, o outro recebe conflito', async () => {
+    mocks.docs = [connection(), connection({ nome: 'Outro', datasetId: '99999', pixel: { modo: 'ausente', pixelId: null } })]
+    const results = await Promise.all(mocks.docs.map((doc) => refusal(activateConnection(ctxOf(), String(doc._id), 4, null))))
+    expect(results.filter((item) => item === null)).toHaveLength(1)
+    expect(results.find((item) => item !== null)).toMatchObject({ status: 409, code: 'META_CONNECTION_CONFLICT' })
+    expect(mocks.docs.filter((doc) => doc.modo === 'transmissao')).toHaveLength(1)
+    expect(mocks.stage).toHaveBeenCalledTimes(1)
   })
 
   it('confirmação já usada não ativa', async () => {

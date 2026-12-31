@@ -1,4 +1,5 @@
 import type { Model } from "mongoose"
+import { MarketingActivationAudit } from "@/lib/db/models/MarketingActivationAudit"
 import { MarketingMetaWebConnection } from "@/lib/db/models/MarketingMetaWebConnection"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
@@ -10,7 +11,7 @@ import { ensureIndexes, specsOf, type IndexSpec } from "./marketing-origin"
  * sendo da Meta Ads — WhatsApp. Idempotente; aceita índice equivalente com outro nome.
  */
 export function metaWebIndexPlan(): Array<{ model: Model<never>; specs: IndexSpec[] }> {
-    const models = [MarketingMetaWebConnection, MarketingWebConversionEvidence, MarketingSubmission] as unknown as Model<never>[]
+    const models = [MarketingMetaWebConnection, MarketingActivationAudit, MarketingWebConversionEvidence, MarketingSubmission] as unknown as Model<never>[]
     return models.map((model) => ({ model, specs: specsOf(model) }))
 }
 

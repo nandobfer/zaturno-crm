@@ -20,32 +20,37 @@ export interface RecordAuditInput {
     simulacao?: Record<string, unknown> | null
 }
 
+/** Documento da trilha, com a simulação e a origem da requisição em curso. */
+export function auditEntry(input: RecordAuditInput) {
+    const marker = currentViewAsMarker()
+    const simulacao: Record<string, unknown> | null = input.simulacao !== undefined ? input.simulacao : marker ? { ...marker } : null
+    // Ação feita pelo MCP (ZC-19): canal, token e ferramenta, para separar do uso pela interface.
+    const origem = currentAuditOrigin()
+    return {
+        companyId: input.companyId ?? null,
+        userId: input.userId,
+        authId: input.authId,
+        entidade: input.entidade,
+        entidadeId: input.entidadeId,
+        acao: input.acao,
+        timestamp: new Date(),
+        dadosAnteriores: input.antes,
+        dadosNovos: input.depois,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        ...(simulacao ? { simulacao } : {}),
+        ...(origem ? { origem: { ...origem } as Record<string, unknown> } : {}),
+    }
+}
+
 /**
  * Registra um evento de auditoria. Nunca lança: falha de auditoria é logada com Pino e não
  * derruba a operação já persistida. Durante "visualizar como", grava o usuário REAL e o
  * marcador `simulacao` (tipo, alvo e filial).
  */
 export async function recordAudit(input: RecordAuditInput): Promise<void> {
-    const marker = currentViewAsMarker()
-    const simulacao: Record<string, unknown> | null = input.simulacao !== undefined ? input.simulacao : marker ? { ...marker } : null
-    // Ação feita pelo MCP (ZC-19): canal, token e ferramenta, para separar do uso pela interface.
-    const origem = currentAuditOrigin()
     try {
-        await AuditLog.create({
-            companyId: input.companyId ?? null,
-            userId: input.userId,
-            authId: input.authId,
-            entidade: input.entidade,
-            entidadeId: input.entidadeId,
-            acao: input.acao,
-            timestamp: new Date(),
-            dadosAnteriores: input.antes,
-            dadosNovos: input.depois,
-            ipAddress: input.ipAddress,
-            userAgent: input.userAgent,
-            ...(simulacao ? { simulacao } : {}),
-            ...(origem ? { origem: { ...origem } as Record<string, unknown> } : {}),
-        })
+        await AuditLog.create(auditEntry(input))
     } catch (error) {
         loggerFor({ companyId: input.companyId ? String(input.companyId) : undefined, userId: input.userId }).error(
             { err: error, entidade: input.entidade, entidadeId: input.entidadeId, acao: input.acao },

@@ -107,6 +107,8 @@ export const IMPEDIMENTS = [
     "pixel_sem_chave",
     "pixel_janela_vencida",
     "destino_ambiguo",
+    "pixel_evento_divergente",
+    "fora_da_transmissao",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -153,6 +155,8 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     pixel_sem_chave: "O site não confirmou a chave comum com o Pixel. Enviar poderia contar a conversão duas vezes.",
     pixel_janela_vencida: "Passou o prazo em que a Meta reconhece o mesmo evento do Pixel e do servidor.",
     destino_ambiguo: "Mais de um vínculo da Meta Ads recebe este evento.",
+    pixel_evento_divergente: "O Pixel do site mediu este envio com outro nome de evento.",
+    fora_da_transmissao: "O vínculo mudou e não transmite mais este resultado.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const

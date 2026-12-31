@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ register: vi.fn(), finish: vi.fn(), wake: vi.fn(), lead: null as unknown, versions: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({ correct: vi.fn(), register: vi.fn(), finish: vi.fn(), wake: vi.fn(), lead: null as unknown, versions: [] as unknown[] }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { findOne: () => ({ lean: async () => mocks.lead }) } }))
 vi.mock('@/lib/db/models/MarketingSubmission', () => ({ MarketingSubmission: {} }))
-vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { findOne: () => ({ lean: async () => ({ _id: 'conhecida' }) }) } }))
-vi.mock('@/features/marketing/conversions/services/occurrence-service', () => ({ registerOccurrence: mocks.register }))
+vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { findOne: () => ({ lean: async () => ({ _id: 'conhecida', revisao: 1, ocorridaEm: new Date('2026-12-31T12:00:00Z') }) }) } }))
+vi.mock('@/features/marketing/conversions/services/occurrence-service', () => ({ registerOccurrence: mocks.register, correctOccurrenceTime: mocks.correct }))
 vi.mock('@/features/marketing/conversions/services/queue', () => ({ finish: mocks.finish, readHeld: async (_: unknown, item: unknown) => item }))
 vi.mock('@/features/marketing/conversions/services/lead-facts', () => ({ loadVersions: async () => mocks.versions }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ recognizes: () => true }))
@@ -54,6 +54,14 @@ describe('processSubmissionFact', () => {
     const result = await processSubmissionFact(submission(), 't', context)
     expect(mocks.wake.mock.calls[0]!.slice(0, 2)).toEqual([companyId, ['conhecida']])
     expect(result).toEqual({ lead: null, outcomes: [] })
+    expect(mocks.correct).not.toHaveBeenCalled()
+  })
+
+  it('o horário do aceite que chega com a origem corrige o fato já registrado', async () => {
+    mocks.register.mockResolvedValue('duplicada')
+    const ocorridaEm = new Date('2026-12-31T11:58:00Z')
+    await processSubmissionFact(submission({ ocorridaEm }), 't', context)
+    expect(mocks.correct).toHaveBeenCalledWith(companyId, expect.objectContaining({ _id: 'conhecida', revisao: 1 }), ocorridaEm, undefined)
   })
 
   it('sem regra para o site, ou sem lead, encerra a fila sem registrar', async () => {

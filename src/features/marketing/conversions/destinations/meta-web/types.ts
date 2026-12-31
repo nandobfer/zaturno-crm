@@ -16,7 +16,8 @@ export interface MetaWebConnectionDto {
     atencao: { codigo: AttentionCode; texto: string; em: string } | null
     verificacao: { em: string; aprovada: boolean; itens: Array<{ chave: WebCheckKey; resultado: CheckResult }> } | null
     ultimoTeste: { em: string; resultado: "recebido" | "recusado" | "sem_confirmacao" } | null
-    mapeamentos: Array<{ eventoMeta: string; eventoId: string; eventoNome: string; ativo: boolean }>
+    /** `formulario`: site ou formulário de um evento "Formulário enviado"; `null` nos demais. */
+    mapeamentos: Array<{ eventoMeta: string; eventoId: string; eventoNome: string; ativo: boolean; formulario: string | null }>
     /** O que falta para ativar; vazio = pronto. */
     pendencias: string[]
     revisao: number

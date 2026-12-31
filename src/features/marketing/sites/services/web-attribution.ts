@@ -20,7 +20,7 @@ import { getRetentionPolicy } from "../../services/policy-service"
 import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { isWebBlocked } from "../../utils/eligibility"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
-import type { SubmissionFields, VisitInput } from "../schemas"
+import type { VisitInput } from "../schemas"
 import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource, withoutSharedSignals } from "../utils/visits"
 import { lockManifestation, type WebAttribution } from "./web-consent"
 
@@ -130,7 +130,7 @@ async function authorize(submission: IMarketingSubmission, contactId: Types.Obje
 }
 
 /** Sinais da conversão no site (ZC-99). Não dependem de clique: valem mesmo sem visita publicitária. */
-async function recordSignals(submission: IMarketingSubmission, { sinais }: WebAttribution, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<void> {
+async function recordSignals(submission: IMarketingSubmission, { sinais, email = null }: WebAttribution, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<void> {
     if (!sinais) return
     const { companyId } = submission
     const ocorridaEm = submission.ocorridaEm ?? submission.recebidaEm
@@ -140,7 +140,6 @@ async function recordSignals(submission: IMarketingSubmission, { sinais }: WebAt
     // Escreve na autorização de compartilhamento: uma revogação simultânea disputa com esta gravação.
     const consent = (await MarketingConsent.findOneAndUpdate({ companyId, submissaoId: submission._id, finalidade: "compartilhamento", estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { returnDocument: "after", session }).lean()) as IMarketingConsent | null
     if (!consent) return
-    const email = submission.dados ? ((JSON.parse(decryptSecret(submission.dados)) as SubmissionFields).email ?? null) : null
     const dados = encryptSecret(JSON.stringify({ ...protectSignals(sinais, site?.origens ?? []), email }))
     await MarketingWebConversionEvidence.updateOne(
         { companyId, submissaoId: submission._id },

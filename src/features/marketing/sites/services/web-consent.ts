@@ -48,6 +48,8 @@ export interface WebAttribution {
     visitas: VisitInput[]
     /** Sinais da conversão (ZC-99); envios anteriores não os têm. */
     sinais?: ConversionSignals | null
+    /** E-mail do formulário, só com as duas autorizações: os campos somem antes de a origem ser associada. */
+    email?: string | null
 }
 
 const CLOCK_SKEW_MS = 5 * 60_000

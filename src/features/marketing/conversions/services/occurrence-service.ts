@@ -88,6 +88,12 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
     return "registrada"
 }
 
+/** O horário real de um envio chegou depois, com a origem. Sem a origem nada foi transmitido, então não é outra revisão. */
+export async function correctOccurrenceTime(companyId: Types.ObjectId, { _id, revisao }: Pick<IMarketingConversion, "_id" | "revisao">, ocorridaEm: Date, session?: ClientSession): Promise<void> {
+    await MarketingConversion.updateOne({ _id, companyId, revisao }, { $set: { ocorridaEm } }, { session })
+    await MarketingConversionRevision.updateOne({ companyId, conversionId: _id, numero: revisao }, { $set: { ocorridaEm } }, { session })
+}
+
 /** O fato deixou de valer: a ocorrência fica no histórico como cancelada. */
 export async function cancelOccurrence(current: IMarketingConversion, motivo: RevisionReason, ocorridaEm: Date, { now, session }: OccurrenceContext): Promise<void> {
     const numero = current.revisao + 1

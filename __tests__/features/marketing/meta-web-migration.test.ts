@@ -10,6 +10,7 @@ describe('migração da Meta Ads', () => {
   it('cobre vínculos, sinais do site e a fila dos envios', () => {
     expect(keysOf('MarketingMetaWebConnection').join()).toContain('datasetId')
     expect(keysOf('MarketingWebConversionEvidence').join()).toContain('submissaoId')
+    expect(keysOf('MarketingActivationAudit').join()).toMatch(/conexaoId.*revisao.*acao.*unique/)
     expect(keysOf('MarketingSubmission').join()).toContain('marketing.proximaEm')
   })
 

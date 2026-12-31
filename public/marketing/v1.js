@@ -53,7 +53,7 @@
     var completing = {}
     var purgeTimer = null
     var lastAttempt = {}
-    /* Envios cujo identificador o site entregou ao Pixel. */
+    /* Pixel e evento que o site declarou para medir cada envio. */
     var pixelKeys = {}
     var sent = {}
     var reported = {}
@@ -419,7 +419,8 @@
     /* Sinais da conversão: só com o compartilhamento em vigor e a escolha feita antes do envio. */
     function signals(store, id, attempt) {
         if (!sharing(store) || store.em > attempt.w) return null
-        var data = { em: new Date(attempt.w).toISOString(), pagina: attempt.p, navegador: String(navigator.userAgent || "").slice(0, 512) || null, chaveComum: Boolean(attempt.x || pixelKeys[id]) }
+        /* Sem a confirmação nesta página (modalidade API), o horário é o do recebimento no CRM. */
+        var data = { em: attempt.c ? new Date(attempt.c).toISOString() : null, pagina: attempt.p, navegador: String(navigator.userAgent || "").slice(0, 512) || null, pixel: pixelKeys[id] || attempt.x || null }
         ;["fbc", "fbp"].forEach(function (name) {
             var text = cookie("_" + name)
             if (text && text.length <= 500) data[name] = text
@@ -578,7 +579,7 @@
                 return response.json().catch(function () { return null }).then(function (result) {
                     var receipt = result && result.data && result.data.complemento
                     /* Fica só o recibo: os dados da pessoa já chegaram ao CRM. */
-                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, p: pending.p, x: Boolean(pending.x || pixelKeys[id]), ok: true, e: receipt } : null)
+                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, c: pending.c, p: pending.p, x: pixelKeys[id] || pending.x || null, ok: true, e: receipt } : null)
                     complete()
                 })
             })
@@ -610,6 +611,8 @@
     }
     /* Só depois do sucesso do formulário, e só a tentativa que o site aceitou. */
     function confirm(formId, data) {
+        /* A hora do aceite é a desta chamada, não a do clique de envio nem a de uma retentativa. */
+        var at = Date.now()
         loadConfig()
             .then(function () {
                 if (!config.ativo) return
@@ -635,11 +638,18 @@
                 var pending = all[id]
                 if (!pending || pending.f !== formId) return problem("confirmacao_sem_dados", formId)
                 pending.ok = true
-                pending.x = Boolean(pending.x || pixelKeys[id])
+                pending.c = pending.c || Math.max(at + clockOffset, pending.w)
+                pending.x = pixelKeys[id] || pending.x || null
                 savePending(id, pending)
                 send(id, pending)
             })
             .catch(function () {})
+    }
+    /* Pixel e evento no formato da Meta; qualquer outra coisa não declara nada. */
+    function pixelPair(input) {
+        var id = String((input && input.id) || "")
+        var evento = String((input && input.evento) || "")
+        return /^\d{5,25}$/.test(id) && /^[A-Za-z][A-Za-z0-9_]{1,49}$/.test(evento) ? { id: id, evento: evento } : null
     }
     function trimPath(path) {
         return path.length > 1 ? path.replace(/\/+$/, "") : path
@@ -706,15 +716,16 @@
         confirmar: function (formId, data) { confirm(formId, data) },
         /*
          * Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. Para usá-lo como
-         * `eventID` do Pixel, leia com `{ pixel: true }`: é o que confirma a chave comum ao CRM.
+         * `eventID` do Pixel, declare `{ pixel: { id, evento } }`: é o que confirma ao CRM a chave, o Pixel e o evento.
          */
         envio: function (formId, options) {
             var id = lastAttempt[formId] || null
-            if (id && options && options.pixel) {
-                pixelKeys[id] = true
+            var pair = options ? pixelPair(options.pixel) : null
+            if (id && pair) {
+                pixelKeys[id] = pair
                 var pending = pendings()[id]
                 if (pending) {
-                    pending.x = true
+                    pending.x = pair
                     savePending(id, pending)
                 }
                 var form = formById(formId)
@@ -724,6 +735,16 @@
                 })
             }
             return id
+        },
+        /*
+         * Chame depois do sucesso do formulário: devolve o Pixel e o evento declarados só com o compartilhamento autorizado
+         * neste momento. `null` (sem escolha, recusado ou revogado) = não dispare o Pixel. Não afeta a confirmação.
+         */
+        pixelLiberado: function (id) {
+            var store = originStore()
+            if (!id || !store || !sharing(store)) return null
+            var pending = pendings()[id]
+            return pixelKeys[id] || (pending && pending.x) || null
         },
         /* Para redirecionamento por código a outro endereço do mesmo site. */
         transferir: handoff,

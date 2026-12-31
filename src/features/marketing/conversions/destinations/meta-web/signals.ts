@@ -11,8 +11,8 @@ export interface StoredSignals {
     fbp: string | null
     /** E-mail digitado no próprio formulário; o contato do CRM não tem e-mail. */
     email?: string | null
-    /** O site informou que o Pixel usa o identificador do envio. */
-    chaveComum: boolean
+    /** Pixel e evento que o site declarou medir com o identificador do envio. */
+    pixel: { id: string; evento: string } | null
 }
 
 const FBP = /^fb\.\d\.\d{10,13}\.\d{1,20}$/
@@ -42,7 +42,7 @@ export const protectSignals = (input: ConversionSignals, origens: readonly strin
     navegador: input.navegador?.trim() || null,
     fbc: matching(input.fbc, FBC),
     fbp: matching(input.fbp, FBP),
-    chaveComum: input.chaveComum,
+    pixel: input.pixel ?? null,
 })
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex")

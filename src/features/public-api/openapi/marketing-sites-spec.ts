@@ -45,9 +45,9 @@ const TRANSFER_CODE = "4f1d0c7be2a94c0f8d3b5a6e7f8091a2"
 const CONSENT = { atribuicao: true, compartilhamento: false, textos: { atribuicao: 2 }, referencia: "cmp-registro-000123" }
 
 const SHARED = { atribuicao: true, compartilhamento: true, textos: { atribuicao: 2, compartilhamento: 1 }, referencia: "cmp-registro-000123" }
-const SIGNALS = { em: "2026-12-20T13:09:41.000Z", pagina: "https://www.empresa.com.br/oferta", navegador: "Mozilla/5.0 (Linux; Android 14)", fbp: "fb.1.1766235900000.1234567890", chaveComum: true }
+const SIGNALS = { em: "2026-12-20T13:09:41.000Z", pagina: "https://www.empresa.com.br/oferta", navegador: "Mozilla/5.0 (Linux; Android 14)", fbp: "fb.1.1766235900000.1234567890", pixel: { id: "123456789012345", evento: "Lead" } }
 const SIGNALS_HELP =
-    "`sinais` é opcional e só vale com `compartilhamento` autorizado: sem ele, é descartado. São dados do visitante: `navegador` é o User-Agent dele, nunca o do seu servidor, e nenhum IP é aceito. `chaveComum: true` informa que o Pixel do site usou o `submissaoId` como `eventID`."
+    "`sinais` é opcional e só vale com `compartilhamento` autorizado: sem ele, é descartado. São dados do visitante: `navegador` é o User-Agent dele, nunca o do seu servidor, e nenhum IP é aceito. `em` é quando o site aceitou o formulário; sem ele, vale o recebimento. `pixel` informa o Pixel e o evento que mediram este envio com o `submissaoId` como `eventID`: precisam ser os do vínculo da Meta Ads, senão o envio à Meta é bloqueado para não contar duas vezes."
 
 const body = (schema: string, example: unknown) => ({ required: true, content: json(ref(schema), example) })
 const browser = (summary: string, description: string) => ({ tags: [TAG], summary, description: `${description}\n\nChamada pelo navegador: exige o cabeçalho \`Origin\` de uma origem autorizada.`, security: [] })

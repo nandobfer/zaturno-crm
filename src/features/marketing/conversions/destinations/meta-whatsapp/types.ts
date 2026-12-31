@@ -64,8 +64,8 @@ export interface ConversionDestinationDto {
     transmitidaEm: string | null
     tentativas: number
     proximaTentativaEm: string | null
-    /** Só nos envios de formulário com Pixel no site: a chave comum estava disponível? Não comprova a deduplicação. */
-    chavePixel: "presente" | "ausente" | null
+    /** Só nos envios de formulário com Pixel: a chave comum quando o envio foi avaliado. Não comprova a deduplicação. */
+    chavePixel: "presente" | "ausente" | "divergente" | null
     podeReprocessar: boolean
     /** Tentativa incerta à espera de conferência; volta em `resolve`. */
     conferencia: string | null

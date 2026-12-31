@@ -22,6 +22,11 @@ export const PIXEL_WINDOW_MS = 48 * 3_600_000
 
 /** Eventos padrão oferecidos na tela; qualquer outro nome válido entra como evento personalizado. */
 export const STANDARD_EVENTS = ["Lead", "Contact", "Schedule", "CompleteRegistration", "SubmitApplication", "Purchase"] as const
+/** Todos os eventos padrão do Pixel; fora daqui o disparo é o de evento personalizado. */
+export const PIXEL_STANDARD_EVENTS: readonly string[] = ["AddPaymentInfo", "AddToCart", "AddToWishlist", "CompleteRegistration", "Contact", "CustomizeProduct", "Donate", "FindLocation", "InitiateCheckout", "Lead", "PageView", "Purchase", "Schedule", "Search", "StartTrial", "SubmitApplication", "Subscribe", "ViewContent"]
+/** Chave comum com o Pixel, como estava quando o envio foi avaliado. */
+export const PIXEL_KEY_STATES = ["presente", "ausente", "divergente", "nao_se_aplica"] as const
+export type PixelKeyState = (typeof PIXEL_KEY_STATES)[number]
 export const PURCHASE_EVENT = "Purchase"
 /** Nome aceito num evento personalizado. */
 export const EVENT_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{1,49}$/

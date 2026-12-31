@@ -15,6 +15,8 @@ const WEB_GUIDANCE: Partial<Record<Impediment, string>> = {
     formulario_ja_registrado: "O envio do formulário já representa este lead. Nada a fazer.",
     pixel_divergente: "Use no vínculo o mesmo conjunto de dados do Pixel do site.",
     pixel_sem_chave: "Passe ao Pixel o identificador do envio, como no código de exemplo. Vale para os próximos envios.",
+    pixel_evento_divergente: "Copie de novo o código do Pixel em Sites e formulários › Instalar. Vale para os próximos envios.",
+    fora_da_transmissao: "Só saem resultados posteriores à última ativação, dos sites e eventos do vínculo. Este não é mais enviado.",
     pixel_janela_vencida: "Passaram 48 horas e a Meta contaria o resultado duas vezes. Ele não é mais enviado.",
 }
 

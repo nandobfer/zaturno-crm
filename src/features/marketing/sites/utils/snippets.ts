@@ -1,3 +1,5 @@
+import { PIXEL_STANDARD_EVENTS } from "../../conversions/destinations/meta-web/constants"
+import type { PixelTarget } from "../../conversions/destinations/meta-web/pixel-target"
 import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto } from "../types"
 
 /** Trechos copiáveis da instalação (ZC-94). Nenhum leva a credencial privada. */
@@ -52,12 +54,13 @@ var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing
 // Depois que o site aceitar esta tentativa:
 dataLayer.push({ event: "${context.form?.confirmacaoValor || "formulario_enviado"}", zaturno: { submissaoId: envio } });`
 
-/** Mesmo identificador no Pixel e no CRM, para a Meta reconhecer um evento só (ZC-99). */
-export const pixelSnippet = (context: SnippetContext) => `// No evento submit, guarde o identificador e avise que o Pixel vai usá-lo:
-var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}", { pixel: true }) : null;
+/** Mesmo Pixel, evento e identificador nos dois lados, para a Meta reconhecer um evento só (ZC-99). */
+export const pixelSnippet = (context: SnippetContext, { pixelId, evento }: PixelTarget) => `// No evento submit, guarde o identificador e declare o Pixel e o evento que vão medir o envio:
+var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}", { pixel: { id: "${pixelId}", evento: "${evento}" } }) : null;
 // Depois que o site aceitar esta tentativa, no lugar do evento que o Pixel já envia.
-// Use o mesmo nome de evento ligado em Configurações › Marketing › Meta Ads:
-fbq("track", "Lead", {}, envio ? { eventID: envio } : undefined);`
+// Sem o compartilhamento autorizado neste momento, medicao é nulo e o Pixel não dispara:
+var medicao = envio && zaturnoMarketing.pixelLiberado ? zaturnoMarketing.pixelLiberado(envio) : null;
+if (medicao && window.fbq) fbq("${PIXEL_STANDARD_EVENTS.includes(evento) ? "trackSingle" : "trackSingleCustom"}", medicao.id, medicao.evento, {}, { eventID: envio });`
 
 export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zaturno-form="${formOf(context)}">
   <!-- seus campos -->

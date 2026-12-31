@@ -17,6 +17,7 @@ import { executionOf, type DeliveryContext, type DeliveryEvaluation } from "../.
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
 import { DEPARTURE_START_MS, endDeparture, NOT_IN_COURSE, registerDeparture } from "../../services/meta-departure"
 import { finish, LostReservation, readHeld, registerFailure, updateHeld } from "../../services/queue"
+import type { PixelKeyState } from "../meta-web/constants"
 import { ATTENTION_CODES, DISPATCH_STALE_MS, SEND_REASONS, type AttentionCode, type DispatchState, type SendReason } from "./constants"
 
 /**
@@ -37,6 +38,8 @@ export interface MetaCaseBase {
     connection: { _id: Types.ObjectId; revisao: number } | null
     evaluation: DeliveryEvaluation
     snapshot: DeliverySnapshot
+    /** Só na Meta Ads: guardada no processamento, porque o vínculo e o site podem mudar depois. */
+    chavePixel?: PixelKeyState | null
 }
 
 /** Clique, sinais e credencial não passam pelo contrato: vêm do último caso lido no servidor. */
@@ -116,6 +119,7 @@ function prepare<Case extends MetaCaseBase>(channel: MetaChannel<Case>, claimed:
             return ended("bloqueado", ["vinculo_atencao"], item)
         }
         const outcome = await channel.simular({ current: item }, delivery).processar(await requestOf(delivery, item, scoped, async () => item.snapshot))
+        if (item.chavePixel !== undefined) await updateHeld(MarketingConversionDelivery, delivery, token, { chavePixel: item.chavePixel }, session)
         if (outcome.tipo === "suspenso" && outcome.situacao === "aguardando") {
             await park(delivery, token, outcome.impedimentos, item.snapshot.avaliacao.prazo.limiteEm!, session)
             return ended("aguardando", outcome.impedimentos, item)
@@ -170,7 +174,7 @@ async function authorizeSend(vinculos: Model<never>, delivery: MetaDelivery, tok
     const started = performance.now()
     await inTransaction(async (session) => {
         await holdAuthorization(vinculos, delivery.companyId, item, session)
-        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date() }, session)
+        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date(), ...(item.chavePixel === undefined ? {} : { chavePixel: item.chavePixel }) }, session)
         await registerDeparture({ companyId: delivery.companyId, token: dispatchToken, conexaoId: item.connection!._id, consentIds: item.evaluation.autorizacoes.map(({ _id }) => _id) }, session)
     })
     // A confirmação do banco demorou: a espera de quem pausou pode acabar antes desta chamada, então ela não sai.

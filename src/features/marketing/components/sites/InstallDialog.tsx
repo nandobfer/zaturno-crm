@@ -8,7 +8,10 @@ import { Alert } from "@/components/zaturno/alert"
 import { Button } from "@/components/zaturno/button"
 import { Modal } from "@/components/zaturno/modal"
 import { Select } from "@/components/zaturno/select"
+import { Skeleton } from "@/components/zaturno/skeleton"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
+import { pixelTargets } from "../../conversions/destinations/meta-web/pixel-target"
+import { useMetaWebConnections } from "../../hooks/useMetaWeb"
 import type { MarketingSiteDto, MarketingSitesDto } from "../../sites/types"
 import { apiSnippet, confirmSnippet, consentSnippet, dataLayerSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet, type SnippetContext } from "../../sites/utils/snippets"
 import { CopyBlock } from "../CopyBlock"
@@ -42,7 +45,30 @@ function Consent({ context }: { context: SnippetContext }) {
     )
 }
 
-function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext }) {
+/** O código sai com o Pixel e o evento do vínculo: outro nome ou outro Pixel contaria a conversão duas vezes. */
+function PixelStep({ context, siteId, formId }: { context: SnippetContext; siteId: string; formId: string }) {
+    const connections = useMetaWebConnections()
+    const targets = pixelTargets(connections.data ?? [], siteId, formId)
+    return (
+        <Step title="Use o mesmo identificador no Pixel da Meta">
+            <p>Só para quem já tem o Pixel no site e envia os formulários pela Meta Ads. A Meta reconhece os dois avisos como um só. Se o vínculo mudar de Pixel ou de evento, copie o código de novo. Mantenha a confirmação do formulário como está.</p>
+            {connections.isLoading ? (
+                <Skeleton className="h-32 w-full" />
+            ) : connections.isError ? (
+                <>
+                    <Alert appearance="warning">Não foi possível ler os vínculos da Meta Ads.</Alert>
+                    <Button type="button" onClick={() => void connections.refetch()}>Tentar de novo</Button>
+                </>
+            ) : targets.length === 1 ? (
+                <CopyBlock label="Código do Pixel" value={pixelSnippet(context, targets[0]!)} />
+            ) : (
+                <Alert appearance="warning">{targets.length === 0 ? "Antes, em Meta Ads, ligue um evento “Formulário enviado” deste formulário a um vínculo que atenda o site e informe o Pixel existente." : "Mais de um vínculo da Meta Ads mede este formulário. Deixe o evento ligado em só um deles."}</Alert>
+            )}
+        </Step>
+    )
+}
+
+function GuideSteps({ guide, context, siteId, formId }: { guide: Guide; context: SnippetContext; siteId: string; formId: string }) {
     if (guide === "direta") {
         return (
             <>
@@ -106,10 +132,7 @@ function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext 
     }
     if (guide === "pixel") {
         return (
-            <Step title="Use o mesmo identificador no Pixel da Meta">
-                <p>Só para quem já tem o Pixel no site e envia os formulários pela Meta Ads. Com o identificador e o nome do evento iguais, a Meta reconhece os dois avisos como um só. Mantenha a confirmação do formulário como está.</p>
-                <CopyBlock label="Código do Pixel" value={pixelSnippet(context)} />
-            </Step>
+            <PixelStep context={context} siteId={siteId} formId={formId} />
         )
     }
     return (
@@ -145,7 +168,7 @@ export function InstallDialog({ site, data, onClose }: { site: MarketingSiteDto;
                 {site.formularios.length > 1 && guide !== "direta" && guide !== "ajuda" && <Select label="Formulário do exemplo" options={site.formularios.map((item) => ({ value: item.id, label: item.nome }))} value={formId} onValueChange={setFormId} />}
                 <AnimatePresence mode="wait" initial={false}>
                     <motion.ol key={guide} className="space-y-5" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-                        <GuideSteps guide={guide} context={context} />
+                        <GuideSteps guide={guide} context={context} siteId={site.id} formId={formId} />
                     </motion.ol>
                 </AnimatePresence>
             </div>

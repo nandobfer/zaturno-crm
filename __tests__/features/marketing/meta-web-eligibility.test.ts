@@ -1,6 +1,6 @@
 import { Types } from 'mongoose'
 import { describe, expect, it } from 'vitest'
-import { assessWebCase, webStanding, type WebCase } from '@/features/marketing/conversions/destinations/meta-web/eligibility'
+import { assessWebCase, pixelKeyState, webStanding, type WebCase } from '@/features/marketing/conversions/destinations/meta-web/eligibility'
 import { routeFact } from '@/features/marketing/conversions/destinations/meta-web/mapping'
 
 /** Regras da Meta Ads (ZC-99): site, canal, Pixel e destino de cada fato. */
@@ -15,8 +15,9 @@ const base: WebCase = {
   valor: null,
   vinculo: { modo: 'transmissao', atencao: false, datasetId: '111', pixel: { modo: 'existente', pixelId: '111' } },
   ambiguo: false,
+  rota: true,
   canal: 'site',
-  envio: { corresponde: true, atendido: true, pagina: 'https://acme.com.br/', navegador: 'Mozilla', chaveComum: true },
+  envio: { corresponde: true, atendido: true, pagina: 'https://acme.com.br/', navegador: 'Mozilla', pixel: { id: '111', evento: 'Lead' } },
   leadDeFormulario: true,
   correspondencia: { ph: ['hash'] },
 }
@@ -28,7 +29,7 @@ describe('envio de formulário', () => {
   it('aponta cada dado que falta, e nada sobre o visitante sem autorização', () => {
     const envio = { ...base.envio!, pagina: null, navegador: null }
     expect(assessWebCase({ ...base, envio })).toEqual(['sinais_da_visita_ausentes', 'pagina_ausente'])
-    expect(assessWebCase({ ...base, envio: { ...envio, chaveComum: false }, correspondencia: null })).toEqual([])
+    expect(assessWebCase({ ...base, envio: { ...envio, pixel: null }, correspondencia: null })).toEqual([])
     expect(assessWebCase({ ...base, correspondencia: { client_user_agent: 'Mozilla' } })).toEqual(['sinais_insuficientes'])
     expect(assessWebCase({ ...base, envio: { ...base.envio!, corresponde: false } })).toEqual(['envio_nao_identificado'])
   })
@@ -36,10 +37,30 @@ describe('envio de formulário', () => {
   it('com Pixel, exige o mesmo conjunto de dados, a chave comum e a janela de 48 h', () => {
     const vinculo = { ...base.vinculo!, pixel: { modo: 'existente' as const, pixelId: '222' } }
     expect(assessWebCase({ ...base, vinculo })).toEqual(['pixel_divergente'])
-    expect(assessWebCase({ ...base, envio: { ...base.envio!, chaveComum: false } })).toEqual(['pixel_sem_chave'])
+    expect(assessWebCase({ ...base, envio: { ...base.envio!, pixel: null } })).toEqual(['pixel_sem_chave'])
     const late = { ...base, ocorridaEm: new Date('2026-12-29T12:00:00Z') }
     expect(assessWebCase(late)).toEqual(['pixel_janela_vencida'])
-    expect(assessWebCase({ ...late, vinculo: { ...base.vinculo!, pixel: { modo: 'ausente', pixelId: null } }, envio: { ...base.envio!, chaveComum: false } })).toEqual([])
+    expect(assessWebCase({ ...late, vinculo: { ...base.vinculo!, pixel: { modo: 'ausente', pixelId: null } }, envio: { ...base.envio!, pixel: null } })).toEqual([])
+  })
+
+  it('o Pixel e o evento que o site mediu precisam ser os do vínculo, mesmo cadastrado sem Pixel', () => {
+    const measured = (id: string, evento: string) => ({ ...base.envio!, pixel: { id, evento } })
+    expect(assessWebCase({ ...base, envio: measured('111', 'Contact') })).toEqual(['pixel_evento_divergente'])
+    expect(assessWebCase({ ...base, envio: measured('222', 'Lead') })).toEqual(['pixel_divergente'])
+    const vinculo = { ...base.vinculo!, pixel: { modo: 'ausente' as const, pixelId: null } }
+    expect(assessWebCase({ ...base, vinculo, envio: measured('222', 'Contact') })).toEqual(['pixel_divergente', 'pixel_evento_divergente'])
+    expect(assessWebCase({ ...base, vinculo })).toEqual([])
+  })
+
+  it('a situação da chave é a deste envio', () => {
+    const vinculo = { ...base.vinculo!, pixel: { modo: 'ausente' as const, pixelId: null } }
+    const envio = { ...base.envio!, pixel: null }
+    expect(pixelKeyState(base)).toBe('presente')
+    expect(pixelKeyState({ ...base, envio })).toBe('ausente')
+    expect(pixelKeyState({ ...base, eventoMeta: 'Contact' })).toBe('divergente')
+    expect(pixelKeyState({ ...base, envio, vinculo })).toBe('nao_se_aplica')
+    expect(pixelKeyState({ ...base, correspondencia: null })).toBeNull()
+    expect(pixelKeyState(sale)).toBe('nao_se_aplica')
   })
 })
 
@@ -65,6 +86,7 @@ describe('fato do CRM', () => {
     expect(assessWebCase({ ...sale, vinculo: { ...sale.vinculo!, modo: 'pausado' } })).toEqual(['vinculo_pausado'])
     expect(assessWebCase({ ...sale, vinculo: { ...sale.vinculo!, modo: 'revogado' } })).toEqual(['vinculo_atencao'])
     expect(assessWebCase({ ...sale, ambiguo: true })).toEqual(['destino_ambiguo'])
+    expect(assessWebCase({ ...sale, rota: false })).toEqual(['fora_da_transmissao'])
   })
 })
 

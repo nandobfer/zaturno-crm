@@ -21,8 +21,7 @@ const engine = metaDeliveryEngine<WebDeliveryCase>({
             (sent) => {
                 onHttp(sent)
                 if (sent.tipo === "falha" || sent.tipo === "incerto") observeMetaWebFailure(sent.motivo)
-                const { conversion, connection } = holder.current
-                if (conversion.acontecimento === "submissao_site" && connection?.pixel.modo === "existente") observeMetaWebSharedKey("presente")
+                if (holder.current.chavePixel === "presente") observeMetaWebSharedKey("presente")
             },
             beforeSend,
         ),

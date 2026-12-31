@@ -9,7 +9,7 @@ import { formReference, siteReference } from "../utils/form-reference"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
 import { recognizes } from "./availability"
 import { loadVersions, type FactsContext, type FactsResult } from "./lead-facts"
-import { registerOccurrence } from "./occurrence-service"
+import { correctOccurrenceTime, registerOccurrence } from "./occurrence-service"
 import { finish, readHeld } from "./queue"
 
 /** Quando o site aceitou o formulário. */
@@ -34,7 +34,8 @@ export function processSubmissionFact(claimed: IMarketingSubmission, token: stri
                 const resultado = await registerOccurrence({ companyId, lead, acontecimento: "submissao_site", referencia: formReference(submission.formId), ocorridaEm: em, caminho: "formulario", versoes, submissaoId: submission._id }, { policy, now, session })
                 // O mesmo envio relido não é fato repetido na telemetria: é a origem que chegou depois.
                 if (resultado === "duplicada") {
-                    const known = (await MarketingConversion.findOne({ companyId, identidade: occurrenceIdentity({ acontecimento: "submissao_site", leadId: lead._id, submissaoId: submission._id }) }, "_id", { session }).lean()) as Pick<IMarketingConversion, "_id"> | null
+                    const known = (await MarketingConversion.findOne({ companyId, identidade: occurrenceIdentity({ acontecimento: "submissao_site", leadId: lead._id, submissaoId: submission._id }) }, "ocorridaEm revisao", { session }).lean()) as Pick<IMarketingConversion, "_id" | "ocorridaEm" | "revisao"> | null
+                    if (known && known.ocorridaEm.getTime() !== em.getTime()) await correctOccurrenceTime(companyId, known, em, session)
                     if (known) await wakeMetaDeliveries(companyId, [known._id], now, session)
                 } else outcomes.push({ resultado, em })
             }

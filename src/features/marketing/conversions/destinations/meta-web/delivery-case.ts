@@ -15,7 +15,7 @@ import type { ConversionChannel, DestinationCapabilities, DestinationRef } from 
 import { envelopeOf, evaluateForDestination, type DeliveryContext } from "../../services/delivery-request"
 import type { MetaCaseBase } from "../meta/delivery-engine"
 import { META_WEB_CHANNEL, META_WINDOW_DAYS } from "./constants"
-import { assessWebCase } from "./eligibility"
+import { assessWebCase, pixelKeyState, type WebCase } from "./eligibility"
 import { mappedWebEvent, routeFact, servesSite } from "./mapping"
 import type { MatchData } from "./payload"
 import { matchData, type StoredSignals } from "./signals"
@@ -89,7 +89,7 @@ export async function loadWebCase(target: WebCaseTarget, context: DeliveryContex
 
     const leads = lead ? [lead._id, ...(lead.leadsAbsorvidos ?? [])].map(String) : []
     const routes = routeFact(connections, conversion, { formulario, siteId: submission?.siteId ?? null })
-    const own = assessWebCase({
+    const facts: WebCase = {
         modo: target.modo,
         acontecimento: conversion.acontecimento,
         eventoMeta,
@@ -98,6 +98,7 @@ export async function loadWebCase(target: WebCaseTarget, context: DeliveryContex
         valor: conversion.valor === null ? null : { total: conversion.valor, moeda: conversion.moeda ?? "" },
         vinculo: connection && { modo: connection.modo, atencao: Boolean(connection.atencao), datasetId: connection.datasetId, pixel: connection.pixel },
         ambiguo: target.modo === "transmissao" && routes.filter((route) => route.modo === "transmissao").length > 1,
+        rota: routes.some((route) => String(route.connection._id) === String(target.conexaoId) && route.modo === target.modo && route.eventoMeta === eventoMeta),
         canal,
         envio:
             formulario && submission
@@ -106,13 +107,13 @@ export async function loadWebCase(target: WebCaseTarget, context: DeliveryContex
                       atendido: Boolean(connection && servesSite(connection, submission.siteId)),
                       pagina: signals?.pagina ?? null,
                       navegador: signals?.navegador ?? null,
-                      chaveComum: Boolean(signals?.chaveComum),
+                      pixel: signals?.pixel ?? null,
                   }
                 : null,
         leadDeFormulario: Boolean(lead?.submissaoOrigemId),
         correspondencia,
-    })
-    const impedimentos = [...new Set([...evaluation.avaliacao.impedimentos, ...own])]
+    }
+    const impedimentos = [...new Set([...evaluation.avaliacao.impedimentos, ...assessWebCase(facts)])]
     const avaliacao = { ...evaluation.avaliacao, impedimentos, elegivel: impedimentos.length === 0 && !evaluation.avaliacao.prazo.expirado }
     const destino = connection ? metaWebDestination(connection, eventoMeta) : { canal: META_WEB_CHANNEL, conexaoId: String(target.conexaoId), contaId: null, acaoId: eventoMeta }
     return {
@@ -122,6 +123,7 @@ export async function loadWebCase(target: WebCaseTarget, context: DeliveryContex
         eventId: formulario && submission ? submission.identificador : `crm-${String(conversion._id)}`,
         pagina: signals?.pagina ?? null,
         correspondencia,
+        chavePixel: pixelKeyState(facts),
         evaluation,
         snapshot: { envelope: envelopeOf(conversion, { destino }, { ...evaluation, comprovacao: canal && { interacaoId: null, canal } }), avaliacao },
     }
