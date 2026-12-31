@@ -179,11 +179,11 @@ export async function settleConnection(ctx: CompanyContext, before: Connection |
     return presentConnection(after)
 }
 
-/** Grava sobre a revisão lida. */
-export async function saveConnection(ctx: CompanyContext, before: Connection, change: Partial<Connection>): Promise<Connection> {
+/** Grava sobre a revisão lida. `prova` = a confirmação que esta gravação consome. */
+export async function saveConnection(ctx: CompanyContext, before: Connection, change: Partial<Connection>, prova: string | null = null): Promise<Connection> {
     try {
         const saved = (await MarketingMetaWhatsAppConnection.findOneAndUpdate(
-            { _id: before._id, companyId: before.companyId, revisao: before.revisao },
+            { _id: before._id, companyId: before.companyId, revisao: before.revisao, ...(prova ? { "confirmacaoAtivacao.hash": prova } : {}) },
             { $set: { ...change, updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { revisao: 1 } },
             { returnDocument: "after" },
         ).lean()) as Connection | null
@@ -238,6 +238,7 @@ export async function createConnection(ctx: CompanyContext, input: ConnectionCre
         ultimoTeste: null,
         mapeamentos: nextMappings([], input.mapeamentos, now),
         usadaEm: null,
+        confirmacaoAtivacao: null,
         revisao: 1,
         createdBy: autor,
         updatedBy: autor,
@@ -277,15 +278,18 @@ export async function reconnectConnection(ctx: CompanyContext, id: string, input
     return settleConnection(ctx, before, after, "reconexao")
 }
 
-/** A única porta para transmitir. Vale para os fatos a partir de agora. */
-export async function activateConnection(ctx: CompanyContext, id: string, revisao: number, now = new Date()): Promise<MetaConnectionDto> {
+/** A única porta para transmitir. Vale para os fatos a partir de agora. `prova` vem de `assertActivationProof` e serve uma vez. */
+export async function activateConnection(ctx: CompanyContext, id: string, revisao: number, prova: string | null, now = new Date()): Promise<MetaConnectionDto> {
     await assertCanManageSends(ctx)
     const before = await findConnection(ctx.companyId, id)
     assertRevision(before, revisao)
-    if (before.modo === "transmissao" && !before.atencao) return presentConnection(before)
+    if (before.modo === "transmissao" && !before.atencao) {
+        if (prova) await MarketingMetaWhatsAppConnection.updateOne({ _id: before._id, companyId: before.companyId, "confirmacaoAtivacao.hash": prova }, { $set: { confirmacaoAtivacao: null } })
+        return presentConnection(before)
+    }
     const { pendencias } = await presentConnection(before)
     if (pendencias.length > 0) throw new DomainError(422, pendencias.join(" "), "META_CONNECTION_PENDING", { pendencias })
-    const after = await saveConnection(ctx, before, { modo: "transmissao", ativadaEm: now })
+    const after = await saveConnection(ctx, before, { modo: "transmissao", ativadaEm: now, confirmacaoAtivacao: null }, prova)
     return settleConnection(ctx, before, after, "ativacao")
 }
 

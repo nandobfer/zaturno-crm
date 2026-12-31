@@ -24,12 +24,12 @@ Número oficial, conta de anúncios, conjunto de dados já existente, credencial
 | `pausado` | não recebe fatos novos nem envia os pendentes |
 
 - **Só "Ativar transmissão" transmite.** Cadastrar, verificar, testar e reconectar nunca ativam. Simulações não viram envios: o modo faz parte da chave do processamento.
-- **Verificar** confere número, conta do WhatsApp, conjunto de dados, conta de anúncios e permissões. O que a Meta não deixa confirmar fica "Não foi possível confirmar" e impede ativar. O conjunto de dados é lido por `GET /{wabaId}/dataset`; o CRM nunca cria um. Indisponibilidade, resposta malformada ou lista incompleta não muda nada: só a busca concluída prova que um ativo não está lá.
+- **Verificar** confere número, conta do WhatsApp, conjunto de dados, conta de anúncios e permissões. O que a Meta não deixa confirmar fica "Não foi possível confirmar" e impede ativar. O conjunto de dados é lido por `GET /{wabaId}/dataset`; o CRM nunca cria um. Indisponibilidade, resposta malformada ou lista incompleta não muda nada: só a busca concluída, com a soma igual ao total anunciado em qualquer página, prova que um ativo não está lá.
 - Trocar um ativo ou a credencial apaga a verificação e pausa. Credencial recusada, permissão negada ou associação divergente deixam o vínculo em "Requer atenção"; corrigido, exige ativar de novo.
 - Cada evento ligado tem vigência: vale o mapeamento do instante do fato.
 - Edição, ativação e pausa enviam a `revisao` lida; divergência responde 409 `META_CONNECTION_CONFLICT`.
 - **Testar** envia um clique fictício com o código da aba Testar eventos. "Recebido" confirma só o recebimento. Leva a `revisao` exibida: se o vínculo mudar antes ou durante o teste, responde 409 e o resultado não é gravado no destino novo.
-- **Ativar pela tela exige prova da confirmação**: `POST {id}/activate/confirmation` devolve `confirmacao`, assinada, válida por 5 minutos para a pessoa, a sessão, o vínculo e a revisão. No MCP e no Assistente vale a confirmação obrigatória da ferramenta.
+- **Ativar pela tela exige prova da confirmação**: `POST {id}/activate/confirmation` devolve `confirmacao`, aleatória, válida **uma vez**, por 5 minutos, para este login (`session.user.loginId`), o vínculo e a revisão. O vínculo guarda só o resumo (`confirmacaoAtivacao`), consumido na mesma gravação que ativa; pedir outra substitui a anterior. Login de antes da ZC-100 não tem identidade e recebe 403 `SESSION_RENEWAL_REQUIRED` (sair e entrar de novo). No MCP e no Assistente vale a confirmação obrigatória da ferramenta.
 
 ## Comprovação do canal (`marketing_conversion_evidence`)
 
@@ -59,6 +59,8 @@ Reserva compartilhada por **todas** as rotas Meta (E06, E07 e as próximas), em 
 
 A chamada sai fora da transação, depois de `revalidar()`. Consentimento, vínculo e configuração do Marketing são escritos na transação da intenção: revogar, pausar, editar ou desligar o compartilhamento ao mesmo tempo desfaz o envio. `revalidar()` relê também plano, finalidades e prazos.
 
+`transmitidaEm` ("Enviado em" e última transmissão do diagnóstico) é gravado logo antes do POST: a reserva e a consulta do anúncio não contam como envio. Credencial ou permissão recusada só põe o vínculo em atenção se ele ainda estiver na revisão usada na chamada.
+
 ### Falhas
 
 - Limite e rede (a requisição não saiu): repete com espera.
@@ -73,7 +75,7 @@ A chamada sai fora da transação, depois de `revalidar()`. Consentimento, vínc
 
 ## Privacidade
 
-Revogar bloqueia o que não saiu e apaga a comprovação do WhatsApp. Eliminar apaga também comprovações e envios. Comprovações seguem o prazo de **Evidências**; envios vivem com a ocorrência. Token, `ctwa_clid`, conteúdo e resposta da Meta nunca vão para DTO, log, auditoria ou tempo real.
+Revogar a atribuição bloqueia o que não saiu e apaga a comprovação do WhatsApp, achada também pela interação que ela guarda (a ocorrência pode ainda não ter sido avaliada). Eliminar apaga também comprovações e envios. Comprovações seguem o prazo de **Evidências**; envios vivem com a ocorrência. Token, `ctwa_clid`, conteúdo e resposta da Meta nunca vão para DTO, log, auditoria ou tempo real.
 
 ## Permissões
 

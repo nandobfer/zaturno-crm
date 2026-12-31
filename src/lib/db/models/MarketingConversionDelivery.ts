@@ -16,7 +16,7 @@ export interface IMarketingConversionDelivery {
     conexaoId: Types.ObjectId | null
     eventoMeta: MetaEvent | null
     motivo: SendReason | null
-    /** Última intenção de envio registrada antes de chamar a plataforma. */
+    /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
     transmitidaEm: Date | null
     situacao: DeliveryStatus
     impedimentos: Impediment[]

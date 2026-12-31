@@ -131,6 +131,8 @@ describe('verificação dos ativos', () => {
     ['próxima página sem cursor', { 'waba-1/phone_numbers': () => reply(200, { data: [{ id: 'x' }], paging: { next: 'y' } }) }],
     ['cursor que não avança', { 'waba-1/phone_numbers': () => reply(200, { data: [{ id: 'x' }], paging: { next: 'y', cursors: { after: 'c' } } }) }],
     ['menos itens que o total', { 'act_55555/adspixels': () => reply(200, { data: [{ id: 'x' }], summary: { total_count: 2 } }) }],
+    ['mais itens que o total', { 'act_55555/adspixels': () => reply(200, { data: [{ id: 'x' }, { id: 'y' }], summary: { total_count: 1 } }) }],
+    ['lista vazia com total', { 'act_55555/adspixels': () => reply(200, { data: [], summary: { total_count: 1 } }) }],
     ['conjunto de dados sem id', { 'waba-1/dataset': () => reply(200, {}) }],
   ])('%s: erro, sem virar divergência', async (_name, overrides) => {
     graph(overrides)
@@ -173,6 +175,21 @@ describe('respostas da Meta', () => {
 
   it('o limite por código vence o status', () => {
     expect(classifyFailure(400, { error: { code: 613 } })).toBe('limite')
+  })
+
+  it('o total anunciado só na primeira página vale até a última', async () => {
+    const pages = (total: number, last: string[] = ['2']) => network.mockResolvedValueOnce(reply(200, { data: [{ id: '1' }], summary: { total_count: total }, paging: { next: 'x', cursors: { after: 'c1' } } })).mockResolvedValueOnce(reply(200, { data: last.map((id) => ({ id })) }))
+    const search = () => metaListHas('waba/phone_numbers', TOKEN, '9')
+    pages(3)
+    expect(await search()).toMatchObject({ ok: false })
+    pages(1)
+    expect(await search()).toMatchObject({ ok: false })
+    pages(2, ['1'])
+    expect(await search()).toMatchObject({ ok: false })
+    pages(2)
+    expect(await search()).toEqual({ ok: true, found: false })
+    network.mockResolvedValueOnce(reply(200, { data: [], summary: { total_count: 0 } }))
+    expect(await search()).toEqual({ ok: true, found: false })
   })
 
   it('procura o ativo nas páginas seguintes', async () => {

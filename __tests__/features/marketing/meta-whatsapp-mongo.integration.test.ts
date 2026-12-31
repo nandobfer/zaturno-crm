@@ -41,7 +41,7 @@ import { marketingMetaWhatsAppMigration, metaWhatsAppIndexPlan } from '@/lib/db/
 import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
 import { wakeMetaDeliveries } from '@/features/marketing/conversions/destinations/meta-whatsapp/enqueue'
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
-import { deleteConversions } from '@/features/marketing/conversions/services/conversion-privacy'
+import { closeConversions, deleteConversions } from '@/features/marketing/conversions/services/conversion-privacy'
 import { loadDestinations } from '@/features/marketing/conversions/services/conversion-destinations'
 import { beginDispatch, resolveUncertain } from '@/features/marketing/conversions/services/meta-dispatch'
 
@@ -165,6 +165,18 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     expect(mocks.send).not.toHaveBeenCalled()
     expect((await meta())[0]!.impedimentos).toContain('compartilhamento_desabilitado')
     expect(await MarketingMetaDispatch.findOne({ companyId }).lean()).toMatchObject({ situacao: 'livre' })
+  })
+
+  it('revogação logo depois da comprovação, com a ocorrência ainda pendente, apaga a comprovação', async () => {
+    const seeded = await seed()
+    const consent = await MarketingConsent.findOne({ companyId, finalidade: 'atribuicao' }).lean()
+    await MarketingInteraction.updateOne({ _id: seeded.interactionId }, { $set: { consentId: consent!._id } })
+    const conversionId = id()
+    await MarketingConversion.collection.insertOne({ _id: conversionId, companyId, leadId: seeded.leadId, autorizacoes: [], vigente: true, situacao: 'pendente', revisao: 1, ocorridaEm: at(1) } as never)
+    await prove(seeded)
+    expect(await MarketingConversionEvidence.countDocuments({ companyId, conversionId })).toBe(1)
+    await closeConversions(String(companyId), [consent!._id], 'autorizacao_encerrada')
+    expect(await MarketingConversionEvidence.countDocuments({ companyId })).toBe(0)
   })
 
   it('envio incerto de uma venda corrigida: conferir a tentativa certa libera a versão atual', async () => {

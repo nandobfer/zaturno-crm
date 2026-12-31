@@ -120,7 +120,7 @@ describe('ativação e pausa', () => {
   it('exige tudo resolvido e lista o que falta', async () => {
     mocks.doc = active({ modo: 'simulacao', ativadaEm: null, verificacao: null, mapeamentos: [] })
     mocks.availability = { impedimento: null, finalidades: ['atribuicao'] }
-    const error = await activateConnection(ctxOf(), id(), 4).catch((reason) => reason)
+    const error = await activateConnection(ctxOf(), id(), 4, null).catch((reason) => reason)
     expect(error).toMatchObject({ status: 422, code: 'META_CONNECTION_PENDING' })
     expect(error.details.pendencias).toHaveLength(3)
     expect(mocks.saved).not.toHaveBeenCalled()
@@ -128,7 +128,7 @@ describe('ativação e pausa', () => {
 
   it('vale a partir de agora; pausar interrompe', async () => {
     mocks.doc = active({ modo: 'simulacao', ativadaEm: null })
-    expect(await activateConnection(ctxOf(), id(), 4, now)).toMatchObject({ modo: 'transmissao', ativadaEm: now.toISOString() })
+    expect(await activateConnection(ctxOf(), id(), 4, null, now)).toMatchObject({ modo: 'transmissao', ativadaEm: now.toISOString() })
     expect(await pauseConnection(ctxOf(), id(), 5)).toMatchObject({ modo: 'pausado', ativadaEm: null })
   })
 })

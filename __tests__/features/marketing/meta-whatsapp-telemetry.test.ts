@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Metrics, observeMetaAttempt, observeMetaBlocks, observeMetaFact, observeMetaHttp, runtime } from '@/lib/analytics/metrics'
+import { Metrics, observeMetaAcceptance, observeMetaAttempt, observeMetaBlocks, observeMetaFact, observeMetaHttp, runtime } from '@/lib/analytics/metrics'
 
 /** Telemetria da Meta Ads — WhatsApp (ZC-100): categorias fixas, sem identificadores, e coleta que nunca interrompe. */
 
@@ -22,6 +22,13 @@ describe('telemetria', () => {
     expect(render()).toContain(`${PREFIX}_atraso_seconds_bucket{le="60"} 0\n`)
     expect(render()).toContain(`${PREFIX}_atraso_seconds_bucket{le="120"} 2\n`)
     expect(render()).toMatch(/ads_meta_whatsapp",outcome="success"\} 1/)
+  })
+
+  it('o aceite é contado à parte do marco, que pode ter sido bloqueado antes', () => {
+    observeMetaFact('bloqueado', happened(), 1)
+    observeMetaAcceptance()
+    expect(render()).toContain(`${PREFIX}_fatos_total{resultado="bloqueado"} 1\n`)
+    expect(render()).toContain(`${PREFIX}_aceitos_total 1\n`)
   })
 
   it('aguardar comprovação não conta como marco concluído', () => {

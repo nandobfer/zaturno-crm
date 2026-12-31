@@ -33,7 +33,8 @@ export async function mergeConversions(companyId: string, from: Types.ObjectId, 
             )
             await closePendingDeliveries(company, [loser._id], "substituido", now, session)
             await mergeDispatches(company, loser._id, winner._id, session)
-            if (loser.metaContadaEm && !winner.metaContadaEm) await MarketingConversion.updateOne({ _id: winner._id, companyId: company }, { $set: { metaContadaEm: loser.metaContadaEm } }, { session })
+            const counted = { ...(loser.metaContadaEm && !winner.metaContadaEm ? { metaContadaEm: loser.metaContadaEm } : {}), ...(loser.metaAceitaEm && !winner.metaAceitaEm ? { metaAceitaEm: loser.metaAceitaEm } : {}) }
+            if (Object.keys(counted).length > 0) await MarketingConversion.updateOne({ _id: winner._id, companyId: company }, { $set: counted }, { session })
         }
         if (winner === doc) await MarketingConversion.updateOne({ _id: doc._id, companyId: company }, { $set: { ...moved.$set, identidade }, $addToSet: moved.$addToSet }, { session })
     }

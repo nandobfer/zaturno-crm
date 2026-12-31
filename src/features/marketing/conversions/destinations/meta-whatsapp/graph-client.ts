@@ -62,19 +62,23 @@ export function listIds(data: Record<string, unknown>): string[] | null {
 /** Procura um id numa lista paginada da Graph. Só uma busca válida e concluída comprova a ausência. */
 export async function metaListHas(path: string, token: string, id: string): Promise<{ ok: true; found: boolean } | Extract<MetaResponse, { ok: false }>> {
     let after: string | null = null
-    let seen = 0
+    const seen = new Set<string>()
+    let total: number | null = null
     for (let page = 0; page < MAX_PAGES; page += 1) {
         const response = await metaGet(`${path}?fields=id&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`, token)
         if (!response.ok) return response
         const ids = listIds(response.data)
         if (!ids) return INVALID_RESPONSE
         if (ids.includes(id)) return { ok: true, found: true }
-        seen += ids.length
-        const paging = response.data.paging as { next?: unknown; cursors?: { after?: unknown } } | null | undefined
-        if (!paging?.next) {
-            const total = (response.data.summary as { total_count?: unknown } | null | undefined)?.total_count
-            return typeof total === "number" && total > seen ? INVALID_RESPONSE : { ok: true, found: false }
+        for (const item of ids) seen.add(item)
+        // O total pode vir só numa das páginas; dois totais diferentes também não provam nada.
+        const announced = (response.data.summary as { total_count?: unknown } | null | undefined)?.total_count
+        if (announced !== undefined && announced !== null) {
+            if (typeof announced !== "number" || (total !== null && total !== announced)) return INVALID_RESPONSE
+            total = announced
         }
+        const paging = response.data.paging as { next?: unknown; cursors?: { after?: unknown } } | null | undefined
+        if (!paging?.next) return total !== null && total !== seen.size ? INVALID_RESPONSE : { ok: true, found: false }
         const next = paging.cursors?.after
         if (typeof next !== "string" || !next || next === after) return INVALID_RESPONSE
         after = next

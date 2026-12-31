@@ -3,13 +3,13 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), begin: vi.fn(), settle: vi.fn(), send: vi.fn(), finish: vi.fn(), updateHeld: vi.fn(), readHeld: vi.fn(), registerFailure: vi.fn(), attempt: vi.fn(),
-  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[],
+  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), accepted: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[],
 }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: () => 'token' }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); return result } }))
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateOne: mocks.consent } }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn() }) }))
-vi.mock('@/lib/analytics/metrics', () => ({ observeMetaAttempt: mocks.attempts, observeMetaBlocks: vi.fn(), observeMetaFact: mocks.fact, observeMetaHttp: vi.fn() }))
+vi.mock('@/lib/analytics/metrics', () => ({ observeMetaAcceptance: mocks.accepted, observeMetaAttempt: mocks.attempts, observeMetaBlocks: vi.fn(), observeMetaFact: mocks.fact, observeMetaHttp: vi.fn() }))
 vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: mocks.settings } }))
 vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { updateOne: mocks.counted } }))
 vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: mocks.policy }))
@@ -115,6 +115,25 @@ describe('envio', () => {
     expect(saved()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['anunciante_divergente'] })
   })
 
+  it('o horário de envio só existe a partir do POST: recusa no anúncio não o grava', async () => {
+    const sentAt = () => mocks.updateHeld.mock.calls.filter((call) => 'transmitidaEm' in call[3])
+    mocks.get.mockResolvedValueOnce({ ok: true, data: { id: '900', account_id: '66666' } })
+    await run()
+    expect(sentAt()).toHaveLength(0)
+    mocks.updateHeld.mockImplementation(async (_model: unknown, _item: unknown, _token: unknown, $set: object) => { if ('transmitidaEm' in $set) mocks.calls.push('horário') })
+    mocks.calls = []
+    await run()
+    expect(sentAt()).toHaveLength(1)
+    expect(mocks.calls).toEqual(['abre', 'fecha', 'horário', 'meta', 'abre', 'fecha'])
+  })
+
+  it('reserva perdida durante a consulta do anúncio: não envia e libera o envio lógico', async () => {
+    mocks.updateHeld.mockRejectedValueOnce(new Error('perdida'))
+    await expect(run()).rejects.toThrow('perdida')
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.settle.mock.calls[0]![2]).toBe('livre')
+  })
+
   it('erro antes da chamada libera a reserva e volta para a fila', async () => {
     mocks.load.mockResolvedValueOnce(caseOf()).mockRejectedValueOnce(new Error('banco'))
     await expect(run()).rejects.toThrow('banco')
@@ -157,14 +176,17 @@ describe('sem envio', () => {
 
 describe('telemetria', () => {
   it('bloqueio reprocessado e outro vínculo contam um fato só, com todas as tentativas', async () => {
-    let counted = false
-    mocks.counted.mockImplementation(async () => { const matchedCount = counted ? 0 : 1; counted = true; return { matchedCount } })
+    const marks = new Set<string>()
+    mocks.counted.mockImplementation(async (where: object) => { const mark = Object.keys(where).at(-1)!; const matchedCount = marks.has(mark) ? 0 : 1; marks.add(mark); return { matchedCount } })
     mocks.load.mockResolvedValueOnce(caseOf(['outro_canal'])).mockResolvedValueOnce(caseOf(['outro_canal']))
     await run()
     await run()
     await run()
     await run({ ...delivery, _id: new Types.ObjectId() })
     expect(mocks.fact).toHaveBeenCalledTimes(1)
+    expect(mocks.fact.mock.calls[0]![0]).toBe('bloqueado')
+    // O aceite posterior ao bloqueio conta, e uma vez só.
+    expect(mocks.accepted).toHaveBeenCalledTimes(1)
     expect(mocks.attempts.mock.calls.map((call) => call[1])).toEqual(['bloqueado', 'bloqueado', 'aceito', 'aceito'])
     expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, metaContadaEm: null })
   })
@@ -184,7 +206,18 @@ describe('falhas', () => {
   it('credencial recusada põe o vínculo em atenção', async () => {
     mocks.send.mockResolvedValue({ ok: false, falha: 'credencial', esperarMs: null })
     expect(await run()).toMatchObject({ atencao: true })
+    expect(mocks.connection.mock.calls.at(-1)![0]).toMatchObject({ _id: connection._id, companyId, revisao: 3 })
     expect(mocks.connection.mock.calls.at(-1)![1].$set.atencao).toMatchObject({ codigo: 'credencial_invalida' })
+    expect(saved()).toMatchObject({ situacao: 'falha', motivo: 'credencial_invalida' })
+  })
+
+  it('credencial antiga recusada depois da reconexão não atinge o vínculo novo', async () => {
+    let revisao = 3
+    mocks.connection.mockImplementation(async (where: { revisao: number }) => ({ matchedCount: where.revisao === revisao ? 1 : 0 }))
+    mocks.get.mockImplementation(async () => { revisao = 6; return { ok: false, falha: 'credencial', esperarMs: null } })
+    expect(await run()).toMatchObject({ atencao: false })
+    expect(mocks.connection.mock.calls.at(-1)![0]).toMatchObject({ revisao: 3 })
+    expect(mocks.send).not.toHaveBeenCalled()
     expect(saved()).toMatchObject({ situacao: 'falha', motivo: 'credencial_invalida' })
   })
 

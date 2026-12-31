@@ -1,49 +1,111 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ session: 1, find: vi.fn() }))
-vi.mock('@/lib/db/models/User', () => ({ User: { findOne: () => ({ select: () => ({ lean: async () => ({ sessionVersion: mocks.session }) }) }) } }))
-vi.mock('@/features/marketing/services/access', () => ({ assertCanManageSends: vi.fn() }))
-vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/connection-service', () => ({
-  findConnection: mocks.find,
-  assertRevision: (doc: { revisao: number }, revisao: number) => { if (doc.revisao !== revisao) throw Object.assign(new Error('conflito'), { status: 409 }) },
+const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, requireCompany: vi.fn() }))
+type Where = Record<string, unknown>
+const change = vi.hoisted(() => (where: Where, update: { $set: object; $inc?: { revisao: number } }) => {
+  const pending = mocks.doc.confirmacaoAtivacao as { hash: string } | null
+  const matches = String(where._id) === String(mocks.doc._id) && (!('revisao' in where) || where.revisao === mocks.doc.revisao) && (!('confirmacaoAtivacao.hash' in where) || where['confirmacaoAtivacao.hash'] === pending?.hash)
+  if (matches) mocks.doc = { ...mocks.doc, ...update.$set, revisao: (mocks.doc.revisao as number) + (update.$inc?.revisao ?? 0) }
+  return matches
+})
+vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'a1', sessionVersion: 1, ...(mocks.login ? { loginId: mocks.login } : {}) } }) }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/auth/server', async () => ({ ...(await vi.importActual<object>('@/lib/auth/errors')), requireCompany: mocks.requireCompany, getAuthContext: vi.fn() }))
+vi.mock('@/lib/db/models/MarketingEventDefinition', () => ({ MarketingEventDefinition: { find: () => ({ sort: () => ({ lean: async () => [] }) }) } }))
+vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({
+  MarketingMetaWhatsAppConnection: {
+    findOne: (where: Where) => ({ lean: async () => (String(where._id) === String(mocks.doc._id) ? mocks.doc : null) }),
+    updateOne: async (where: Where, update: { $set: object }) => ({ matchedCount: change(where, update) ? 1 : 0 }),
+    findOneAndUpdate: (where: Where, update: { $set: object }) => ({ lean: async () => (change(where, update) ? mocks.doc : null) }),
+  },
 }))
+vi.mock('@/features/whatsapp/numbers/directory', () => ({ findSendingNumber: vi.fn(), listSendingNumbers: async () => [{ id: String(mocks.doc.whatsappNumberId), titulo: 'Vendas', ativo: true }] }))
+vi.mock('@/features/marketing/services/access', () => ({ assertCanConfigureMarketing: vi.fn(), assertCanManageSends: vi.fn(), assertCanReadSettings: vi.fn() }))
+vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated: vi.fn() }))
+vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: vi.fn() }))
+vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => ({ impedimento: null, finalidades: ['atribuicao', 'compartilhamento'] }) }))
 
+import * as activate from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/route'
+import * as confirmation from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/confirmation/route'
 import { runWithTokenPrincipal } from '@/lib/auth/token-principal-store'
-import { assertActivationProof, issueActivationProof } from '@/features/marketing/conversions/destinations/meta-whatsapp/activation-proof'
+import { companyCtx } from '../../helpers/auth'
 
-/** Prova da confirmação de ativar (ZC-100): vale para a sessão, o vínculo, a revisão e poucos minutos. */
+/** Confirmação de ativar (ZC-100) pelas rotas reais: vale uma vez, para este login, este vínculo e esta revisão. */
 
-const NOW = Date.UTC(2026, 11, 31, 12)
-const ctxOf = (authId = 'a1', companyId = 'e1') => ({ companyId, auth: { authId } }) as never
-
-beforeEach(() => {
-  vi.stubEnv('AUTH_SECRET', 'segredo-de-teste')
-  mocks.session = 1
-  mocks.find.mockResolvedValue({ revisao: 4 })
+const MINUTE = 60_000
+const now = new Date('2026-12-31T12:00:00Z')
+type Handler = (req: NextRequest, context: { params: Promise<{ slug: string; connectionId: string }> }) => Promise<Response>
+async function post(handler: unknown, body: object, login: string | null = 'login-1') {
+  mocks.login = login
+  const req = new NextRequest('http://x/api/acme', { method: 'POST', headers: { origin: 'http://x', 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const response = await (handler as Handler)(req, { params: Promise.resolve({ slug: 'acme', connectionId: String(mocks.doc._id) }) })
+  return { status: response.status, text: await response.text() }
+}
+const confirm = async (login = 'login-1', revisao = 4) => (JSON.parse((await post(confirmation.POST, { revisao }, login)).text) as { data: { confirmacao: string } }).data.confirmacao
+const REFUSED = expect.stringContaining('ACTIVATION_NOT_CONFIRMED')
+const connection = () => ({
+  _id: new Types.ObjectId(), companyId: new Types.ObjectId(), nome: 'Matriz', whatsappNumberId: new Types.ObjectId(), wabaId: 'w1', contaAnuncios: '55555', datasetId: '77777', credencial: {}, credencialEm: now, modo: 'simulacao', ativadaEm: null, atencao: null,
+  verificacao: { em: now, aprovada: true, itens: [] }, ultimoTeste: null, mapeamentos: [{ eventoMeta: 'Purchase', definitionId: new Types.ObjectId(), desde: now, ate: null }], confirmacaoAtivacao: null, revisao: 4, updatedAt: now,
 })
 
-describe('prova de ativação', () => {
-  it('vale só para a pessoa, a empresa, o vínculo e a revisão confirmados', async () => {
-    const { confirmacao } = await issueActivationProof(ctxOf(), 'c1', 4, NOW)
-    await expect(assertActivationProof(ctxOf(), 'c1', 4, confirmacao, NOW + 1000)).resolves.toBeUndefined()
-    const refused = { status: 403, code: 'ACTIVATION_NOT_CONFIRMED' }
-    await expect(assertActivationProof(ctxOf('a2'), 'c1', 4, confirmacao, NOW)).rejects.toMatchObject(refused)
-    await expect(assertActivationProof(ctxOf('a1', 'e2'), 'c1', 4, confirmacao, NOW)).rejects.toMatchObject(refused)
-    await expect(assertActivationProof(ctxOf(), 'c2', 4, confirmacao, NOW)).rejects.toMatchObject(refused)
-    await expect(assertActivationProof(ctxOf(), 'c1', 5, confirmacao, NOW)).rejects.toMatchObject(refused)
+beforeEach(() => {
+  vi.useFakeTimers({ now, toFake: ['Date'] })
+  mocks.doc = connection()
+  mocks.requireCompany.mockResolvedValue({ ...companyCtx(['diretoria']), can: () => true })
+})
+
+describe('confirmação da ativação', () => {
+  it('outro navegador da mesma conta não usa a confirmação; quem confirmou ativa', async () => {
+    const confirmacao = await confirm('login-1')
+    expect(await post(activate.POST, { revisao: 4, confirmacao }, 'login-2')).toEqual({ status: 403, text: REFUSED })
+    expect(mocks.doc.modo).toBe('simulacao')
+    expect((await post(activate.POST, { revisao: 4, confirmacao }, 'login-1')).status).toBe(200)
+    expect(mocks.doc).toMatchObject({ modo: 'transmissao', confirmacaoAtivacao: null, revisao: 5 })
   })
 
-  it('ausente, adulterada, vencida ou de uma sessão encerrada não ativa', async () => {
-    const { confirmacao } = await issueActivationProof(ctxOf(), 'c1', 4, NOW)
-    const [expires, signature] = confirmacao.split('.')
-    for (const value of [undefined, '', 'x.y', `${Number(expires) + 1}.${signature}`]) await expect(assertActivationProof(ctxOf(), 'c1', 4, value, NOW)).rejects.toMatchObject({ status: 403 })
-    await expect(assertActivationProof(ctxOf(), 'c1', 4, confirmacao, NOW + 5 * 60_000)).rejects.toMatchObject({ status: 403 })
-    mocks.session = 2
-    await expect(assertActivationProof(ctxOf(), 'c1', 4, confirmacao, NOW)).rejects.toMatchObject({ status: 403 })
+  it('serve uma vez só, mesmo que o vínculo volte à mesma revisão ou já esteja ativo', async () => {
+    const confirmacao = await confirm()
+    await post(activate.POST, { revisao: 4, confirmacao })
+    mocks.doc = { ...mocks.doc, modo: 'pausado', revisao: 4 }
+    expect(await post(activate.POST, { revisao: 4, confirmacao })).toEqual({ status: 403, text: REFUSED })
+    expect(mocks.doc.modo).toBe('pausado')
+    mocks.doc = { ...mocks.doc, modo: 'transmissao' }
+    const repeated = await confirm()
+    expect((await post(activate.POST, { revisao: 4, confirmacao: repeated })).status).toBe(200)
+    expect(await post(activate.POST, { revisao: 4, confirmacao: repeated })).toEqual({ status: 403, text: REFUSED })
   })
 
-  it('não é emitida para uma revisão antiga, e a ferramenta não precisa dela', async () => {
-    await expect(issueActivationProof(ctxOf(), 'c1', 3, NOW)).rejects.toMatchObject({ status: 409 })
-    await expect(runWithTokenPrincipal({ authId: 'a', userId: 'u', tokenId: 't', prefixo: 'p' }, () => assertActivationProof(ctxOf(), 'c1', 4, undefined, NOW))).resolves.toBeUndefined()
+  it('dois pedidos ao mesmo tempo com a mesma confirmação: só um ativa', async () => {
+    const confirmacao = await confirm()
+    const statuses = (await Promise.all([1, 2].map(() => post(activate.POST, { revisao: 4, confirmacao })))).map((item) => item.status).sort()
+    expect(statuses[0]).toBe(200)
+    expect(statuses[1]).toBeGreaterThanOrEqual(403)
+    expect(mocks.doc.revisao).toBe(5)
+  })
+
+  it('ausente, inventada, substituída, vencida ou de outra revisão não ativa', async () => {
+    const old = await confirm()
+    const current = await confirm()
+    for (const confirmacao of [undefined, 'inventada', old]) expect((await post(activate.POST, { revisao: 4, confirmacao })).status).toBe(403)
+    expect((await post(activate.POST, { revisao: 5, confirmacao: current })).status).toBe(403)
+    vi.setSystemTime(now.getTime() + 5 * MINUTE)
+    expect((await post(activate.POST, { revisao: 4, confirmacao: current })).status).toBe(403)
+    expect((await post(confirmation.POST, { revisao: 3 })).status).toBe(409)
+    expect(mocks.doc.modo).toBe('simulacao')
+  })
+
+  it('o vínculo guarda só o resumo; sessão antiga, sem identidade, pede novo login', async () => {
+    const confirmacao = await confirm()
+    expect(JSON.stringify(mocks.doc)).not.toContain(confirmacao)
+    expect(await post(confirmation.POST, { revisao: 4 }, null)).toEqual({ status: 403, text: expect.stringContaining('SESSION_RENEWAL_REQUIRED') })
+  })
+
+  it('a ferramenta segue com a confirmação dela', async () => {
+    const response = await runWithTokenPrincipal({ authId: 'a', userId: 'u', tokenId: 't', prefixo: 'p' }, () => post(activate.POST, { revisao: 4 }))
+    expect(response.status).toBe(200)
   })
 })

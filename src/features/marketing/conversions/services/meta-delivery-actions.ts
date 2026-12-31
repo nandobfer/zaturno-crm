@@ -22,6 +22,7 @@ import { openManagedConversion } from "./conversion-evidence"
 import { findVisibleConversion, getLeadConversion } from "./conversion-query"
 import { recordAttempt } from "./conversion-simulator"
 import { resolveUncertain } from "./meta-dispatch"
+import { countAcceptance } from "./meta-fact"
 
 /** Ações de uma pessoa sobre um envio da Meta (ZC-100): prévia, reprocessar e conferir um resultado incerto. */
 
@@ -99,5 +100,6 @@ export async function resolveMetaDelivery(ctx: CompanyContext, leadId: string, c
         // Os envios atuais parados só por esta dúvida são avaliados de novo com a resposta.
         if (current) await MarketingConversionDelivery.updateMany({ companyId, conversionId: conversion._id, revisao: current.revisao, _id: { $ne: delivery._id }, conexaoId: { $ne: null }, situacao: "bloqueado", impedimentos: "resultado_incerto" }, { $set: REQUEUE(now) }, { session })
     })
+    if (recebido) await countAcceptance(companyId, conversion._id)
     return settle(ctx, { lead, delivery }, conversionId, { operacao: "conferencia", recebido, revisao: delivery.revisao })
 }

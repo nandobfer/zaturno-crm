@@ -55,6 +55,8 @@ export interface IMarketingConversion {
     comprovadaEm: Date | null
     /** Primeira conclusão de uma transmissão à Meta: a telemetria conta cada resultado uma vez (ZC-100). */
     metaContadaEm: Date | null
+    /** Primeiro aceite pela Meta: contado à parte, porque pode vir depois de um bloqueio (ZC-100). */
+    metaAceitaEm: Date | null
     politicaVersao: number
     venceEm: Date
 }
@@ -105,6 +107,7 @@ const conversionSchema = new Schema<IMarketingConversion>(
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         comprovadaEm: { type: Date, default: null },
         metaContadaEm: { type: Date, default: null },
+        metaAceitaEm: { type: Date, default: null },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },
     },

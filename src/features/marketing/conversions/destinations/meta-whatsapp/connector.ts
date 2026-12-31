@@ -45,7 +45,7 @@ export function simulationConnector(holder: CaseHolder, eventoMeta: MetaEvent): 
 }
 
 /** Só pode ser chamado com a reserva do envio já gravada (`beginDispatch`). */
-export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent, onHttp: (sent: DestinationOutcome<"transmissao">) => void = () => {}): DestinationConnector<"transmissao"> {
+export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent, onHttp: (sent: DestinationOutcome<"transmissao">) => void = () => {}, beforeSend: () => Promise<void> = async () => {}): DestinationConnector<"transmissao"> {
     return {
         destino: metaDestination(holder.current.connection!, eventoMeta),
         modo: "transmissao",
@@ -67,7 +67,9 @@ export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent,
             const refused = refusal("transmissao", fresh.avaliacao)
             if (refused) return refused
             if (holder.current.resolved?.anuncioId !== anuncioId) return { tipo: "concluido", modo: "transmissao", situacao: "bloqueado", impedimentos: ["anunciante_nao_comprovado"] }
-            const outcome = toOutcome(interpretSend(await sendMetaEvent(connection.datasetId, token, eventOf(holder.current, eventoMeta))))
+            const event = eventOf(holder.current, eventoMeta)
+            await beforeSend()
+            const outcome = toOutcome(interpretSend(await sendMetaEvent(connection.datasetId, token, event)))
             onHttp(outcome)
             return outcome
         },

@@ -3,12 +3,10 @@ import type { ClientSession, Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
-import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingMetaDispatch, type IMarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import { MarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
 import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
-import { loggerFor } from "@/lib/logger"
 import { observeMetaAttempt, observeMetaBlocks, observeMetaFact, observeMetaHttp } from "@/lib/analytics/metrics"
 import { getRetentionPolicy } from "../../../services/policy-service"
 import type { RetentionPolicy } from "../../../utils/expiration"
@@ -18,6 +16,7 @@ import { marketingAvailability } from "../../services/availability"
 import { recordAttempt } from "../../services/conversion-simulator"
 import { executionOf, type DeliveryContext } from "../../services/delivery-request"
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
+import { countAcceptance, firstTime } from "../../services/meta-fact"
 import { finish, LostReservation, readHeld, registerFailure, updateHeld } from "../../services/queue"
 import { ATTENTION_CODES, DISPATCH_STALE_MS, META_WHATSAPP_CHANNEL, SEND_REASONS, type AttentionCode, type DispatchState, type SendReason } from "./constants"
 import { simulationConnector, transmissionConnector, type CaseHolder } from "./connector"
@@ -115,7 +114,6 @@ async function reserve(delivery: MetaDelivery, token: string, item: DeliveryCase
     const connection = item.connection!
     const held = await MarketingMetaWhatsAppConnection.updateOne({ _id: connection._id, companyId, revisao: connection.revisao, modo: "transmissao", atencao: null }, { $set: { usadaEm: now } }, { session })
     if (held.matchedCount === 0) throw new Error("Vínculo alterado durante a avaliação")
-    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: now }, session)
     return { tipo: "enviar", item, dispatchToken }
 }
 
@@ -127,6 +125,8 @@ interface Settlement {
     impedimentos: Impediment[]
     motivo: SendReason | null
     dispatch: Exclude<DispatchState, "transmitindo">
+    /** O vínculo usado nesta chamada passou a requerer atenção. */
+    atencao?: boolean
 }
 
 export function settlementOf(outcome: DestinationOutcome<"transmissao">): Settlement {
@@ -137,7 +137,7 @@ export function settlementOf(outcome: DestinationOutcome<"transmissao">): Settle
 }
 
 /** O envio já aconteceu: o resultado é gravado mesmo se a ocorrência mudou nesse meio-tempo. Dado eliminado não volta. */
-function settle(delivery: MetaDelivery, token: string, dispatchToken: string, outcome: DestinationOutcome<"transmissao">, policy: RetentionPolicy): Promise<Settlement | null> {
+function settle(delivery: MetaDelivery, token: string, dispatchToken: string, outcome: DestinationOutcome<"transmissao">, policy: RetentionPolicy, vinculoRevisao: number): Promise<Settlement | null> {
     const now = new Date()
     const { companyId } = delivery
     return inTransaction(async (session) => {
@@ -161,28 +161,23 @@ function settle(delivery: MetaDelivery, token: string, dispatchToken: string, ou
             { session },
         )
         const attention = outcome.tipo === "falha" ? attentionOf(outcome.motivo) : null
-        if (attention) await MarketingMetaWhatsAppConnection.updateOne({ _id: delivery.conexaoId, companyId }, { $set: { atencao: { codigo: attention, em: now } }, $inc: { revisao: 1 } }, { session })
-        return result
+        if (!attention) return result
+        // A recusa é da credencial desta revisão: um vínculo já reconectado ou alterado não tem nada com ela.
+        const marked = await MarketingMetaWhatsAppConnection.updateOne({ _id: delivery.conexaoId, companyId, revisao: vinculoRevisao }, { $set: { atencao: { codigo: attention, em: now } }, $inc: { revisao: 1 } }, { session })
+        return { ...result, atencao: marked.matchedCount === 1 }
     })
 }
 
 /** O fim de uma transmissão, com ou sem envio. */
 const CONCLUDED: readonly DeliveryStatus[] = ["aceito", "bloqueado", "expirado", "falha", "incerto"]
 
-/** Um resultado comercial conta como fato uma vez só, na primeira conclusão, seja qual for o vínculo ou a tentativa. */
-async function firstConclusion({ companyId, conversionId }: MetaDelivery): Promise<boolean> {
-    try {
-        return (await MarketingConversion.updateOne({ _id: conversionId, companyId, metaContadaEm: null }, { $set: { metaContadaEm: new Date() } })).matchedCount === 1
-    } catch (error) {
-        loggerFor({ companyId: String(companyId), module: "marketing" }).warn({ err: error }, "[marketing] Fato da Meta não contado")
-        return false
-    }
-}
-
+/** Cada resultado conta uma vez como fato, na primeira conclusão, e uma vez como aceito, seja qual for o vínculo ou a tentativa. */
 async function observe(delivery: MetaDelivery, situacao: DeliveryStatus, impedimentos: readonly Impediment[], ocorridaEm: Date, seconds: number): Promise<void> {
     observeMetaAttempt(delivery.modo, situacao)
     observeMetaBlocks(impedimentos)
-    if (delivery.modo === "transmissao" && CONCLUDED.includes(situacao) && (await firstConclusion(delivery))) observeMetaFact(situacao, ocorridaEm, seconds)
+    if (delivery.modo !== "transmissao" || !CONCLUDED.includes(situacao)) return
+    if (await firstTime(delivery.companyId, delivery.conversionId, "metaContadaEm")) observeMetaFact(situacao, ocorridaEm, seconds)
+    if (situacao === "aceito") await countAcceptance(delivery.companyId, delivery.conversionId)
 }
 
 export async function processMetaDelivery(claimed: MetaDelivery, token: string, context: Context): Promise<MetaStep> {
@@ -209,10 +204,16 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
     let called = false
     let outcome: DestinationOutcome<"transmissao">
     try {
-        const connector = transmissionConnector(holder, claimed.eventoMeta!, (sent) => {
-            called = true
-            observeMetaHttp(sent.tipo === "concluido" ? "aceito" : sent.tipo === "incerto" ? "incerto" : "falha")
-        })
+        const connector = transmissionConnector(
+            holder,
+            claimed.eventoMeta!,
+            (sent) => {
+                called = true
+                observeMetaHttp(sent.tipo === "concluido" ? "aceito" : sent.tipo === "incerto" ? "incerto" : "falha")
+            },
+            // Só o que chega ao POST tem horário de envio. Quem perdeu a reserva nesse meio-tempo não envia.
+            () => updateHeld(MarketingConversionDelivery, claimed, token, { transmitidaEm: new Date() }),
+        )
         outcome = await connector.processar(await requestOf(claimed, item, context, revalidar))
     } catch (error) {
         // O cliente da Meta não lança: uma exceção aqui é anterior à chamada.
@@ -220,10 +221,10 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
         await settleDispatch(claimed.companyId, dispatchToken, "livre", new Date())
         throw error
     }
-    const saved = await settle(claimed, token, dispatchToken, outcome, context.policy)
+    const saved = await settle(claimed, token, dispatchToken, outcome, context.policy, item.connection!.revisao)
     if (!saved) throw new LostReservation()
     await observe(claimed, saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
-    return done(item.lead, Boolean(saved.motivo && attentionOf(saved.motivo)))
+    return done(item.lead, Boolean(saved.atencao))
 }
 
 /** Envio sem resultado gravado depois do limite da chamada: a Meta pode ter recebido. */

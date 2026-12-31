@@ -60,6 +60,7 @@ export class Metrics {
             lines.push(`# TYPE ${metric} counter`)
             for (const [series, count] of this.meta) if (series.startsWith(`${name}{`)) lines.push(`${metric}${series.slice(name.length)} ${count}`)
         }
+        lines.push("# TYPE zaturno_ads_meta_whatsapp_aceitos_total counter", `zaturno_ads_meta_whatsapp_aceitos_total ${this.meta.get("aceitos") ?? 0}`)
         const delay = "zaturno_ads_meta_whatsapp_atraso_seconds"
         lines.push(`# TYPE ${delay} histogram`)
         DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.metaDelay.buckets[i]}`))
@@ -241,6 +242,11 @@ export function observeMetaFact(situacao: string, happenedAt: Date, seconds: num
         metrics.observe("ads_meta_whatsapp", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
         metrics.observeMetaDelay(secondsSince(happenedAt))
     })
+}
+
+/** ZC-100: o primeiro aceite de um resultado, mesmo que a primeira conclusão dele tenha sido outra. */
+export function observeMetaAcceptance(): void {
+    measured((metrics) => metrics.countMeta("aceitos"))
 }
 
 export function observeMetaBlocks(impediments: readonly string[]): void {

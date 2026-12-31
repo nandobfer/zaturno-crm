@@ -51,6 +51,8 @@ export interface IMarketingMetaWhatsAppConnection {
     mapeamentos: IMetaEventMapping[]
     /** Última intenção de envio: põe o envio em disputa com a pausa e a edição na transação. */
     usadaEm: Date | null
+    /** Confirmação de ativar pedida na tela e ainda não usada: só o resumo dela. */
+    confirmacaoAtivacao: { hash: string; revisao: number; expiraEm: Date } | null
     revisao: number
     createdBy: string
     updatedBy: string
@@ -98,6 +100,10 @@ const connectionSchema = new Schema<IMarketingMetaWhatsAppConnection>(
             default: [],
         },
         usadaEm: { type: Date, default: null },
+        confirmacaoAtivacao: {
+            type: new Schema({ hash: { type: String, required: true }, revisao: { type: Number, required: true }, expiraEm: { type: Date, required: true } }, { _id: false }),
+            default: null,
+        },
         revisao: { type: Number, required: true },
         createdBy: { type: String, required: true },
         updatedBy: { type: String, required: true },

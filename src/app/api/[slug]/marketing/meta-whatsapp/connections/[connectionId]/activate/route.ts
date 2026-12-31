@@ -11,8 +11,8 @@ export const POST = withCompanyRoute<{ connectionId: string }>(
         assertTrustedMutation(req)
         const body = await parseBody(req, connectionActivateSchema)
         if (!body.ok) return body.response
-        await assertActivationProof(ctx, params.connectionId, body.data.revisao, body.data.confirmacao)
-        return ok(await activateConnection(ctx, params.connectionId, body.data.revisao))
+        const prova = await assertActivationProof(ctx, params.connectionId, body.data.revisao, body.data.confirmacao)
+        return ok(await activateConnection(ctx, params.connectionId, body.data.revisao, prova))
     },
     { permission: "marketing.manage_sends" },
 )

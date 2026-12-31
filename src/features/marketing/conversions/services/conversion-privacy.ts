@@ -9,6 +9,7 @@ import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionA
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
+import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { Message } from "@/lib/db/models/Message"
 import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
 import { APPOINTMENT_MARK_PATH, type Impediment } from "../constants"
@@ -17,6 +18,17 @@ import { deleteDispatches } from "./meta-dispatch"
 import { QUEUE_WRITE } from "./queue"
 
 /** Efeitos da privacidade nas conversões (ZC-95), sempre na transação de quem encerra ou elimina. */
+
+/** Comprovações apoiadas em interações destas autorizações, mesmo que a ocorrência ainda não tenha sido avaliada. */
+async function provenBy(company: Types.ObjectId, consentIds: readonly Types.ObjectId[], session?: ClientSession): Promise<{ interactionIds: Types.ObjectId[]; conversions: Array<Pick<IMarketingConversion, "_id" | "leadId">> }> {
+    const interactions = (await MarketingInteraction.find({ companyId: company, consentId: { $in: [...consentIds] } }, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
+    const interactionIds = interactions.map((item) => item._id)
+    if (interactionIds.length === 0) return { interactionIds, conversions: [] }
+    const rows = (await MarketingConversionEvidence.find({ companyId: company, interactionId: { $in: interactionIds } }, "conversionId", { session }).lean()) as Array<{ conversionId: Types.ObjectId }>
+    if (rows.length === 0) return { interactionIds, conversions: [] }
+    const conversions = (await MarketingConversion.find({ companyId: company, _id: { $in: rows.map((row) => row.conversionId) } }, "_id leadId", { session }).lean()) as Array<Pick<IMarketingConversion, "_id" | "leadId">>
+    return { interactionIds, conversions }
+}
 
 /** Autorizações encerradas: as ocorrências que as usaram ficam bloqueadas e, sem a de atribuição, perdem contato e origem. */
 export async function closeConversions(companyId: string, consentIds: readonly Types.ObjectId[], impedimento: Impediment, session?: ClientSession): Promise<ILead[]> {
@@ -35,9 +47,11 @@ export async function closeConversions(companyId: string, consentIds: readonly T
     }
     // Sem autorização, a comprovação perde o contato; os envios pendentes param já na próxima avaliação.
     const unattributed = docs.filter((doc) => !doc.autorizacoes.some((item) => item.finalidade === "atribuicao" && !ended.has(String(item.consentId))))
-    await MarketingConversionEvidence.deleteMany({ companyId: company, conversionId: { $in: unattributed.map((doc) => doc._id) }, canal: "whatsapp" }, { session })
-    await wakeMetaDeliveries(company, docs.map((doc) => doc._id), new Date(), session)
-    return docs.length > 0 ? ((await Lead.find({ companyId: company, _id: { $in: docs.map((doc) => doc.leadId) } }, "_id companyId filialId", { session }).lean()) as ILead[]) : []
+    const proven = await provenBy(company, consentIds, session)
+    await MarketingConversionEvidence.deleteMany({ companyId: company, canal: "whatsapp", $or: [{ conversionId: { $in: unattributed.map((doc) => doc._id) } }, { interactionId: { $in: proven.interactionIds } }] }, { session })
+    const touched = [...new Map([...docs, ...proven.conversions].map((doc) => [String(doc._id), doc])).values()]
+    await wakeMetaDeliveries(company, touched.map((doc) => doc._id), new Date(), session)
+    return touched.length > 0 ? ((await Lead.find({ companyId: company, _id: { $in: touched.map((doc) => doc.leadId) } }, "_id companyId filialId", { session }).lean()) as ILead[]) : []
 }
 
 /** Leads cuja oportunidade é deste contato: pelo vínculo do lead ou pela mensagem que o criou. */

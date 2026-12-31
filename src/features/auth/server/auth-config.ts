@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto"
 import { CredentialsSignin, type NextAuthConfig } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import Google from "next-auth/providers/google"
@@ -87,6 +88,8 @@ export function buildAuthConfig(settings: AuthIntegrationSettings): NextAuthConf
                     await dbConnect()
                     const profile = await User.findOne({ authId: user.id }).select("sessionVersion").lean()
                     token.sv = profile?.sessionVersion ?? 0
+                    // Identidade deste login: dois navegadores da mesma conta têm a mesma versão, mas não o mesmo `sid`.
+                    token.sid = randomUUID()
                     return token
                 }
                 // Cada leitura da sessão confere a versão (como no Ciliar): "Sair" em outro lugar a encerrou. Sessões de
@@ -102,6 +105,7 @@ export function buildAuthConfig(settings: AuthIntegrationSettings): NextAuthConf
                 if (session.user && typeof token.id === "string") {
                     session.user.id = token.id
                     session.user.sessionVersion = typeof token.sv === "number" ? token.sv : 0
+                    if (typeof token.sid === "string") session.user.loginId = token.sid
                 }
                 return session
             },

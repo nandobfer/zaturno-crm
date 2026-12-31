@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ deliveries: [] as Record<string, unknown>[], dispatches: [] as Record<string, unknown>[], current: 2, update: vi.fn(), wake: vi.fn(), attempt: vi.fn(), audit: vi.fn(), resolve: vi.fn(), open: vi.fn() }))
+const mocks = vi.hoisted(() => ({ deliveries: [] as Record<string, unknown>[], dispatches: [] as Record<string, unknown>[], current: 2, update: vi.fn(), wake: vi.fn(), attempt: vi.fn(), audit: vi.fn(), resolve: vi.fn(), open: vi.fn(), accepted: vi.fn() }))
 const same = (a: unknown, b: unknown) => String(a) === String(b)
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
+vi.mock('@/features/marketing/conversions/services/meta-fact', () => ({ countAcceptance: mocks.accepted }))
 vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { findOne: () => ({ lean: async () => ({ revisao: mocks.current }) }) } }))
 vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { find: () => ({ lean: async () => [] }) } }))
 vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({
@@ -67,6 +68,7 @@ describe('venda corrigida com envio incerto', () => {
   it('não recebida: a anterior encerra sem voltar para a fila e a atual é reavaliada', async () => {
     await resolve(false)
     expect(saved()).toMatchObject({ situacao: 'substituido' })
+    expect(mocks.accepted).not.toHaveBeenCalled()
     expect(mocks.wake.mock.calls[0]![0]).toMatchObject({ companyId, conversionId, revisao: 2, situacao: 'bloqueado', impedimentos: 'resultado_incerto' })
     expect(mocks.wake.mock.calls[0]![1].$set).toMatchObject({ situacao: 'pendente', 'marketing.estado': 'pendente' })
   })
@@ -74,6 +76,7 @@ describe('venda corrigida com envio incerto', () => {
   it('recebida: a anterior fica aceita', async () => {
     await resolve(true)
     expect(saved()).toMatchObject({ situacao: 'aceito' })
+    expect(mocks.accepted).toHaveBeenCalledWith(companyId, conversionId)
   })
 })
 
