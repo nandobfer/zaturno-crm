@@ -22,7 +22,7 @@ Cada empresa escolhe nome, descrição e o fato do CRM que o evento representa. 
 
 ## Do fato à conversão
 
-1. **Fato durável.** O movimento do lead, a cotação aceita e o `LeadEvent` são gravados na mesma transação (também na criação do lead, na mudança automática e na criação da cotação). O evento nasce com a pendência em `LeadEvent.marketing`; o compromisso guarda os fatos em `Appointment.marketing.fatos`. Parar logo depois não perde nada. O aceite exige os mesmos itens, quantidades e preços usados no cálculo do total (409 `STALE_QUOTE`), e a mudança no compromisso, o estado lido (409 `STALE_APPOINTMENT`).
+1. **Fato durável.** O movimento do lead, a cotação aceita e o `LeadEvent` são gravados na mesma transação (também na criação do lead, na mudança automática e na criação da cotação). O evento nasce com a pendência em `LeadEvent.marketing`; o compromisso guarda os fatos em `Appointment.marketing.fatos`. Parar logo depois não perde nada. O aceite exige as mesmas linhas, na mesma ordem, com as quantidades e os preços usados no cálculo do total (409 `STALE_QUOTE`), e a mudança no compromisso, o estado lido (409 `STALE_APPOINTMENT`).
 2. **Ocorrência** (`marketing_conversions`). Única por `companyId + identidade`, que depende só do fato. Dois eventos sobre o mesmo fato dividem a ocorrência.
 3. **Avaliação** (`marketing_conversion_deliveries`, tentativas em `marketing_conversion_attempts`). Confere plano, Marketing ligado, evento ativo, contato único e as autorizações de atribuição **e** de compartilhamento, válidas no instante do fato e agora.
 
@@ -44,8 +44,8 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 ## Privacidade e prazos
 
 - Contato e origem só ficam na ocorrência com a atribuição autorizada. Encerrar uma autorização bloqueia as ocorrências que a usaram.
-- Eliminar os dados de Marketing do contato apaga ocorrências, revisões, processamentos e tentativas e tira da fila os fatos pendentes, pelo lead gravado em cada fato (o compromisso pode já ter mudado de lead); lead, cotação e compromisso ficam.
-- Ocorrências e revisões seguem o prazo da **Jornada**; tentativas, o de **Evidências**. A leitura esconde o vencido antes da limpeza (`marketing-retencao`).
+- Eliminar os dados de Marketing do contato apaga ocorrências, revisões, processamentos e tentativas e tira da fila os fatos pendentes, pelo lead gravado em cada fato (o compromisso pode já ter mudado de lead); lead, cotação e compromisso ficam. A data do marco no compromisso (`marketing.validoEm`) vira `null`, mesmo com a fila vazia.
+- Ocorrências, revisões e a data do marco no compromisso seguem o prazo da **Jornada**; tentativas, o de **Evidências**. A leitura esconde o vencido antes da limpeza (`marketing-retencao`).
 
 ## Permissões
 
@@ -55,7 +55,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 - Configurações › Marketing › Conversões (`/{empresa}/configuracoes/marketing/conversoes`): eventos, sugestões, histórico de versões e simulação.
 - Bloco **Conversões** em "Origem e jornada", na ficha e no lead sem cliente.
-- `/api/{slug}/marketing/events` (`options`, `{eventId}`, `{eventId}/versions`) e `/api/{slug}/leads/{id}/marketing/conversions` (`{conversionId}`, `simulate`). `simulate` lê os registros reais, resolve a data do fato, a versão e a desativação como a rotina e não grava nada. A data do compromisso é a do vínculo atual com o lead e o tipo (`Appointment.marketing.validoEm`).
+- `/api/{slug}/marketing/events` (`options`, `{eventId}`, `{eventId}/versions`) e `/api/{slug}/leads/{id}/marketing/conversions` (`{conversionId}`, `simulate`). `simulate` lê os registros reais, resolve a data do fato, a versão e a desativação como a rotina e não grava nada. A data do compromisso é a do vínculo atual com o lead e o tipo (`Appointment.marketing.validoEm`); eliminada ou vencida (`null`), a prévia não acha o fato, e só o compromisso que nunca teve o campo usa a data de criação.
 - MCP e Assistente: `marketing_eventos_listar|opcoes`, `marketing_evento_ler|versoes|criar|alterar`, `marketing_conversoes_listar`, `marketing_conversao_ler|simular`. Criar e alterar pedem confirmação.
 - Tempo real: `marketing-updated` (configuração) e `lead-updated` com `marketing: true` (conversões).
 

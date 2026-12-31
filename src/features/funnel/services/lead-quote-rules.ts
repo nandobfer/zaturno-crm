@@ -34,10 +34,13 @@ import { quoteTotal } from "./quote-service"
 /** Itens usados no cálculo do plano. */
 type QuoteComposition = Pick<IQuoteItem, "_id" | "quantidade" | "precoUnitario" | "subtotal">[]
 
-/** Só casa com a cotação que ainda tem exatamente esses itens, quantidades e preços: total e data podem coincidir entre edições. */
+/**
+ * Só casa com a cotação que ainda tem exatamente esses itens, quantidades e preços: total e data podem coincidir entre
+ * edições. Compara linha a linha, pela posição: cotação antiga pode repetir a mesma linha.
+ */
 function sameComposition(itens: QuoteComposition): Record<string, unknown> {
-    if (itens.length === 0) return {}
-    return { itens: { $size: itens.length, $all: itens.map(({ _id, quantidade, precoUnitario, subtotal }) => ({ $elemMatch: { _id, quantidade, precoUnitario, subtotal } })) } }
+    const lines = itens.flatMap(({ _id, quantidade, precoUnitario, subtotal }, index) => Object.entries({ _id, quantidade, precoUnitario, subtotal }).map(([key, value]) => [`itens.${index}.${key}`, value]))
+    return { itens: { $size: itens.length }, ...Object.fromEntries(lines) }
 }
 
 /** `recusados`: itens da aceita que o cliente não levou; `total`: soma dos aceitos (`null` = todos aceitos, total intacto). */

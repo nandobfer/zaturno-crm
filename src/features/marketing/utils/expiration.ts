@@ -106,3 +106,16 @@ export function expiredCondition(policy: RetentionPolicy, field: RetentionField,
         ],
     }
 }
+
+/** `expiredCondition` para quem guarda só o marco: vale o prazo em vigor na data dele e as reduções posteriores. */
+export function expiredByDate(policy: RetentionPolicy, field: RetentionField, path: string, now: Date): Record<string, unknown> {
+    const reductions = reductionsOf(policy, field)
+    const periods = [{ versao: 0, prazos: DEFAULT_RETENTION_TERMS, em: null }, ...policy.revisoes]
+    return {
+        $or: periods.map(({ versao, prazos, em }, index) => {
+            const dias = Math.min(prazos[field], ...reductions.filter((reduction) => reduction.versao > versao).map((reduction) => reduction.dias))
+            const next = periods[index + 1]?.em
+            return { [path]: { $type: "date", $lte: addDays(now, -dias), ...(em ? { $gte: em } : {}), ...(next ? { $lt: next } : {}) } }
+        }),
+    }
+}

@@ -63,6 +63,7 @@ import { getLeadConversion, listLeadConversions } from '@/features/marketing/con
 import { simulateLeadConversion } from '@/features/marketing/conversions/services/conversion-preview'
 import { processLeadEvent } from '@/features/marketing/conversions/services/lead-facts'
 import { mergeConversions } from '@/features/marketing/conversions/services/occurrence-merge'
+import { MARKETING_POLICY_ID, MarketingPolicy } from '@/lib/db/models/MarketingPolicy'
 import { claimNext, LostReservation } from '@/features/marketing/conversions/services/queue'
 import { endAuthorizations } from '@/features/marketing/services/consent-service'
 import { getRetentionPolicy } from '@/features/marketing/services/policy-service'
@@ -243,6 +244,19 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
     expect(await Lead.findById(leadId).lean()).toMatchObject({ etapa: 'venda_quente' })
   })
 
+  it('cotação antiga com linhas repetidas: trocar uma delas por outro item devolve conflito', async () => {
+    const leadId = await seedLead({ etapa: 'venda_quente' })
+    const quote = await seedQuote(leadId, [100, 100, 200])
+    const { itens } = (await Quote.findById(quote._id).lean())!
+    await Quote.collection.updateOne({ _id: quote._id }, { $set: { 'itens.1': itens[0] } } as never)
+    const other = { ...itens[0], _id: new Types.ObjectId(), descricao: 'Item C', precoUnitario: 300, subtotal: 300 }
+    hooks.beforeTransaction = () => Quote.collection.updateOne({ _id: quote._id }, { $set: { 'itens.1': other, total: 600 } } as never)
+    await expect(convert(leadId, quote.itens.slice(0, 1))).rejects.toMatchObject({ status: 409, code: 'STALE_QUOTE' })
+    expect(await Quote.findById(quote._id).lean()).toMatchObject({ status: 'aberta', total: 600 })
+    await convert(leadId, quote.itens.slice(0, 1))
+    expect(await Quote.findById(quote._id).lean()).toMatchObject({ status: 'aceita', total: 100 })
+  })
+
   it('compromisso de outra pessoa não aparece no histórico nem na prévia de quem só vê a própria Agenda', async () => {
     const definitionId = await seedDefinition('compromisso', 'reuniao')
     const leadId = await seedLead()
@@ -308,6 +322,56 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
     await runConversionsRoutine()
     expect((await conversions())[0]).toMatchObject({ situacao: 'bloqueado', impedimentos: ['evento_desativado'], ocorridaEm: at(5) })
     expect(await preview()).toMatchObject({ ...expected, jaRegistrado: true })
+  })
+
+  it('eliminar os dados apaga a data do vínculo com a fila já vazia, e a prévia não a refaz', async () => {
+    const definitionId = await seedDefinition('compromisso', 'reuniao')
+    const clientId = new Types.ObjectId()
+    const contactId = await seedContact()
+    await Contact.collection.updateOne({ _id: contactId }, { $set: { clientId } })
+    const leadId = await seedLead({ clientId, contactId })
+    const seed = async (minute: number) => {
+      const _id = new Types.ObjectId()
+      await Appointment.collection.insertOne({ _id, companyId, clientId, leadId: null, tipo: 'reuniao', status: 'agendado', responsavelId: new Types.ObjectId(), data: '2026-10-23', inicio: '14:00', fim: '15:00', inicioEm: at(600), fimEm: at(660), historico: [], createdAt: at(minute) } as never)
+      return String(_id)
+    }
+    const link = (id: string, target: Types.ObjectId | null, minute: number) => updateAppointment(ctxOf(), id, { leadId: target && String(target) }, at(minute))
+    const fact = async () => (await simulateLeadConversion(ctxOf(), String(leadId), String(definitionId))).fato?.ocorridaEm ?? null
+    const [older, newer] = [await seed(1), await seed(2)]
+    await link(newer, leadId, 5)
+    await runConversionsRoutine()
+    expect([await conversions(), await fact()]).toMatchObject([[{ situacao: 'simulado' }], at(5).toISOString()])
+
+    expect(await eraseContactMarketing(ctxOf(), String(contactId))).toMatchObject({ conversoes: 1 })
+    expect(await fact()).toBeNull()
+    expect(await Appointment.findById(newer).lean()).toMatchObject({ status: 'agendado', leadId, marketing: { validoEm: null } })
+
+    // Um vínculo feito depois da eliminação é um fato novo; desfazê-lo não deixa data para trás.
+    await link(older, leadId, 7)
+    expect(await fact()).toBe(at(7).toISOString())
+    await link(older, null, 8)
+    expect((await Appointment.findById(older).lean())!.marketing!.validoEm).toBeNull()
+    expect(await fact()).toBeNull()
+  })
+
+  it('data do vínculo vence pelo prazo da jornada, inclusive reduzido depois: some da prévia e a rotina apaga', async () => {
+    const definitionId = await seedDefinition('compromisso', 'reuniao')
+    const ago = (days: number) => new Date(Date.now() - days * DAY)
+    const seed = async (days: number) => {
+      const leadId = await seedLead()
+      await Appointment.collection.insertOne({ companyId, leadId, tipo: 'reuniao', status: 'agendado', createdAt: ago(days), marketing: { ...newMarker(ago(days)), estado: 'feito', validoEm: ago(days), fatos: [] } } as never)
+      return leadId
+    }
+    const [old, recent] = [await seed(40), await seed(20)]
+    const fact = async (leadId: Types.ObjectId) => (await simulateLeadConversion(ctxOf(), String(leadId), String(definitionId))).fato
+    expect(await fact(old)).not.toBeNull()
+    const prazos = { ...(await getRetentionPolicy()).prazos, retencaoJornada: 30 }
+    await MarketingPolicy.collection.insertOne({ _id: MARKETING_POLICY_ID, versao: 1, prazos, revisoes: [{ versao: 1, prazos, em: ago(1), por: 'a' }], aplicadaVersao: 0 } as never)
+    expect([await fact(old), await fact(recent)]).toMatchObject([null, {}])
+    await runMarketingRoutine()
+    expect((await Appointment.findOne({ leadId: old }).lean())!.marketing!.validoEm).toBeNull()
+    expect((await Appointment.findOne({ leadId: recent }).lean())!.marketing!.validoEm).toBeInstanceOf(Date)
+    expect(await fact(old)).toBeNull()
   })
 
   it('primeira cotação: a prévia usa o horário do evento do funil, como a rotina', async () => {

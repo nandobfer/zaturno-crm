@@ -12,7 +12,7 @@ import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import { logger } from "@/lib/logger"
 import { DEFAULT_RETENTION_TERMS, RETENTION_FIELDS } from "../constants"
 import { DAY_MS, effectiveExpiry, expiredCondition, reductionsOf, type RetentionPolicy } from "../utils/expiration"
-import { closeConversions, deleteConversions } from "../conversions/services/conversion-privacy"
+import { clearExpiredAppointmentMarks, closeConversions, deleteConversions } from "../conversions/services/conversion-privacy"
 import { closeInteractions } from "./consent-effects"
 import { closing } from "./consent-service"
 import { publishLeadOrigin } from "./events"
@@ -87,9 +87,10 @@ async function deleteExpired(policy: RetentionPolicy, now: Date): Promise<{ evid
     return { evidencias, interacoes: rows.length, comprovantes }
 }
 
-/** Conversões pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
+/** Conversões e datas de marco dos compromissos pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
 async function deleteExpiredConversions(policy: RetentionPolicy, now: Date): Promise<number> {
     await MarketingConversionAttempt.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
+    await clearExpiredAppointmentMarks(policy, now)
     const rows = (await MarketingConversion.find(expiredCondition(policy, "retencaoJornada", CONVERSION_PATHS, now)).select("_id").limit(BATCH).lean()) as Array<Pick<IMarketingConversion, "_id">>
     return deleteConversions(rows.map((row) => row._id))
 }

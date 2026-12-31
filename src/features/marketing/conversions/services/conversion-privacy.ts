@@ -9,6 +9,7 @@ import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionA
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import { Message } from "@/lib/db/models/Message"
+import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
 import type { Impediment } from "../constants"
 import { QUEUE_WRITE } from "./queue"
 
@@ -60,8 +61,17 @@ export async function deleteConversions(ids: readonly Types.ObjectId[], session?
     return (await MarketingConversion.deleteMany({ _id: { $in: [...ids] } }, { session })).deletedCount
 }
 
+/** Data do marco no compromisso, vencida pelo prazo da jornada. */
+export const expiredAppointmentMark = (policy: RetentionPolicy, now: Date) => expiredByDate(policy, "retencaoJornada", "marketing.validoEm", now)
+
+export async function clearExpiredAppointmentMarks(policy: RetentionPolicy, now: Date): Promise<void> {
+    await Appointment.updateMany(expiredAppointmentMark(policy, now), { $set: { "marketing.validoEm": null } }, QUEUE_WRITE)
+}
+
 /** Vale o lead gravado em cada fato: o compromisso pode já ter mudado de lead. Os fatos de outros leads continuam na fila. */
 async function eraseAppointmentFacts(company: Types.ObjectId, leads: readonly Types.ObjectId[], session?: ClientSession): Promise<void> {
+    // A data do marco é do vínculo atual e sai mesmo com a fila vazia.
+    await Appointment.updateMany({ companyId: company, leadId: { $in: [...leads] }, "marketing.validoEm": { $type: "date" } }, { $set: { "marketing.validoEm": null } }, { session, ...QUEUE_WRITE })
     const touched = (await Appointment.find({ companyId: company, "marketing.fatos.leadId": { $in: [...leads] } }, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
     if (touched.length === 0) return
     const where = { companyId: company, _id: { $in: touched.map((item) => item._id) } }

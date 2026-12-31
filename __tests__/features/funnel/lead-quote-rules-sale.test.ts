@@ -36,7 +36,7 @@ describe('converter o lead — Fechou a venda (issue #86)', () => {
     const item = { _id: new Types.ObjectId(), quantidade: 2, precoUnitario: 320, subtotal: 640 }
     const plan = { kind: 'convert' as const, acceptedId, composicao: [item], recusados: [{ _id: new Types.ObjectId() }] as never, total: 640 }
     expect(await acceptQuote(companyCtx(['vendedor']), plan, new Date())).toEqual({ quoteId: acceptedId, valor: 640, moeda: 'BRL' })
-    expect(mocks.quoteAccept.mock.calls[0]![0]).toMatchObject({ status: 'aberta', itens: { $size: 1, $all: [{ $elemMatch: item }] } })
+    expect(mocks.quoteAccept.mock.calls[0]![0]).toMatchObject({ status: 'aberta', itens: { $size: 1 }, 'itens.0._id': item._id, 'itens.0.quantidade': 2, 'itens.0.precoUnitario': 320, 'itens.0.subtotal': 640 })
     mocks.quoteAccept.mockReturnValue(null)
     mocks.quoteCount.mockResolvedValue(0)
     await expect(acceptQuote(companyCtx(['vendedor']), plan, new Date())).rejects.toMatchObject({ code: 'QUOTE_NOT_OPEN' })

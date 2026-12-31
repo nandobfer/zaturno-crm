@@ -7,6 +7,7 @@ import { Quote, type IQuote } from "@/lib/db/models/Quote"
 import type { CompanyContext } from "@/lib/auth/context"
 import { SALE_STAGE } from "@/features/funnel/board"
 import { getRetentionPolicy } from "../../services/policy-service"
+import type { RetentionPolicy } from "../../utils/expiration"
 import { CONVERSION_CURRENCY, type Impediment } from "../constants"
 import type { ConversionSimulationDto } from "../types"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
@@ -14,6 +15,7 @@ import { matchingVersions } from "../utils/event-matching"
 import { factOrigin, ruleSummary } from "../utils/rule-summary"
 import { marketingAvailability } from "./availability"
 import { assessEligibility, loadLeadSignals } from "./conversion-eligibility"
+import { expiredAppointmentMark } from "./conversion-privacy"
 import { impedimentDtos, interactionLabel, money, openLead, type CommercialAccess } from "./conversion-query"
 import { isAnyEventActive } from "./event-activity"
 import { findDefinition } from "./event-definition-service"
@@ -31,7 +33,7 @@ interface PreviewFact {
     moeda: string | null
 }
 
-async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEventDefinition, { agenda }: CommercialAccess): Promise<PreviewFact | null> {
+async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEventDefinition, { agenda }: CommercialAccess, policy: RetentionPolicy, now: Date): Promise<PreviewFact | null> {
     const { companyId } = lead
     const none = { valor: null, moeda: null }
     const leadIds = [lead._id, ...(lead.leadsAbsorvidos ?? [])]
@@ -42,7 +44,9 @@ async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEv
     }
     if (acontecimento === "compromisso") {
         if (!agenda) return null
-        const item = (await Appointment.findOne({ $and: [agenda, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
+        // Marco eliminado ou vencido não é refeito pela data de criação; ela só vale para o compromisso que nunca teve marco.
+        const retained = { $nor: [{ "marketing.validoEm": { $type: "null" } }, expiredAppointmentMark(policy, now)] }
+        const item = (await Appointment.findOne({ $and: [agenda, retained, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
         return item && { ocorridaEm: item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp(), caminho: "agenda", appointmentId: item._id, ...none }
     }
     if (acontecimento === "primeira_cotacao") {
@@ -60,7 +64,8 @@ export async function simulateLeadConversion(ctx: CompanyContext, leadId: string
     const { lead, access } = await openLead(ctx, leadId)
     const definition = await findDefinition(ctx.companyId, eventId)
     const { companyId } = definition
-    const [options, availability, policy, found] = await Promise.all([loadEventOptions(ctx), marketingAvailability(ctx.companyId, now), getRetentionPolicy(), findFact(lead, definition, access)])
+    const [options, availability, policy] = await Promise.all([loadEventOptions(ctx), marketingAvailability(ctx.companyId, now), getRetentionPolicy()])
+    const found = await findFact(lead, definition, access, policy, now)
     const evento = { id: String(definition._id), nome: definition.nome, resumo: ruleSummary(definition.acontecimento, resolveReference(options, definition.acontecimento, definition.referencia).nome) }
     if (!found) {
         const impedimentos: Impediment[] = [...(availability.impedimento ? [availability.impedimento] : []), ...(definition.ativo ? [] : (["evento_desativado"] as const))]

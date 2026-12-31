@@ -35,7 +35,10 @@ export interface IAppointmentFact {
 }
 
 export interface IAppointmentMarketing extends QueueMarker {
-    /** Quando o compromisso passou a ter o tipo e o lead atuais: a data do marco. Continua depois que a fila esvazia. */
+    /**
+     * Quando o compromisso passou a ter o tipo e o lead atuais: a data do marco. Continua depois que a fila esvazia.
+     * `null` = eliminado, vencido ou sem lead: o marco não pode ser refeito. Ausente = compromisso anterior às conversões.
+     */
     validoEm?: Date | null
     fatos: IAppointmentFact[]
 }
@@ -107,7 +110,7 @@ const appointmentSchema = new Schema<IAppointment>(
         motivoCancelamento: { type: String, default: null },
         criadoPorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
         historico: { type: [historySchema], default: [] },
-        marketing: { type: new Schema<IAppointmentMarketing>({ ...queueMarkerFields, validoEm: { type: Date, default: null }, fatos: { type: [factSchema], default: [] } }, { _id: false }), default: undefined },
+        marketing: { type: new Schema<IAppointmentMarketing>({ ...queueMarkerFields, validoEm: { type: Date }, fatos: { type: [factSchema], default: [] } }, { _id: false }), default: undefined },
     },
     { collection: "appointments" },
 )
@@ -118,5 +121,7 @@ appointmentSchema.index({ companyId: 1, clientId: 1, status: 1, inicioEm: 1 })
 appointmentSchema.index({ companyId: 1, filialId: 1, status: 1, inicioEm: 1 })
 // Fila das conversões do Marketing (ZC-95): a rotina procura as pendências de todas as empresas.
 appointmentSchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
+/** Limpeza do marco pelo prazo da jornada. */
+appointmentSchema.index({ "marketing.validoEm": 1 }, { partialFilterExpression: { "marketing.validoEm": { $type: "date" } } })
 
 export const Appointment: Model<IAppointment> = (mongoose.models.Appointment as Model<IAppointment>) || mongoose.model<IAppointment>("Appointment", appointmentSchema)
