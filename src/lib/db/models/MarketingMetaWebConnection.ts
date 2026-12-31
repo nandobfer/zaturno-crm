@@ -28,6 +28,8 @@ export interface IMarketingMetaWebConnection {
     credencial: EncryptedSecret | null
     credencialEm: Date
     siteIds: Types.ObjectId[]
+    /** Recebe também os fatos do CRM de leads sem site de origem. Sem sites, sempre recebe. */
+    semSite: boolean
     pixel: { modo: PixelMode; pixelId: string | null }
     modo: WebConnectionMode
     ativadaEm: Date | null
@@ -58,6 +60,7 @@ const connectionSchema = new Schema<IMarketingMetaWebConnection>(
         credencial: { type: Schema.Types.Mixed, default: null },
         credencialEm: { type: Date, required: true },
         siteIds: { type: [{ type: Schema.Types.ObjectId, ref: "MarketingSite" }], default: [] },
+        semSite: { type: Boolean, default: false },
         pixel: { type: embedded({ modo: { type: String, enum: PIXEL_MODES, required: true }, pixelId: { type: String, default: null } }), required: true },
         modo: { type: String, enum: WEB_CONNECTION_MODES, required: true },
         ativadaEm: { type: Date, default: null },

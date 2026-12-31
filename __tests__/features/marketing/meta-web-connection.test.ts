@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   docs: [] as Record<string, unknown>[], create: vi.fn(), saved: vi.fn(), audit: vi.fn(), log: vi.fn(), publish: vi.fn(), departures: vi.fn(), get: vi.fn(), listHas: vi.fn(), send: vi.fn(),
-  definitions: [] as Record<string, unknown>[], sites: [] as Record<string, unknown>[], finalidades: ['atribuicao', 'compartilhamento'], turn: Promise.resolve() as Promise<unknown>, stage: vi.fn(),
+  definitions: [] as Record<string, unknown>[], sites: [] as Record<string, unknown>[], forms: [] as Record<string, unknown>[], finalidades: ['atribuicao', 'compartilhamento'], turn: Promise.resolve() as Promise<unknown>, stage: vi.fn(),
 }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.audit }))
@@ -21,6 +21,7 @@ vi.mock('@/features/marketing/conversions/services/activation-audit', () => ({ s
 vi.mock('@/lib/crypto/secretBox', () => ({ isSecretBoxConfigured: () => true, encryptSecret: (value: string) => ({ cifrado: Buffer.from(value).toString('hex') }), decryptSecret: () => 'EAAG-token-publicitario-secreto' }))
 vi.mock('@/lib/db/models/MarketingEventDefinition', () => ({ MarketingEventDefinition: { find: () => ({ sort: () => ({ lean: async () => mocks.definitions }) }) } }))
 vi.mock('@/lib/db/models/MarketingSite', () => ({ MarketingSite: { find: () => ({ sort: () => ({ lean: async () => mocks.sites }) }) } }))
+vi.mock('@/lib/db/models/MarketingForm', () => ({ MarketingForm: { find: () => ({ lean: async () => mocks.forms }) } }))
 vi.mock('@/lib/db/models/MarketingMetaWebConnection', () => {
   const find = (where: { _id?: unknown; companyId: unknown }) => mocks.docs.filter((doc) => String(doc.companyId) === String(where.companyId) && (!where._id || String(doc._id) === String(where._id)))
   return {
@@ -64,10 +65,10 @@ const now = new Date('2026-12-31T12:00:00Z')
 const ctxOf = (company = companyId) => ({ companyId: String(company), auth: { userId: 'u1', authId: 'a1' }, can: () => true }) as never
 const mapping = (definitionId: Types.ObjectId, eventoMeta: string) => ({ eventoMeta, definitionId, desde: now, ate: null })
 const connection = (extra = {}) => ({
-  _id: new Types.ObjectId(), companyId, nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencial: { cifrado: 'x' }, credencialEm: now, siteIds: [siteA], pixel: { modo: 'existente', pixelId: '77777' },
+  _id: new Types.ObjectId(), companyId, nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencial: { cifrado: 'x' }, credencialEm: now, siteIds: [siteA], semSite: false, pixel: { modo: 'existente', pixelId: '77777' },
   modo: 'simulacao', ativadaEm: null, atencao: null, verificacao: { em: now, aprovada: true, itens: [] }, ultimoTeste: null, mapeamentos: [mapping(form, 'Lead')], usadaEm: null, confirmacaoAtivacao: null, revisao: 4, updatedAt: now, ...extra,
 })
-const input = (extra = {}) => ({ revisao: 4, nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', siteIds: [String(siteA)], pixel: { modo: 'existente' as const, pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: String(form) }], ...extra })
+const input = (extra = {}) => ({ revisao: 4, nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', siteIds: [String(siteA)], semSite: false, pixel: { modo: 'existente' as const, pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: String(form) }], ...extra })
 const current = () => mocks.docs[0]!
 const id = () => String(current()._id)
 const refusal = (run: Promise<unknown>) => run.then(() => null, (error: { status: number; code: string; message: string }) => error)
@@ -83,7 +84,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.docs = [connection()]
   mocks.sites = [{ _id: siteA, nome: 'Loja', ativo: true }, { _id: siteB, nome: 'Blog', ativo: true }]
-  mocks.definitions = [{ _id: form, nome: 'Formulário', acontecimento: 'submissao_site', ativo: true }, { _id: sale, nome: 'Venda', acontecimento: 'venda', ativo: true }]
+  mocks.forms = []
+  mocks.definitions = [{ _id: form, nome: 'Formulário', acontecimento: 'submissao_site', referencia: `site:${String(siteA)}`, ativo: true }, { _id: sale, nome: 'Venda', acontecimento: 'venda', ativo: true }]
   mocks.finalidades = ['atribuicao', 'compartilhamento']
   mocks.listHas.mockResolvedValue({ ok: true, found: true })
   meta()
@@ -155,6 +157,28 @@ describe('ativação', () => {
     expect((await refusal(activateConnection(ctxOf(), id(), 4, null)))!.message).toContain('“Outro”')
     other.siteIds = [siteB]
     expect(await activateConnection(ctxOf(), id(), 4, null)).toMatchObject({ modo: 'transmissao' })
+  })
+
+  it('vendas em sites diferentes convivem, mas só um vínculo recebe as de leads sem site', async () => {
+    const sales = { mapeamentos: [mapping(sale, 'Purchase')] }
+    const other = connection({ ...sales, nome: 'Outro', datasetId: '99999', modo: 'transmissao', siteIds: [siteB], semSite: true })
+    mocks.docs = [connection({ ...sales, semSite: true }), other]
+    const error = await refusal(activateConnection(ctxOf(), id(), 4, null))
+    expect(error).toMatchObject({ status: 422, code: 'META_CONNECTION_PENDING' })
+    expect(error!.message).toMatch(/sem site de origem já vão para “Outro”/)
+    current().semSite = false
+    expect(await activateConnection(ctxOf(), id(), 4, null)).toMatchObject({ modo: 'transmissao', semSite: false })
+    // Transmitindo, também não passa a disputar por uma edição.
+    const edit = input({ revisao: 5, semSite: true, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(sale) }] })
+    expect(await refusal(updateConnection(ctxOf(), id(), edit))).toMatchObject({ code: 'META_CONNECTION_PENDING' })
+  })
+
+  it('dois eventos com a mesma regra, ou o formulário e o site dele, são o mesmo fato', async () => {
+    const [copy, formId] = [new Types.ObjectId(), new Types.ObjectId()]
+    mocks.definitions.push({ _id: copy, nome: 'Contato', acontecimento: 'submissao_site', referencia: `form:${String(formId)}`, ativo: true })
+    mocks.forms = [{ _id: formId, siteId: siteA }]
+    mocks.docs = [connection(), connection({ nome: 'Outro', datasetId: '99999', modo: 'transmissao', mapeamentos: [mapping(copy, 'Lead')] })]
+    expect((await refusal(activateConnection(ctxOf(), id(), 4, null)))!.message).toContain('“Outro”')
   })
 
   it('dois vínculos do mesmo site e evento ao mesmo tempo: um ativa, o outro recebe conflito', async () => {

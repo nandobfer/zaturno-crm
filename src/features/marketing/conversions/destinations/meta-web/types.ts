@@ -10,6 +10,8 @@ export interface MetaWebConnectionDto {
     credencialConfigurada: boolean
     credencialEm: string
     sites: Array<{ id: string; nome: string; ativo: boolean }>
+    /** Envia também os resultados de leads sem site de origem. */
+    semSite: boolean
     pixel: { modo: PixelMode; pixelId: string | null }
     modo: WebConnectionMode
     ativadaEm: string | null

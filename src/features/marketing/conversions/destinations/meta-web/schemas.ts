@@ -33,6 +33,7 @@ const fields = {
         .max(50, "Use no máximo 50 sites")
         .refine((items) => new Set(items).size === items.length, "Cada site só pode ser escolhido uma vez")
         .describe("Sites atendidos; vazio = só eventos do CRM sem site"),
+    semSite: z.boolean().describe("Enviar também os resultados do CRM de leads sem site de origem. Só um vínculo por evento pode recebê-los; sem sites, sempre recebe"),
     pixel,
     mapeamentos: z
         .array(mapping)

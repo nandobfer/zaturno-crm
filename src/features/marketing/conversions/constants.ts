@@ -163,7 +163,7 @@ export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as con
 export type RevisionKind = (typeof REVISION_KINDS)[number]
 export const REVISION_KIND_LABELS: Record<RevisionKind, string> = { registro: "Registro", cancelamento: "Cancelamento", restauracao: "Novo registro" }
 
-export const REVISION_REASONS = ["fato", "venda_reaberta", "reconversao", "compromisso_cancelado", "compromisso_alterado", "compromisso_vinculado"] as const
+export const REVISION_REASONS = ["fato", "venda_reaberta", "reconversao", "compromisso_cancelado", "compromisso_alterado", "compromisso_vinculado", "horario_corrigido"] as const
 export type RevisionReason = (typeof REVISION_REASONS)[number]
 export const REVISION_REASON_LABELS: Record<RevisionReason, string> = {
     fato: "Fato reconhecido",
@@ -172,6 +172,7 @@ export const REVISION_REASON_LABELS: Record<RevisionReason, string> = {
     compromisso_cancelado: "Compromisso cancelado",
     compromisso_alterado: "O compromisso deixou de corresponder ao evento",
     compromisso_vinculado: "O compromisso voltou a corresponder ao evento",
+    horario_corrigido: "No horário real do envio, o evento não valia",
 }
 
 /** O que uma plataforma externa precisaria fazer com a revisão. Se ela consegue, quem diz é o conector. */

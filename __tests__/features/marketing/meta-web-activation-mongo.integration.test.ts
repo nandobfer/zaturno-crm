@@ -41,7 +41,7 @@ const confirm = async (id: Types.ObjectId) => (await post(confirmation.POST, id,
 async function connect(datasetId: string) {
   const _id = new Types.ObjectId()
   await MarketingMetaWebConnection.collection.insertOne({
-    _id, companyId, nome: `Vínculo ${datasetId}`, contaAnuncios: '55555', empresaMetaId: '88888', datasetId, credencial: { valor: 'token' }, credencialEm: past, siteIds: [siteId], pixel: { modo: 'ausente', pixelId: null }, modo: 'simulacao', ativadaEm: null, atencao: null,
+    _id, companyId, nome: `Vínculo ${datasetId}`, contaAnuncios: '55555', empresaMetaId: '88888', datasetId, credencial: { valor: 'token' }, credencialEm: past, siteIds: [siteId], semSite: false, pixel: { modo: 'ausente', pixelId: null }, modo: 'simulacao', ativadaEm: null, atencao: null,
     verificacao: { em: past, aprovada: true, itens: [] }, ultimoTeste: null, usadaEm: null, confirmacaoAtivacao: null, mapeamentos: [{ eventoMeta: 'Lead', definitionId, desde: past, ate: null }], revisao: 1, createdBy: 'a', updatedBy: 'a', createdAt: past, updatedAt: past,
   } as never)
   return _id

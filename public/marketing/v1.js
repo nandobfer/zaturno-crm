@@ -99,11 +99,10 @@
     function post(path, body) {
         return fetch(API + path, { method: "POST", mode: "cors", credentials: "omit", keepalive: true, headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) })
     }
-    function loadConfig(force) {
-        if (configPromise && !force) return configPromise
+    function requestConfig(renew) {
         var store = read("localStorage", STORE_KEY)
-        var query = [store && store.m ? "manifestacao=" + encodeURIComponent(store.m) : "", force ? "renovacao=1" : ""].filter(Boolean).join("&")
-        configPromise = fetch(API + "/config" + (query ? "?" + query : ""), { mode: "cors", credentials: "omit" })
+        var query = [store && store.m ? "manifestacao=" + encodeURIComponent(store.m) : "", renew ? "renovacao=1" : ""].filter(Boolean).join("&")
+        return fetch(API + "/config" + (query ? "?" + query : ""), { mode: "cors", credentials: "omit" })
             .then(function (response) {
                 if (!response.ok) throw new Error("config")
                 return response.json()
@@ -116,6 +115,10 @@
                 if (!config.compartilhamento) dropShared()
                 return config
             })
+    }
+    function loadConfig(force) {
+        if (configPromise && !force) return configPromise
+        configPromise = requestConfig(force)
         configPromise.catch(function () { configPromise = null })
         return configPromise
     }
@@ -651,6 +654,22 @@
         var evento = String((input && input.evento) || "")
         return /^\d{5,25}$/.test(id) && /^[A-Za-z][A-Za-z0-9_]{1,49}$/.test(evento) ? { id: id, evento: evento } : null
     }
+    /*
+     * A autorização pode ter sido retirada em outro endereço do site ou no CRM com esta página aberta: pergunta ao CRM
+     * antes de cada disparo. Sem resposta, não libera. Consulta própria, para uma falha dela não atingir a confirmação.
+     */
+    function releasePixel(id) {
+        var store = originStore()
+        var pending = pendings()[id]
+        var pair = pixelKeys[id] || (pending && pending.x) || null
+        if (!pair || !store || !sharing(store)) return Promise.resolve(null)
+        return requestConfig(true)
+            .then(function (result) {
+                var current = originStore()
+                return !result.manifestacaoRevogada && current && current.m === store.m && sharing(current) ? pair : null
+            })
+            .catch(function () { return null })
+    }
     function trimPath(path) {
         return path.length > 1 ? path.replace(/\/+$/, "") : path
     }
@@ -737,14 +756,13 @@
             return id
         },
         /*
-         * Chame depois do sucesso do formulário: devolve o Pixel e o evento declarados só com o compartilhamento autorizado
-         * neste momento. `null` (sem escolha, recusado ou revogado) = não dispare o Pixel. Não afeta a confirmação.
+         * Chame depois do sucesso do formulário: `callback` recebe o Pixel e o evento declarados só se o CRM confirmar que o
+         * compartilhamento continua autorizado. `null` (sem escolha, recusado, revogado ou sem resposta) = não dispare o
+         * Pixel. Não afeta a confirmação.
          */
-        pixelLiberado: function (id) {
-            var store = originStore()
-            if (!id || !store || !sharing(store)) return null
-            var pending = pendings()[id]
-            return pixelKeys[id] || (pending && pending.x) || null
+        pixelLiberado: function (id, callback) {
+            if (typeof callback !== "function") return
+            releasePixel(id).then(function (pair) { safe(function () { callback(pair) }) })
         },
         /* Para redirecionamento por código a outro endereço do mesmo site. */
         transferir: handoff,

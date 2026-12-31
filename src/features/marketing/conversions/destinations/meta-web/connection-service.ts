@@ -2,6 +2,7 @@ import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { inTransaction } from "@/lib/db/transaction"
 import { MarketingEventDefinition, type IMarketingEventDefinition } from "@/lib/db/models/MarketingEventDefinition"
+import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingForm"
 import { MarketingMetaWebConnection, type IMarketingMetaWebConnection } from "@/lib/db/models/MarketingMetaWebConnection"
 import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
 import { MarketingSite, type IMarketingSite } from "@/lib/db/models/MarketingSite"
@@ -15,10 +16,11 @@ import { marketingPlanAvailability } from "../../../services/settings-service"
 import { marketingAvailability } from "../../services/availability"
 import { flushActivationAudits, stageActivationAudit } from "../../services/activation-audit"
 import { awaitDepartures } from "../../services/meta-departure"
+import { formReference } from "../../utils/form-reference"
 import { ruleSummary } from "../../utils/rule-summary"
 import { activationNotConfirmed, activeMappings, assertRevision, connectionConflict, isDuplicated, nextMappings, sealCredential, usableProof } from "../meta/connection-rules"
 import { ATTENTION_LABELS, PURCHASE_EVENT, SUGGESTED_EVENT, type WebCheckKey } from "./constants"
-import { isCompatible } from "./mapping"
+import { isCompatible, sharedFacts } from "./mapping"
 import type { WebConnectionCreateData, WebConnectionUpdateData } from "./schemas"
 import type { MetaWebConnectionDto, MetaWebOptionsDto } from "./types"
 
@@ -62,28 +64,32 @@ async function unavailable(companyId: string): Promise<string | null> {
     return finalidades.includes("compartilhamento") ? null : "Habilite o compartilhamento com plataformas de anúncios em Geral."
 }
 
-/** Outro vínculo transmitindo que receberia os mesmos fatos: mesmo evento e um site em comum, ou os dois sem site. */
-export function overlapping(doc: Pick<Connection, "_id" | "siteIds" | "mapeamentos">, others: ReadonlyArray<Pick<Connection, "_id" | "nome" | "modo" | "siteIds" | "mapeamentos">>): string[] {
-    const events = new Set(activeMappings(doc.mapeamentos).map((item) => String(item.definitionId)))
-    const sites = new Set(doc.siteIds.map(String))
-    return others
-        .filter((other) => String(other._id) !== String(doc._id) && other.modo === "transmissao")
-        .filter((other) => (sites.size === 0 ? other.siteIds.length === 0 : other.siteIds.some((id) => sites.has(String(id)))))
-        .filter((other) => activeMappings(other.mapeamentos).some((item) => events.has(String(item.definitionId))))
-        .map((other) => other.nome)
-}
-
 interface Surroundings {
     definitions: ReadonlyMap<string, Pick<IMarketingEventDefinition, "nome" | "ativo" | "acontecimento" | "referencia">>
     connections: readonly Connection[]
+    /** Site de cada formulário usado numa regra, pela referência. */
+    formSites: ReadonlyMap<string, string>
     indisponivel: string | null
 }
 
+/** Outros vínculos que receberiam os mesmos fatos que este, transmitindo como está aqui. */
+function conflictMessages(doc: Connection, { definitions, connections, formSites }: Surroundings): string[] {
+    const isOther = (item: Connection) => String(item._id) !== String(doc._id)
+    const shared = sharedFacts([{ ...doc, modo: "transmissao" }, ...connections.filter(isOther)], definitions, formSites).filter((fact) => !fact.connections.every(isOther))
+    const others = (semSite: boolean) => [...new Set(shared.filter((fact) => fact.semSite === semSite).flatMap((fact) => fact.connections.filter(isOther).map((item) => `“${item.nome}”`)))]
+    const same = others(false)
+    const siteless = others(true)
+    return [
+        ...(same.length > 0 ? [`Os mesmos eventos já são transmitidos por ${same.join(", ")}. Deixe cada evento em um só vínculo.`] : []),
+        ...(siteless.length > 0 ? [`Resultados de leads sem site de origem já vão para ${siteless.join(", ")}. Deixe só um vínculo recebendo esses resultados.`] : []),
+    ]
+}
+
 /** O que falta para transmitir. */
-export function activationPending(doc: Connection, { definitions, connections, indisponivel }: Surroundings): string[] {
+export function activationPending(doc: Connection, around: Surroundings): string[] {
+    const { definitions, indisponivel } = around
     const mapped = activeMappings(doc.mapeamentos)
     const usesForm = mapped.some((item) => definitions.get(String(item.definitionId))?.acontecimento === "submissao_site")
-    const conflicts = overlapping(doc, connections)
     return [
         ...(indisponivel ? [indisponivel] : []),
         ...(doc.atencao ? [ATTENTION_LABELS[doc.atencao.codigo]] : []),
@@ -91,7 +97,7 @@ export function activationPending(doc: Connection, { definitions, connections, i
         ...(mapped.length > 0 ? [] : ["Ligue ao menos um evento comercial."]),
         ...(usesForm && doc.siteIds.length === 0 ? ["Escolha os sites que enviam os formulários."] : []),
         ...(doc.pixel.modo === "existente" && doc.pixel.pixelId !== doc.datasetId ? ["O Pixel do site precisa ser o mesmo conjunto de dados do vínculo."] : []),
-        ...(conflicts.length > 0 ? [`Os mesmos eventos já são transmitidos por ${conflicts.map((nome) => `“${nome}”`).join(", ")}. Deixe cada evento em um só vínculo.`] : []),
+        ...conflictMessages(doc, around),
     ]
 }
 
@@ -105,6 +111,7 @@ function toDto(doc: Connection, sites: ReadonlyMap<string, SiteRow>, around: Sur
         credencialConfigurada: Boolean(doc.credencial),
         credencialEm: doc.credencialEm.toISOString(),
         sites: doc.siteIds.map((id) => ({ id: String(id), nome: sites.get(String(id))?.nome ?? "Site removido", ativo: Boolean(sites.get(String(id))?.ativo) })),
+        semSite: doc.siteIds.length === 0 || Boolean(doc.semSite),
         pixel: { modo: doc.pixel.modo, pixelId: doc.pixel.pixelId },
         modo: doc.modo,
         ativadaEm: doc.ativadaEm?.toISOString() ?? null,
@@ -121,16 +128,29 @@ function toDto(doc: Connection, sites: ReadonlyMap<string, SiteRow>, around: Sur
     }
 }
 
-async function present(companyId: string, only?: Connection, session?: ClientSession): Promise<MetaWebConnectionDto[]> {
+async function formSitesOf(companyId: string, definitions: readonly IMarketingEventDefinition[]): Promise<Map<string, string>> {
+    const ids = definitions.flatMap(({ acontecimento, referencia }) => (acontecimento === "submissao_site" && referencia?.startsWith(formReference("")) ? [referencia.slice(formReference("").length)] : []))
+    if (ids.length === 0) return new Map()
+    const forms = (await MarketingForm.find({ companyId: new Types.ObjectId(companyId), _id: { $in: ids } }, "siteId").lean()) as Array<Pick<IMarketingForm, "_id" | "siteId">>
+    return new Map(forms.map((form) => [formReference(form._id), String(form.siteId)]))
+}
+
+async function surroundingsOf(companyId: string, session?: ClientSession): Promise<{ around: Surroundings; sites: Map<string, SiteRow> }> {
     const [definitions, sites, indisponivel, connections] = await Promise.all([
         definitionsOf(companyId),
         sitesOf(companyId),
         unavailable(companyId),
         MarketingMetaWebConnection.find({ companyId: new Types.ObjectId(companyId) }, null, { session }).sort({ createdAt: 1, _id: 1 }).lean() as unknown as Promise<Connection[]>,
     ])
-    const names = new Map(sites.map((site) => [String(site._id), site]))
-    const around = { definitions: new Map(definitions.map((item) => [String(item._id), item])), connections, indisponivel }
-    return (only ? [only] : connections).map((doc) => toDto(doc, names, around))
+    return {
+        around: { definitions: new Map(definitions.map((item) => [String(item._id), item])), connections, formSites: await formSitesOf(companyId, definitions), indisponivel },
+        sites: new Map(sites.map((site) => [String(site._id), site])),
+    }
+}
+
+async function present(companyId: string, only?: Connection, session?: ClientSession): Promise<MetaWebConnectionDto[]> {
+    const { around, sites } = await surroundingsOf(companyId, session)
+    return (only ? [only] : around.connections).map((doc) => toDto(doc, sites, around))
 }
 
 export const presentConnection = async (doc: Connection, session?: ClientSession): Promise<MetaWebConnectionDto> => (await present(String(doc.companyId), doc, session))[0]!
@@ -186,6 +206,7 @@ const auditView = (doc: Connection) => ({
     empresaMetaId: doc.empresaMetaId,
     datasetId: doc.datasetId,
     siteIds: doc.siteIds.map(String),
+    semSite: doc.siteIds.length === 0 || Boolean(doc.semSite),
     pixel: doc.pixel,
     modo: doc.modo,
     atencao: doc.atencao?.codigo ?? null,
@@ -278,6 +299,7 @@ export async function createConnection(ctx: CompanyContext, input: WebConnection
         credencial: sealCredential(input.credencial),
         credencialEm: now,
         siteIds: input.siteIds.map((id) => new Types.ObjectId(id)),
+        semSite: input.semSite,
         pixel,
         modo: "simulacao",
         ativadaEm: null,
@@ -312,7 +334,7 @@ export async function updateConnection(ctx: CompanyContext, id: string, input: W
     await assertPlan(ctx.companyId)
     await assertReferences(ctx.companyId, input)
     const { nome, contaAnuncios, empresaMetaId, datasetId, pixel } = input
-    const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds: input.siteIds.map((site) => new Types.ObjectId(site)), mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
+    const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds: input.siteIds.map((site) => new Types.ObjectId(site)), semSite: input.semSite, mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
     const moved = assetsOf(before) !== assetsOf(input)
     const after = await inRouting(ctx.companyId, async (session) => {
         if (before.modo === "transmissao" && !moved) await assertStillReady({ ...before, ...change }, session)

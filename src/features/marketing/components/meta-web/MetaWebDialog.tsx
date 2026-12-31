@@ -36,6 +36,7 @@ export function MetaWebDialog({ connection, onClose }: { connection: MetaWebConn
             empresaMetaId: connection?.empresaMetaId ?? "",
             datasetId: connection?.datasetId ?? "",
             siteIds: connection?.sites.map((site) => site.id) ?? [],
+            semSite: connection?.semSite ?? true,
             pixel: connection?.pixel ?? { modo: "ausente", pixelId: null },
             mapeamentos: connection?.mapeamentos.map(({ eventoMeta, eventoId }) => ({ eventoMeta, eventoId })) ?? [],
             ...(connection ? { revisao: connection.revisao } : { credencial: "" }),

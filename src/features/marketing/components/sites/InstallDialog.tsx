@@ -51,7 +51,7 @@ function PixelStep({ context, siteId, formId }: { context: SnippetContext; siteI
     const targets = pixelTargets(connections.data ?? [], siteId, formId)
     return (
         <Step title="Use o mesmo identificador no Pixel da Meta">
-            <p>Só para quem já tem o Pixel no site e envia os formulários pela Meta Ads. A Meta reconhece os dois avisos como um só. Se o vínculo mudar de Pixel ou de evento, copie o código de novo. Mantenha a confirmação do formulário como está.</p>
+            <p>Só para quem já tem o Pixel no site e envia os formulários pela Meta Ads. A Meta reconhece os dois avisos como um só. O Pixel espera o CRM conferir a autorização: se a página mudar antes disso, só o CRM envia o evento. Se o vínculo mudar de Pixel ou de evento, copie o código de novo. Mantenha a confirmação do formulário como está.</p>
             {connections.isLoading ? (
                 <Skeleton className="h-32 w-full" />
             ) : connections.isError ? (

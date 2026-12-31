@@ -93,7 +93,7 @@ describe('fato do CRM', () => {
 describe('destino do fato', () => {
   const definitionId = new Types.ObjectId()
   const [siteA, siteB] = [new Types.ObjectId(), new Types.ObjectId()]
-  const connection = (nome: string, siteIds: Types.ObjectId[]) => ({ nome, siteIds, modo: 'transmissao' as const, ativadaEm: new Date('2026-12-01T00:00:00Z'), mapeamentos: [{ eventoMeta: 'Lead', definitionId, desde: new Date('2026-12-01T00:00:00Z'), ate: null }] })
+  const connection = (nome: string, siteIds: Types.ObjectId[], semSite = false) => ({ nome, siteIds, semSite, modo: 'transmissao' as const, ativadaEm: new Date('2026-12-01T00:00:00Z'), mapeamentos: [{ eventoMeta: 'Lead', definitionId, desde: new Date('2026-12-01T00:00:00Z'), ate: null }] })
   const all = [connection('A', [siteA]), connection('B', [siteB]), connection('CRM', [])]
   const fact = { acontecimento: 'entrada_coluna' as const, eventos: [{ definitionId, versao: 1, nome: 'x' }], ocorridaEm: now }
   const names = (connections: typeof all, site: { formulario: boolean; siteId: unknown }) => routeFact(connections, fact, site).map((route) => route.connection.nome)
@@ -104,10 +104,13 @@ describe('destino do fato', () => {
     expect(names(all, { formulario: true, siteId: null })).toEqual([])
   })
 
-  it('fato do CRM segue o site que trouxe o lead; sem site, o vínculo sem site', () => {
+  it('fato do CRM segue o site que trouxe o lead; sem site, só quem aceita esses resultados', () => {
     expect(names(all, { formulario: false, siteId: siteB })).toEqual(['B'])
     expect(names(all, { formulario: false, siteId: new Types.ObjectId() })).toEqual(['CRM'])
     expect(names(all, { formulario: false, siteId: null })).toEqual(['CRM'])
-    expect(names(all.slice(0, 2), { formulario: false, siteId: null })).toEqual(['A', 'B'])
+    expect(names(all.slice(0, 2), { formulario: false, siteId: null })).toEqual([])
+    expect(names([connection('A', [siteA]), connection('B', [siteB], true)], { formulario: false, siteId: null })).toEqual(['B'])
+    // Aceitar os sem site não o torna destino do lead de outro site.
+    expect(names([connection('B', [siteB], true)], { formulario: false, siteId: siteA })).toEqual([])
   })
 })

@@ -20,7 +20,7 @@ Devolve à Meta, pela Conversions API, os formulários enviados nos sites e os r
 
 ## Fatos
 
-- **Formulário enviado** (`submissao_site`): um por envio, mesmo que reaproveite um lead aberto. Escolhe-se o site ou o formulário no evento. O fato nasce em `MarketingSubmission.marketing`, na conclusão do envio, com o horário em que o site o aceitou.
+- **Formulário enviado** (`submissao_site`): um por envio, mesmo que reaproveite um lead aberto. Escolhe-se o site ou o formulário no evento. O fato nasce em `MarketingSubmission.marketing`, na conclusão do envio, com o horário em que o site o aceitou. Se esse horário só chega com a origem, no complemento, os eventos e os destinos passam a ser os daquele instante, na mesma transação e na mesma revisão: a fila que deixou de valer fica `substituido` e a que falta é criada. Se nenhum evento valia, a ocorrência é cancelada (`horario_corrigido`).
 - `criacao_lead` de um lead que nasceu de formulário é bloqueado (`formulario_ja_registrado`): o envio já o representa.
 - Fato do CRM (coluna, compromisso, cotação, venda) espera a pessoa informar o canal no detalhe da conversão.
 
@@ -35,7 +35,7 @@ Conta de anúncios, empresa dona, conjunto de dados, credencial própria (cifrad
 | `pausado` | não recebe fatos novos nem envia os pendentes |
 | `revogado` | credencial apagada, sem volta; o histórico fica |
 
-- **Destino do fato** (`routeFact`): formulário vai só ao vínculo que atende o site. Fato do CRM prefere o vínculo do site que trouxe o lead; sem ele, o vínculo sem sites. Dois transmitindo o mesmo fato = `destino_ambiguo`, e a ativação recusa a sobreposição. Ativar e editar rodam um por vez na empresa (disputam `marketing_settings.usos`): de duas ativações sobrepostas ao mesmo tempo, uma recebe 409.
+- **Destino do fato** (`routeFact`): formulário vai só ao vínculo que atende o site. Fato do CRM vai ao vínculo do site que trouxe o lead ou, se nenhum o atende, ao vínculo sem sites. Lead **sem site de origem**: só ao vínculo sem sites ou ao que marcou "Enviar também resultados de leads sem site de origem" (`semSite`). A ativação e a edição recusam a sobreposição usando o próprio `routeFact` (`sharedFacts`): por site e sem site, comparando a regra do evento, não o id dele. Se um evento for alterado depois e dois vínculos passarem a disputar, o fato fica `destino_ambiguo`. Ativar e editar rodam um por vez na empresa (disputam `marketing_settings.usos`): de duas ativações sobrepostas ao mesmo tempo, uma recebe 409.
 - **O destino é conferido de novo** antes da reserva e antes da chamada: se o vínculo não transmite mais aquele fato (reativado depois dele, sem o site ou sem o evento), o processamento fica `fora_da_transmissao`.
 - **Verificar** confere acesso à conta e ao conjunto de dados, empresa dona, associação entre os dois, permissões e o Pixel. O que a Meta não confirma fica "Não foi possível confirmar" e impede ativar. Falha temporária não muda nada.
 - **Testar** envia uma pessoa fictícia com o código da aba Testar eventos. O código nunca é gravado nem usado num envio real.
@@ -57,7 +57,7 @@ Um Pixel declarado pelo site vale mesmo que o vínculo diga que não há nenhum.
 O código pronto está em Instalar › Pixel, com o Pixel e o evento do vínculo que atende o formulário (`pixelTargets`); vínculo que mude de Pixel ou evento exige copiar de novo. Ele faz duas coisas:
 
 1. No envio, `zaturnoMarketing.envio(id, { pixel: { id, evento } })` devolve o identificador e declara o par (`sinais.pixel`).
-2. Depois do sucesso, `zaturnoMarketing.pixelLiberado(envio)` devolve o par só com o compartilhamento autorizado **naquele momento**; `null` = o Pixel não dispara. A confirmação ao CRM segue igual. O disparo é `trackSingle` (evento padrão) ou `trackSingleCustom`, com o envio em `eventID`.
+2. Depois do sucesso, `zaturnoMarketing.pixelLiberado(envio, callback)` consulta o CRM (`/config`) e entrega o par só com o compartilhamento autorizado **naquele momento**, inclusive se a retirada foi em outro endereço do site. `null` (retirado ou sem resposta) = o Pixel não dispara. Se a página mudar antes da resposta, só o servidor envia. A confirmação ao CRM segue igual. O disparo é `trackSingle` (evento padrão) ou `trackSingleCustom`, com o envio em `eventID`.
 
 `MarketingConversionDelivery.chavePixel` guarda a situação da chave na avaliação (`presente`, `ausente`, `divergente`, `nao_se_aplica`). A ficha lê esse registro, nunca a configuração atual. O CRM não consegue provar que a Meta deduplicou.
 

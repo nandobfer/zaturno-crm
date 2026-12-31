@@ -36,7 +36,7 @@ import { companyCtx } from '../../helpers/auth'
 
 const ID = 'c'.repeat(24)
 const PARAMS = { slug: 'acme', connectionId: ID, id: 'l1', conversionId: 'v1', deliveryId: 'd1' }
-const FIELDS = { nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', siteIds: [ID], pixel: { modo: 'ausente' }, mapeamentos: [] }
+const FIELDS = { nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', siteIds: [ID], semSite: false, pixel: { modo: 'ausente' }, mapeamentos: [] }
 const TOKEN = 'token-publicitario-com-tamanho'
 type Handler = (req: NextRequest, context: { params: Promise<typeof PARAMS> }) => Promise<Response>
 const TRUSTED = { origin: 'http://x', 'content-type': 'application/json' }

@@ -30,6 +30,7 @@ export function MetaWebCard({ connection, onAction }: { connection: MetaWebConne
                 <Fact label="Conjunto de dados">{connection.datasetId}</Fact>
                 <Fact label="Credencial publicitária">{connection.credencialConfigurada ? `Definida em ${formatWhen(connection.credencialEm)}` : "Não definida"}</Fact>
                 <Fact label="Sites">{sites.length === 0 ? "Nenhum: só eventos do CRM" : sites.map((site) => `${site.nome}${suffix(site.ativo)}`).join("; ")}</Fact>
+                <Fact label="Leads sem site de origem">{connection.semSite ? "Recebe os resultados" : "Não recebe"}</Fact>
                 <Fact label="Pixel do site">{pixel.modo === "existente" ? pixel.pixelId : "Não usa"}</Fact>
                 <Fact label="Eventos">{mapeamentos.length === 0 ? "Nenhum evento ligado" : mapeamentos.map((item) => `${item.eventoNome} → ${item.eventoMeta}${suffix(item.ativo)}`).join("; ")}</Fact>
                 {connection.ultimoTeste && <Fact label="Último teste">{formatWhen(connection.ultimoTeste.em)}</Fact>}

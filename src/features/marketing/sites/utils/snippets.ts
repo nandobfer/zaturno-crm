@@ -58,9 +58,10 @@ dataLayer.push({ event: "${context.form?.confirmacaoValor || "formulario_enviado
 export const pixelSnippet = (context: SnippetContext, { pixelId, evento }: PixelTarget) => `// No evento submit, guarde o identificador e declare o Pixel e o evento que vão medir o envio:
 var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}", { pixel: { id: "${pixelId}", evento: "${evento}" } }) : null;
 // Depois que o site aceitar esta tentativa, no lugar do evento que o Pixel já envia.
-// Sem o compartilhamento autorizado neste momento, medicao é nulo e o Pixel não dispara:
-var medicao = envio && zaturnoMarketing.pixelLiberado ? zaturnoMarketing.pixelLiberado(envio) : null;
-if (medicao && window.fbq) fbq("${PIXEL_STANDARD_EVENTS.includes(evento) ? "trackSingle" : "trackSingleCustom"}", medicao.id, medicao.evento, {}, { eventID: envio });`
+// O CRM confere a autorização na hora. Retirada ou sem resposta, medicao é nulo e o Pixel não dispara:
+if (envio && zaturnoMarketing.pixelLiberado) zaturnoMarketing.pixelLiberado(envio, function (medicao) {
+  if (medicao && window.fbq) fbq("${PIXEL_STANDARD_EVENTS.includes(evento) ? "trackSingle" : "trackSingleCustom"}", medicao.id, medicao.evento, {}, { eventID: envio });
+});`
 
 export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zaturno-form="${formOf(context)}">
   <!-- seus campos -->

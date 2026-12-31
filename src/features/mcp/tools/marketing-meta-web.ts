@@ -53,7 +53,7 @@ export const marketingMetaWebTools: McpToolDef[] = [
         name: "marketing_meta_web_configurar",
         title: "Alterar vínculo da Meta Ads",
         description:
-            "Altera nome, conta de anúncios, empresa, conjunto de dados, sites, Pixel e eventos de um vínculo existente. Envie todos os campos e a revisao lida. Trocar um ativo pausa a transmissão e exige verificar e ativar de novo. Cadastrar, trocar a credencial e revogar só na tela: nunca peça o token na conversa. Exige acesso a todas as filiais.",
+            "Altera nome, conta de anúncios, empresa, conjunto de dados, sites, semSite, Pixel e eventos de um vínculo existente. Envie todos os campos e a revisao lida. Trocar um ativo pausa a transmissão e exige verificar e ativar de novo. Cadastrar, trocar a credencial e revogar só na tela: nunca peça o token na conversa. Exige acesso a todas as filiais.",
         dominio: "marketing",
         risco: "destructive",
         permissoes: ["marketing.configure"],

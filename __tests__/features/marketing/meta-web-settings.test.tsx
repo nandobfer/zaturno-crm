@@ -35,7 +35,7 @@ import { MetaWebTab } from '@/features/marketing/components/meta-web/MetaWebTab'
 
 const em = '2026-12-30T12:00:00.000Z'
 const connection = {
-  id: 'c1', nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencialConfigurada: true, credencialEm: em, sites: [{ id: siteId, nome: 'Loja', ativo: true }], pixel: { modo: 'existente', pixelId: '77777' },
+  id: 'c1', nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencialConfigurada: true, credencialEm: em, sites: [{ id: siteId, nome: 'Loja', ativo: true }], semSite: false, pixel: { modo: 'existente', pixelId: '77777' },
   modo: 'simulacao', ativadaEm: null, atencao: null, verificacao: { em, aprovada: true, itens: [{ chave: 'conta_anuncios', resultado: 'ok' }, { chave: 'empresa', resultado: 'nao_comprovado' }] }, ultimoTeste: null,
   mapeamentos: [{ eventoMeta: 'Lead', eventoId: formId, eventoNome: 'Formulário', ativo: true, formulario: 'form:f1' }], pendencias: [] as string[], revisao: 4, atualizadoEm: em,
 }
@@ -106,7 +106,19 @@ describe('Configurações › Marketing › Meta Ads', () => {
     expect(dialog.getByText(/Enviado como Purchase/)).toBeTruthy()
     fireEvent.click(dialog.getByRole('button', { name: 'Cadastrar vínculo' }))
     await waitFor(() => expect(mocks.create).toHaveBeenCalled())
-    expect(mocks.create.mock.calls[0]![0]).toMatchObject({ contaAnuncios: '55555', siteIds: [], pixel: { modo: 'ausente', pixelId: null }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: formId }, { eventoMeta: 'Purchase', eventoId: saleId }] })
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({ contaAnuncios: '55555', siteIds: [], semSite: true, pixel: { modo: 'ausente', pixelId: null }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: formId }, { eventoMeta: 'Purchase', eventoId: saleId }] })
+  })
+
+  it('com sites, escolhe se recebe os resultados de leads sem site', async () => {
+    render(<MetaWebTab />)
+    expect(screen.getByText('Não recebe')).toBeTruthy()
+    fireEvent.click(button('Editar')!)
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('checkbox', { name: /leads sem site de origem/ }))
+    const save = dialog.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement
+    await waitFor(() => expect(save.disabled).toBe(false))
+    fireEvent.click(save)
+    await waitFor(() => expect(mocks.update.mock.calls[0]![0]).toMatchObject({ id: 'c1', semSite: true }))
   })
 
   it('evento personalizado inválido não é salvo', async () => {

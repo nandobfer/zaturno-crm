@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form"
+import { Checkbox } from "@/components/zaturno/checkbox"
 import { MultiSelect } from "@/components/zaturno/combobox"
 import { RadioGroup } from "@/components/zaturno/radio-group"
 import { TextField } from "@/components/zaturno/text-field"
@@ -24,6 +25,7 @@ interface MetaWebSiteFieldsProps {
 export function MetaWebSiteFields({ form, sites, isLoading }: MetaWebSiteFieldsProps) {
     const { errors } = form.formState
     const pixel = useWatch({ control: form.control, name: "pixel.modo" })
+    const hasSites = useWatch({ control: form.control, name: "siteIds" }).length > 0
     return (
         <>
             <Controller
@@ -42,6 +44,24 @@ export function MetaWebSiteFields({ form, sites, isLoading }: MetaWebSiteFieldsP
                     />
                 )}
             />
+            <AnimatePresence initial={false}>
+                {hasSites && (
+                    <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }}>
+                        <Controller
+                            control={form.control}
+                            name="semSite"
+                            render={({ field }) => (
+                                <Checkbox
+                                    label="Enviar também resultados de leads sem site de origem"
+                                    helperText="Por exemplo, a venda de um lead criado à mão. Só um vínculo pode receber cada evento desses."
+                                    checked={field.value}
+                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                />
+                            )}
+                        />
+                    </motion.div>
+                )}
+            </AnimatePresence>
             <Controller
                 control={form.control}
                 name="pixel.modo"

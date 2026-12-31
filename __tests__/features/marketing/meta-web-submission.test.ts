@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ correct: vi.fn(), register: vi.fn(), finish: vi.fn(), wake: vi.fn(), lead: null as unknown, versions: [] as unknown[] }))
+const mocks = vi.hoisted(() => ({ correct: vi.fn(), register: vi.fn(), finish: vi.fn(), wake: vi.fn(), known: null as unknown, lead: null as unknown, versions: [] as unknown[] }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { findOne: () => ({ lean: async () => mocks.lead }) } }))
 vi.mock('@/lib/db/models/MarketingSubmission', () => ({ MarketingSubmission: {} }))
-vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { findOne: () => ({ lean: async () => ({ _id: 'conhecida', revisao: 1, ocorridaEm: new Date('2026-12-31T12:00:00Z') }) }) } }))
-vi.mock('@/features/marketing/conversions/services/occurrence-service', () => ({ registerOccurrence: mocks.register, correctOccurrenceTime: mocks.correct }))
+vi.mock('@/features/marketing/conversions/services/occurrence-service', () => ({ registerOccurrence: mocks.register, correctOccurrenceTime: mocks.correct, findOccurrence: async () => mocks.known }))
 vi.mock('@/features/marketing/conversions/services/queue', () => ({ finish: mocks.finish, readHeld: async (_: unknown, item: unknown) => item }))
 vi.mock('@/features/marketing/conversions/services/lead-facts', () => ({ loadVersions: async () => mocks.versions }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ recognizes: () => true }))
@@ -25,6 +24,7 @@ const context = { availability: {}, policy: {}, now: new Date('2026-12-31T12:01:
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.known = null
   mocks.lead = { _id: leadId }
   mocks.versions = [rule(siteReference(siteId))]
   mocks.register.mockResolvedValue('registrada')
@@ -39,6 +39,8 @@ describe('identidade', () => {
   })
 })
 
+const known = { _id: 'conhecida', revisao: 1, vigente: true, ocorridaEm: new Date('2026-12-31T12:00:00Z') }
+
 describe('processSubmissionFact', () => {
   it('registra com o horário em que o site aceitou o formulário', async () => {
     const ocorridaEm = new Date('2026-12-31T11:59:00Z')
@@ -50,7 +52,7 @@ describe('processSubmissionFact', () => {
   })
 
   it('origem que chegou depois reavalia os destinos sem contar fato repetido', async () => {
-    mocks.register.mockResolvedValue('duplicada')
+    mocks.known = known
     const result = await processSubmissionFact(submission(), 't', context)
     expect(mocks.wake.mock.calls[0]!.slice(0, 2)).toEqual([companyId, ['conhecida']])
     expect(result).toEqual({ lead: null, outcomes: [] })
@@ -58,10 +60,19 @@ describe('processSubmissionFact', () => {
   })
 
   it('o horário do aceite que chega com a origem corrige o fato já registrado', async () => {
-    mocks.register.mockResolvedValue('duplicada')
+    mocks.known = known
     const ocorridaEm = new Date('2026-12-31T11:58:00Z')
-    await processSubmissionFact(submission({ ocorridaEm }), 't', context)
-    expect(mocks.correct).toHaveBeenCalledWith(companyId, expect.objectContaining({ _id: 'conhecida', revisao: 1 }), ocorridaEm, undefined)
+    const result = await processSubmissionFact(submission({ ocorridaEm }), 't', context)
+    expect(mocks.correct.mock.calls[0]!.slice(0, 3)).toEqual([known, ocorridaEm, mocks.versions])
+    expect(mocks.register).not.toHaveBeenCalled()
+    expect(result).toEqual({ lead: mocks.lead, outcomes: [] })
+  })
+
+  it('o Marketing foi ligado entre o aceite e o recebimento: no horário real nada valia', async () => {
+    mocks.known = known
+    const ocorridaEm = new Date('2026-12-31T11:58:00Z')
+    await processSubmissionFact(submission({ ocorridaEm }), 't', { ...(context as object), availability: { ativadoEm: new Date('2026-12-31T11:59:00Z') } } as never)
+    expect(mocks.correct.mock.calls[0]![2]).toEqual([])
   })
 
   it('sem regra para o site, ou sem lead, encerra a fila sem registrar', async () => {

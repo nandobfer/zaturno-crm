@@ -11,7 +11,7 @@ const API = 'https://crm.test/api/entrada/v1/acme/marketing/sites/site-publico'
 const STORE = 'zaturno:origem:site-publico'
 const GRANT = ['consentimento', { atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1' }]
 
-type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string, options?: { pixel: unknown }) => string; pixelLiberado: (id: string) => { id: string; evento: string } | null; transferir: (url: string) => string } }
+type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string, options?: { pixel: unknown }) => string; pixelLiberado: (id: string, callback: (pair: { id: string; evento: string } | null) => void) => void; transferir: (url: string) => string } }
 const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, never> | null }> = []
 let config: Record<string, unknown>
@@ -20,6 +20,7 @@ let granted = { atribuicao: true, compartilhamento: false }
 let incoming: unknown = null
 let closed = false
 let captureUnauthorized = 0
+let configDown = false
 let native: { push: typeof history.pushState; replace: typeof history.replaceState }
 let listeners: Array<[string, EventListenerOrEventListenerObject, unknown]> = []
 
@@ -59,6 +60,7 @@ beforeEach(() => {
   incoming = null
   closed = false
   captureUnauthorized = 0
+  configDown = false
   localStorage.clear()
   sessionStorage.clear()
   delete win.dataLayer
@@ -74,6 +76,7 @@ beforeEach(() => {
     const path = String(url).replace(API, '')
     requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
     const reply = (status: number, data: unknown) => ({ ok: status < 400, status, json: async () => ({ success: true, data }) })
+    if (path.startsWith('/config') && configDown) throw new Error('fora do ar')
     if (path.startsWith('/config')) return reply(200, { ...config, agora: new Date().toISOString() })
     if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString(), finalidades: granted })
     if (path === '/transferencia/resgatar') return reply(200, { origem: incoming, encerrada: closed || Boolean(incoming) })
@@ -288,6 +291,7 @@ describe('consentimento e origem', () => {
         new Function('envio', code.slice(cut))(envio)
         win.zaturnoMarketing.confirmar('contato', { submissaoId: envio })
         await flush()
+        await flush()
         delete win.fbq
         return { envio, fbq }
       }
@@ -304,6 +308,9 @@ describe('consentimento e origem', () => {
         ['sem escolha', [], () => undefined],
         ['compartilhamento recusado', [GRANT], () => undefined],
         ['revogado entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(['revogar'])],
+        ['revogado no CRM com a página aberta', [both], () => { config.manifestacaoRevogada = true }],
+        ['compartilhamento desligado na empresa com a página aberta', [both], () => { config.compartilhamento = false }],
+        ['CRM sem resposta', [both], () => { configDown = true }],
         ['reduzido entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(GRANT)],
       ])('%s: o Pixel não dispara e o contato chega ao CRM', async (_caso, queue, between) => {
         share()
@@ -313,6 +320,13 @@ describe('consentimento e origem', () => {
         expect(fbq).not.toHaveBeenCalled()
         expect(captures()).toHaveLength(1)
         expect(captures()[0]).toMatchObject({ campos: { nome: 'Maria' } })
+      })
+
+      it('revogado enquanto o CRM responde: não dispara', async () => {
+        share()
+        await load([both])
+        const { fbq } = await run('Lead', () => queueMicrotask(() => win.zaturnoMarketing.push(['revogar'])))
+        expect(fbq).not.toHaveBeenCalled()
       })
     })
   })
