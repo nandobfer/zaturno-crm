@@ -122,17 +122,17 @@ async function seedLink() {
   return { contact, conversation }
 }
 
-/** A primeira chamada que atende à condição falha; as outras seguem de verdade. */
-function failOnce(target: object, method: string, when: (...args: never[]) => boolean = () => true) {
+/** As primeiras chamadas que atendem à condição (`times`) falham; as outras seguem de verdade. `failures` conta as falhas simuladas. */
+function failOnce(target: object, method: string, when: (...args: never[]) => boolean = () => true, times = 1) {
   const real = (target as Record<string, (...args: unknown[]) => unknown>)[method]
   const spy = vi.spyOn(target as never, method as never) as unknown as { mockImplementation: (run: unknown) => unknown; mockRestore: () => void }
-  let failed = false
+  let failed = 0
   spy.mockImplementation(function (this: unknown, ...args: unknown[]) {
-    if (failed || !when(...(args as never[]))) return real.apply(this, args)
-    failed = true
+    if (failed >= times || !when(...(args as never[]))) return real.apply(this, args)
+    failed++
     throw new Error('rede')
   })
-  return spy
+  return Object.assign(spy, { failures: () => failed })
 }
 
 /** O processamento para logo depois de gravar o vínculo, antes da carteira e dos avisos. */
@@ -758,16 +758,15 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     await MarketingMetaReceipt.updateMany({}, { $set: { proximaEm: new Date(1) } })
     mocks.read.mockReset()
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
-    const carteira = () => failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set))
-    // As duas chances do vínculo nesta execução: antes e depois da ficha.
-    const spies = motivo === 'carteira falhou' ? [carteira(), carteira()] : []
+    const carteira = motivo === 'carteira falhou' ? failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set), 2) : null
     try {
       mocks.read.mockImplementation(async () => {
         if (motivo === 'faltou tempo') vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
         return answer('sem arroba')
       })
       await runLeadAdsQueue()
-      for (const spy of spies.reverse()) spy.mockRestore()
+      if (carteira) expect(carteira.failures()).toBe(2)
+      carteira?.mockRestore()
       const waiting = await receiptOf()
       expect(waiting).toMatchObject({ camposPendentes: ['E-mail'], leadgenId: expect.anything(), vinculoContatoId: expect.anything(), soVinculo: true, proximaEm: expect.any(Date) })
       expect(mocks.read).toHaveBeenCalledTimes(1)
@@ -785,10 +784,52 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
       await runLeadAdsQueue()
       expect(mocks.read).toHaveBeenCalledTimes(2)
     } finally {
-      for (const spy of spies) spy.mockRestore()
+      carteira?.mockRestore()
       vi.useRealTimers()
     }
     expect(await receiptOf()).toMatchObject({ camposPendentes: [], leadgenId: null, vinculoContatoId: null, proximaEm: null })
+    expect((await Client.findOne().lean())!.email).toBe('ana@x.co')
+  })
+
+  it.each(['ficha à espera de correção', 'ficha pronta'])('processo que cai logo depois de concluir o vínculo não prende o recebimento (%s)', async (ficha) => {
+    const aguarda = ficha === 'ficha à espera de correção'
+    await seedLink()
+    const fails = fichaFails()
+    const { _id } = await deliver('1')
+    fails.mockRestore()
+    const answer = (email: string) => submission({ ...ANA, cpf: '529.982.247-25', email })
+    mocks.read.mockReset().mockResolvedValue(answer(aguarda ? 'sem arroba' : 'ana@x.co'))
+    const carteira = failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set), 2)
+    await processReceiptById(_id, new Date(Date.now() + 86_400_000))
+    // As duas chances do vínculo nesta vez: antes e depois da ficha.
+    expect(carteira.failures()).toBe(2)
+    carteira.mockRestore()
+    expect(await receiptOf()).toMatchObject({ vinculoContatoId: expect.anything(), soVinculo: aguarda, token: null })
+    expect(mocks.read).toHaveBeenCalledTimes(1)
+
+    // Depois da gravação que tira a marca do vínculo, nada mais deste processo chega ao banco.
+    const real = MarketingMetaReceipt.updateOne
+    let caiu = false
+    const queda = vi.spyOn(MarketingMetaReceipt, 'updateOne').mockImplementation(function (this: unknown, ...args: unknown[]) {
+      if (caiu) throw new Error('processo encerrado')
+      const set = (args[1] as { $set?: { vinculoContatoId?: unknown } }).$set
+      if (set && set.vinculoContatoId === null) caiu = true
+      return (real as (...input: unknown[]) => unknown).apply(this, args)
+    } as never)
+    await processReceiptById(_id, new Date(Date.now() + 2 * 86_400_000)).catch(() => undefined)
+    queda.mockRestore()
+    expect(caiu).toBe(true)
+    expect(await receiptOf()).toMatchObject({ vinculoContatoId: null, soVinculo: false, token: null, proximaEm: null })
+
+    // A reserva já venceu e a fila roda de novo: a Meta só é consultada quando alguém pede.
+    await processReceiptById(_id, new Date(Date.now() + 3 * 86_400_000))
+    expect(mocks.read).toHaveBeenCalledTimes(1)
+    if (!aguarda) return
+    mocks.read.mockResolvedValue(answer('ana@x.co'))
+    await recoverReceipt(ctx, String(_id))
+    await processReceiptById(_id, new Date(Date.now() + 1000))
+    expect(mocks.read).toHaveBeenCalledTimes(2)
+    expect(await receiptOf()).toMatchObject({ camposPendentes: [], leadgenId: null })
     expect((await Client.findOne().lean())!.email).toBe('ana@x.co')
   })
 

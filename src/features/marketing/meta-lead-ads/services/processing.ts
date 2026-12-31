@@ -76,9 +76,10 @@ async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<Rese
 
 /**
  * Conclui a carteira e os avisos do vínculo gravado por este recebimento, se ainda houver tempo para começar. É o ÚNICO
- * lugar que tira a marca, e só com a reserva em mãos: quem a perdeu deixa a marca para o próximo.
+ * lugar que tira a marca, e só com a reserva em mãos: quem a perdeu deixa a marca para o próximo. `junto` = o que muda na
+ * mesma gravação: sem a marca, quem só tinha o vínculo não está em nenhuma fila que solte a reserva depois de uma queda.
  */
-async function settleLink(receipt: IMarketingMetaReceipt, inTime: InTime): Promise<"concluido" | "falhou" | "sem_tempo"> {
+async function settleLink(receipt: IMarketingMetaReceipt, inTime: InTime, junto: Record<string, unknown> = {}): Promise<"concluido" | "falhou" | "sem_tempo"> {
     try {
         const own = { _id: receipt._id, companyId: receipt.companyId, token: receipt.token }
         const vinculoContatoId = (await MarketingMetaReceipt.findOne(own).select("vinculoContatoId").lean())?.vinculoContatoId
@@ -90,7 +91,7 @@ async function settleLink(receipt: IMarketingMetaReceipt, inTime: InTime): Promi
             return "sem_tempo"
         }
         await settleContactLink(ctx, vinculoContatoId)
-        await MarketingMetaReceipt.updateOne({ ...own, vinculoContatoId }, { $set: { vinculoContatoId: null } })
+        await MarketingMetaReceipt.updateOne({ ...own, vinculoContatoId }, { $set: { ...junto, vinculoContatoId: null } })
         return "concluido"
     } catch (error) {
         loggerFor({ companyId: String(receipt.companyId), module: "marketing" }).error(
@@ -112,12 +113,13 @@ async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"], inTi
     const livre = { _id: id, vinculoContatoId: { $ne: null }, $or: [{ token: null }, { proximaEm: { $lte: now } }] }
     const receipt = await reserve(atrasado ? livre : due, now)
     if (!receipt) return "vazia"
-    const settled = await settleLink(receipt, inTime)
+    const esperaMeta = atrasado && receipt.leadgenId && !receipt.soVinculo
+    const settled = await settleLink(receipt, inTime, { token: null, soVinculo: false, ...(esperaMeta ? receipt.antes : { proximaEm: null }) })
     if (settled === "sem_tempo") {
         await giveBack(receipt)
         return "devolvido"
     }
-    await release(receipt, atrasado && receipt.leadgenId && !receipt.soVinculo ? receipt.antes : settled === "concluido" ? { soVinculo: false } : { proximaEm: nextAttempt(receipt.tentativas, now) })
+    if (settled === "falhou") await release(receipt, esperaMeta ? receipt.antes : { proximaEm: nextAttempt(receipt.tentativas, now) })
     return "feito"
 }
 
