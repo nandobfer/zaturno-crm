@@ -1,6 +1,7 @@
 "use client"
 
 import { ChevronRight } from "lucide-react"
+import { DELIVERY_STATUS_LABELS } from "../../conversions/constants"
 import type { ConversionDto } from "../../conversions/types"
 import { ConversionStatus, formatMoney, formatWhen } from "./ConversionStatus"
 
@@ -15,6 +16,11 @@ export function ConversionHistoryItem({ conversion, onOpen }: { conversion: Conv
                 <span className="block text-xs text-muted-foreground">
                     {conversion.origemFato} · {formatWhen(conversion.ocorridaEm)}
                 </span>
+                {conversion.destinos.map((item) => (
+                    <span key={item.id} className="block text-xs text-muted-foreground wrap-anywhere">
+                        {item.conexaoNome}: {DELIVERY_STATUS_LABELS[item.situacao]}
+                    </span>
+                ))}
             </span>
             <span className="flex shrink-0 flex-col items-end gap-1">
                 {valor && <span className="text-sm font-medium tabular-nums">{valor}</span>}

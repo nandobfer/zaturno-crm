@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -10,6 +10,12 @@ export type OriginAbsence = (typeof ORIGIN_ABSENCES)[number]
 const CONVERSION_RESULTS = ["simulado", "bloqueado", "duplicado", "falha"] as const
 type ConversionResult = (typeof CONVERSION_RESULTS)[number]
 type ConversionOutcome = Exclude<ConversionResult, "duplicado">
+/** Meta Ads — WhatsApp (ZC-100): categorias fixas. */
+type MetaOutcome = "aceito" | "simulado" | "aguardando" | "bloqueado" | "expirado" | "incerto" | "falha"
+const META_OUTCOMES: readonly MetaOutcome[] = ["aceito", "simulado", "aguardando", "bloqueado", "expirado", "incerto", "falha"]
+const META_BLOCKS = ["comprovacao", "autorizacao", "vinculo", "origem", "evidencia", "duplicidade", "configuracao"] as const
+type MetaBlock = (typeof META_BLOCKS)[number]
+type MetaHttp = "aceito" | "falha" | "incerto"
 /** Formulários dos sites (ZC-94): categorias fixas, sem site, campo ou empresa. */
 const FORM_RESULTS = ["nova", "reaproveitada", "pendente", "bloqueada"] as const
 export type FormResult = (typeof FORM_RESULTS)[number]
@@ -37,6 +43,37 @@ export class Metrics {
     private readonly conversionFacts = new Map<ConversionResult, number>()
     private readonly conversionAttempts = new Map<ConversionOutcome, number>()
     private readonly conversionDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    private readonly meta = new Map<string, number>()
+    private readonly metaDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    /** `series` = nome e rótulos já montados com categorias fixas. */
+    countMeta(series: string): void {
+        this.meta.set(series, (this.meta.get(series) ?? 0) + 1)
+    }
+
+    observeMetaDelay(seconds: number): void {
+        this.metaDelay.count++
+        this.metaDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.metaDelay.buckets[i]++
+        })
+    }
+
+    private renderMeta(): string[] {
+        const lines: string[] = []
+        for (const name of ["fatos", "bloqueios", "tentativas", "http"]) {
+            const metric = `zaturno_ads_meta_whatsapp_${name}_total`
+            lines.push(`# TYPE ${metric} counter`)
+            for (const [series, count] of this.meta) if (series.startsWith(`${name}{`)) lines.push(`${metric}${series.slice(name.length)} ${count}`)
+        }
+        lines.push("# TYPE zaturno_ads_meta_whatsapp_aceitos_total counter", `zaturno_ads_meta_whatsapp_aceitos_total ${this.meta.get("aceitos") ?? 0}`)
+        const delay = "zaturno_ads_meta_whatsapp_atraso_seconds"
+        lines.push(`# TYPE ${delay} histogram`)
+        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.metaDelay.buckets[i]}`))
+        lines.push(`${delay}_bucket{le="+Inf"} ${this.metaDelay.count}`, `${delay}_sum ${this.metaDelay.sum}`, `${delay}_count ${this.metaDelay.count}`)
+        return lines
+    }
 
     countConversionFact(result: ConversionResult): void {
         this.conversionFacts.set(result, (this.conversionFacts.get(result) ?? 0) + 1)
@@ -124,6 +161,7 @@ export class Metrics {
         lines.push(`# TYPE ${delay} histogram`)
         DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.conversionDelay.buckets[i]}`))
         lines.push(`${delay}_bucket{le="+Inf"} ${this.conversionDelay.count}`, `${delay}_sum ${this.conversionDelay.sum}`, `${delay}_count ${this.conversionDelay.count}`)
+        lines.push(...this.renderMeta())
         lines.push(...this.renderForms())
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
@@ -198,6 +236,64 @@ export function observeConversionAttempt(outcome: ConversionOutcome): void {
 /** Fato comercial repetido (voltar à coluna, por exemplo) que já tinha ocorrência. */
 export function observeDuplicatedFact(): void {
     measured((metrics) => metrics.countConversionFact("duplicado"))
+}
+
+const BLOCK_OF: Record<string, MetaBlock> = {
+    sem_comprovacao: "comprovacao",
+    outro_canal: "comprovacao",
+    mensagem_divergente: "comprovacao",
+    contato_nao_identificado: "autorizacao",
+    atribuicao_ausente: "autorizacao",
+    compartilhamento_ausente: "autorizacao",
+    autorizacao_em_conflito: "autorizacao",
+    autorizacao_encerrada: "autorizacao",
+    autorizacao_expirada: "autorizacao",
+    vinculo_inconclusivo: "vinculo",
+    conta_divergente: "vinculo",
+    numero_divergente: "vinculo",
+    anunciante_nao_comprovado: "vinculo",
+    anunciante_divergente: "vinculo",
+    numero_indisponivel: "vinculo",
+    canal_incompativel: "origem",
+    origem_incompativel: "origem",
+    clique_ausente: "origem",
+    interacao_divergente: "origem",
+    evidencia_indisponivel: "evidencia",
+    ja_transmitido: "duplicidade",
+    revisao_transmitida: "duplicidade",
+    resultado_incerto: "duplicidade",
+}
+const metaOutcome = (situacao: string) => META_OUTCOMES.find((item) => item === situacao) ?? null
+
+/** ZC-100: o marco no fim de uma transmissão. "Aguardando" é um estado de passagem e não entra; duração desconhecida é `null`. */
+export function observeMetaFact(situacao: string, happenedAt: Date, seconds: number | null): void {
+    const outcome = metaOutcome(situacao)
+    if (!outcome || outcome === "aguardando") return
+    measured((metrics) => {
+        metrics.countMeta(`fatos{resultado="${outcome}"}`)
+        if (seconds !== null) metrics.observe("ads_meta_whatsapp", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
+        metrics.observeMetaDelay(secondsSince(happenedAt))
+    })
+}
+
+/** ZC-100: o primeiro aceite de um resultado, mesmo que a primeira conclusão dele tenha sido outra. */
+export function observeMetaAcceptance(): void {
+    measured((metrics) => metrics.countMeta("aceitos"))
+}
+
+export function observeMetaBlocks(impediments: readonly string[]): void {
+    measured((metrics) => {
+        for (const block of new Set(impediments.map((item) => BLOCK_OF[item] ?? "configuracao"))) metrics.countMeta(`bloqueios{categoria="${block}"}`)
+    })
+}
+
+export function observeMetaAttempt(modo: "simulacao" | "validacao_externa" | "transmissao", situacao: string): void {
+    const outcome = metaOutcome(situacao) ?? (situacao === "pendente" ? "falha" : situacao === "validado" ? "aceito" : null)
+    if (outcome && outcome !== "aguardando") measured((metrics) => metrics.countMeta(`tentativas{modo="${modo}",resultado="${outcome}"}`))
+}
+
+export function observeMetaHttp(result: MetaHttp): void {
+    measured((metrics) => metrics.countMeta(`http{resultado="${result}"}`))
 }
 
 /** ZC-94: envio único aceito e gravado. Repetição e teste não contam. */

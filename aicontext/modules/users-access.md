@@ -197,7 +197,8 @@ Arquivos: `src/auth.ts` (NextAuth com configuração montada por requisição), 
     entra em `/inicio`, que leva ao CRM criado. Celular fica para o "Meu perfil". Auditoria `CRIAR` do usuário
     com `origem: autocadastro`, `empresas` e o `aceiteTermos`, nunca a senha.
 - **Sair encerra todas as sessões (ZC-71)**: a sessão leva a `sessionVersion` do perfil; sair a incrementa (só se a
-  versão do token ainda vale) e as sessões antigas deixam de valer na próxima requisição.
+  versão do token ainda vale) e as sessões antigas deixam de valer na próxima requisição. Cada login leva também uma
+  identidade própria (`sid` no JWT, `session.user.loginId`), que distingue dois navegadores da mesma conta.
 - **Primeiro login com Google** (`findOrCreateGoogleAccount`): só com `email_verified` do Google
   (senão `GoogleSignInFailed`, sem procurar nem criar conta); e-mail já cadastrado e ativo entra na
   conta existente; desativado não entra; e-mail novo cria a conta **sem senha** com o perfil padrão, sem empresa e

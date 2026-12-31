@@ -24,12 +24,17 @@ export function assertMarketing(ctx: CompanyContext, ...keys: PermissionKey[]): 
 
 export const assertCanReadSettings = (ctx: CompanyContext) => assertMarketing(ctx, "marketing.view", "marketing.configure")
 
-export async function assertCanConfigureMarketing(ctx: CompanyContext): Promise<void> {
-    assertMarketing(ctx, "marketing.configure")
-    const scope = await ctx.scope("marketing.configure")
+async function assertCompanyWide(ctx: CompanyContext, key: PermissionKey, message: string): Promise<void> {
+    assertMarketing(ctx, key)
+    const scope = await ctx.scope(key)
     const filial = scope.allowed ? scope.dimensions.filial : undefined
-    if (!scope.allowed || (filial && filial.kind !== "global")) throw new DomainError(403, "Configurar o Marketing exige acesso a todas as filiais da empresa", "MARKETING_SCOPE")
+    if (!scope.allowed || (filial && filial.kind !== "global")) throw new DomainError(403, message, "MARKETING_SCOPE")
 }
+
+export const assertCanConfigureMarketing = (ctx: CompanyContext) => assertCompanyWide(ctx, "marketing.configure", "Configurar o Marketing exige acesso a todas as filiais da empresa")
+
+/** Ligar, pausar e testar os envios vale para a empresa inteira (ZC-100). */
+export const assertCanManageSends = (ctx: CompanyContext) => assertCompanyWide(ctx, "marketing.manage_sends", "Gerir os envios publicitários exige acesso a todas as filiais da empresa")
 
 export async function findMarketingContact(ctx: CompanyContext, contactId: string): Promise<IContact> {
     const notFound = () => new DomainError(404, "Contato não encontrado")

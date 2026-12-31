@@ -9,6 +9,7 @@ import { loggerFor } from "@/lib/logger"
 import { getCompanyPlanContext } from "@/features/company-plan/services/company-plan-service"
 import { planLimitOf } from "@/features/company-plan/utils/resolve"
 import { CONSENT_PURPOSE_LABELS, CONSENT_PURPOSES, MARKETING_UNAVAILABLE_MESSAGE, type ConsentPurpose } from "../constants"
+import { awaitDepartures } from "../conversions/services/meta-departure"
 import type { MarketingSettingsPatch } from "../schemas"
 import type { MarketingConsentTextDto, MarketingSettingsDto } from "../types"
 import { assertCanConfigureMarketing, assertCanReadSettings } from "./access"
@@ -17,7 +18,7 @@ import { getRetentionPolicy } from "./policy-service"
 
 /** Marketing da empresa (ZC-93): nasce desligado; ligar exige plano e o texto de cada finalidade habilitada. */
 
-const DEFAULTS: Omit<IMarketingSettings, "_id" | "companyId"> = { ativo: false, ativadoEm: null, finalidades: ["atribuicao"], textos: [], versao: 0, updatedBy: null, updatedAt: null }
+const DEFAULTS: Omit<IMarketingSettings, "_id" | "companyId"> = { ativo: false, ativadoEm: null, finalidades: ["atribuicao"], textos: [], versao: 0, usos: 0, updatedBy: null, updatedAt: null }
 
 export async function loadMarketingSettings(companyId: string): Promise<Omit<IMarketingSettings, "_id" | "companyId">> {
     await dbConnect()
@@ -114,6 +115,8 @@ export async function updateMarketingSettings(ctx: CompanyContext, patch: Market
     }
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "MarketingConfiguracao", entidadeId: ctx.companyId, acao: "ATUALIZAR", antes: auditView(before), depois: auditView(next) })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ ativo: next.ativo }, "[marketing] Configuração alterada")
+    // Desligar só conclui depois das chamadas à Meta já autorizadas.
+    if (!next.ativo || !next.finalidades.includes("compartilhamento")) await awaitDepartures(new Types.ObjectId(ctx.companyId))
     await publishMarketingUpdated(ctx.companyId)
     return toDto(ctx.companyId)
 }

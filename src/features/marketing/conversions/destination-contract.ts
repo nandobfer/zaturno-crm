@@ -5,16 +5,15 @@ import type { ConversionFact, DeliveryStatus, ExternalAdjustment, Impediment } f
  * Contrato dos destinos de conversão (ZC-95), usado por Google Ads (E05), Meta sites e CRM (E06), Click-to-WhatsApp
  * (E07) e Conversion Leads (E10). Independente de provedor; mudança incompatível sobe `CONTRACT_VERSION`.
  *
- * `delivery-request.ts` monta o pedido e cada destino implementa `DestinationConnector`.
- * Nesta entrega só existe o avaliador local (`LOCAL_CONNECTOR`). `validacao_externa` e `transmissao` estão
- * previstos e NÃO são aceitos por nenhum caminho: conectar uma plataforma no futuro não transmite simulações antigas,
- * porque o modo faz parte da chave do processamento.
+ * `delivery-request.ts` monta o pedido e cada destino implementa `DestinationConnector`: o avaliador local
+ * (`LOCAL_CONNECTOR`) e a Meta Ads — WhatsApp (`destinations/meta-whatsapp`). O modo faz parte da chave do processamento:
+ * ativar uma plataforma não transmite simulações antigas. Versão 2: `origem` separa o caminho do registro no CRM do canal
+ * comprovado da conversão.
  */
-export const CONTRACT_VERSION = 1
+export const CONTRACT_VERSION = 2
 
 export const DELIVERY_MODES = ["simulacao", "validacao_externa", "transmissao"] as const
 export type DeliveryMode = (typeof DELIVERY_MODES)[number]
-export const AVAILABLE_MODES = ["simulacao"] as const satisfies readonly DeliveryMode[]
 
 /** Resultados positivos de cada modo. Na transmissão: enviado à plataforma, aceito, processado e atribuído a um anúncio. */
 export const MODE_RESULTS = {
@@ -45,8 +44,11 @@ export interface ConversionEnvelope {
     momento: { ocorridaEm: Date; fuso: "America/Sao_Paulo" }
     valor: { total: number; moeda: string } | null
     destino: DestinationRef
-    /** Canal de aquisição ≠ canal em que a conversão aconteceu. As evidências ficam só no servidor, por referência. */
-    origem: { interacaoId: string | null; canalConversao: string }
+    /**
+     * `caminhoRegistro` é como o fato entrou no CRM (arrastar, card…); `canalConversao`, onde ele comprovadamente
+     * aconteceu (`null` = sem comprovação). As evidências ficam só no servidor, por referência.
+     */
+    origem: { interacaoId: string | null; caminhoRegistro: string; canalConversao: "whatsapp" | null }
     ajuste: { tipo: ExternalAdjustment; revisaoAnterior: number | null }
 }
 
@@ -143,11 +145,12 @@ export type CompletedOutcome<Mode extends DeliveryMode = DeliveryMode> = Mode ex
 /** `incerto`: a plataforma pode ter recebido. O conector precisa conferir antes de repetir. */
 export type DestinationOutcome<Mode extends DeliveryMode = DeliveryMode> =
     | CompletedOutcome<Mode>
+    | { tipo: "suspenso"; situacao: "aguardando" | "expirado"; impedimentos: Impediment[] }
     | { tipo: "aguardar"; motivo: string }
-    | { tipo: "falha"; definitiva: boolean; motivo: string }
+    | { tipo: "falha"; definitiva: boolean; motivo: string; esperarMs?: number | null }
     | { tipo: "incerto"; motivo: string }
 
-/** Único destino disponível: não chama nenhuma plataforma. */
+/** Avaliador local: não chama nenhuma plataforma. */
 export const LOCAL_CONNECTOR: DestinationConnector<"simulacao", CompletedOutcome<"simulacao">> = {
     destino: LOCAL_DESTINATION,
     modo: "simulacao",

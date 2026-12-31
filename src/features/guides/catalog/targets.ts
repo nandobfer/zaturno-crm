@@ -45,6 +45,7 @@ const MARKETING = "/{empresa}/configuracoes/marketing"
 const MARKETING_SITES = "/{empresa}/configuracoes/marketing/sites"
 const MARKETING_LINKS = "/{empresa}/configuracoes/marketing/links"
 const MARKETING_CONVERSIONS = "/{empresa}/configuracoes/marketing/conversoes"
+const MARKETING_META = "/{empresa}/configuracoes/marketing/meta-whatsapp"
 const MARKETING_POLICY = "/administracao/integracoes/{id}"
 const AI_COSTS = "/administracao/integracoes/ia/custos"
 
@@ -145,6 +146,8 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "marketing.finalidades", rota: MARKETING, caminho: "Configurações › Marketing › Geral › finalidades e textos de autorização", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.eventos", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › eventos comerciais", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.evento-novo", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › botão Novo evento", permissoes: ["marketing.configure"] },
+    { id: "marketing.meta-vinculos", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › vínculos", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-novo", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › botão Novo vínculo", permissoes: ["marketing.configure"] },
     { id: "marketing.sites", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › lista de sites", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.site-novo", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › botão Novo site", permissoes: ["marketing.configure"] },
     { id: "marketing.link-gerador", rota: MARKETING_LINKS, caminho: "Configurações › Marketing › Gerador de links › parâmetros e prévia", permissoes: ["marketing.view", "marketing.configure"] },

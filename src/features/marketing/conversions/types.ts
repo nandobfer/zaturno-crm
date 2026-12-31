@@ -1,4 +1,5 @@
 import type { ConversionFact, DefinitionStatus, DeliveryStatus, ExternalAdjustment, Impediment, ReferenceKind, RevisionKind, RevisionReason } from "./constants"
+import type { ConversionDestinationDto } from "./destinations/meta-whatsapp/types"
 
 export interface ConversionEventDto {
     id: string
@@ -63,6 +64,8 @@ export interface ConversionDto {
     situacao: DeliveryStatus
     impedimentos: Array<{ codigo: Impediment; texto: string }>
     revisao: number
+    /** Situação em cada destino externo (ZC-100); a de cima é a da avaliação local. */
+    destinos: ConversionDestinationDto[]
 }
 
 export interface ConversionListDto {
@@ -88,6 +91,8 @@ export interface ConversionAttemptDto {
     revisao: number
     resultado: DeliveryStatus
     em: string
+    /** Igual ao `id` do destino, quando é de um destino externo. */
+    processamentoId: string
 }
 
 export interface ConversionDetailDto extends ConversionDto {

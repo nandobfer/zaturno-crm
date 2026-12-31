@@ -36,9 +36,9 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Configurações › Marketing › Conversões', () => {
-  it('avisa que é simulação e mostra o evento com o mapeamento a corrigir', () => {
+  it('avisa quando há envio e mostra o evento com o mapeamento a corrigir', () => {
     render(<MarketingConversionsTab />)
-    expect(screen.getByText('Simulação local: nenhum dado é enviado às plataformas de anúncios.')).toBeTruthy()
+    expect(screen.getByText('A avaliação é feita no CRM. Só há envio nos destinos que a empresa ativou.')).toBeTruthy()
     const card = within(screen.getByRole('article', { name: 'Lead bom' }))
     expect(card.getByText('Requer atenção')).toBeTruthy()
     expect(card.getByRole('button', { name: 'Corrigir mapeamento' })).toBeTruthy()

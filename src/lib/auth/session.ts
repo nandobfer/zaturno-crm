@@ -10,3 +10,8 @@ export async function getSessionAuthId(): Promise<string | null> {
     const id = session?.user?.id
     return typeof id === "string" && id ? id : null
 }
+
+/** Identidade deste login: distingue duas sessões abertas da mesma conta. `null` em sessões de antes da ZC-100. */
+export async function getSessionLoginId(): Promise<string | null> {
+    return (await auth())?.user?.loginId ?? null
+}

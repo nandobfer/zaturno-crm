@@ -16,9 +16,12 @@ import { assertMarketing } from "../../services/access"
 import { visibleInteractions } from "../../services/journey-query"
 import { ATTEMPT_PATHS, CONVERSION_PATHS, getRetentionPolicy } from "../../services/policy-service"
 import { activeConditions, isExpired, type RetentionPolicy } from "../../utils/expiration"
-import { IMPEDIMENT_LABELS, type Impediment } from "../constants"
+import { IMPEDIMENT_LABELS, type DeliveryStatus, type Impediment } from "../constants"
+import { guided } from "../destinations/meta-whatsapp/guidance"
+import type { ConversionDestinationDto } from "../destinations/meta-whatsapp/types"
 import type { ConversionAttemptDto, ConversionDetailDto, ConversionDto, ConversionListDto, ConversionRevisionDto } from "../types"
 import { factOrigin } from "../utils/rule-summary"
+import { loadDestinations } from "./conversion-destinations"
 
 /** Histórico de conversões da oportunidade: o que venceu ou perdeu a autorização some aqui, mesmo antes da limpeza. */
 
@@ -51,11 +54,13 @@ export async function openLead(ctx: CompanyContext, leadId: string): Promise<{ l
 export const impedimentDtos = (codes: readonly Impediment[]) => codes.map((codigo) => ({ codigo, texto: IMPEDIMENT_LABELS[codigo] }))
 export const money = (source: { valor: number | null; moeda: string | null }, { valores }: CommercialAccess) => (valores ? { valor: source.valor, moeda: source.moeda } : {})
 
+const UNSENT: readonly DeliveryStatus[] = ["pendente", "aguardando", "simulado"]
+
 /** A autorização usada ainda vale? */
 const authorized = (doc: IMarketingConversion, policy: RetentionPolicy, now: Date) =>
     doc.autorizacoes.filter((item) => !isExpired(policy, "validadeAutorizacao", { marco: item.manifestadaEm, venceEm: item.validaAte, versao: item.politicaVersao }, now))
 
-function toDto(doc: IMarketingConversion, access: CommercialAccess, policy: RetentionPolicy, now: Date): ConversionDto {
+function toDto(doc: IMarketingConversion, access: CommercialAccess, policy: RetentionPolicy, now: Date, destinos: ConversionDestinationDto[] = []): ConversionDto {
     const lapsed = doc.vigente && authorized(doc, policy, now).length < doc.autorizacoes.length
     const impedimentos: Impediment[] = lapsed ? [...new Set<Impediment>([...doc.impedimentos, "autorizacao_expirada"])] : doc.impedimentos
     return {
@@ -69,6 +74,8 @@ function toDto(doc: IMarketingConversion, access: CommercialAccess, policy: Rete
         situacao: lapsed ? "bloqueado" : doc.situacao,
         impedimentos: impedimentDtos(impedimentos),
         revisao: doc.revisao,
+        // Autorização vencida: o que ainda não saiu já não pode sair, mesmo antes da próxima avaliação.
+        destinos: lapsed ? destinos.map((item) => (UNSENT.includes(item.situacao) ? { ...item, situacao: "bloqueado", impedimentos: guided(["autorizacao_expirada"]) } : item)) : destinos,
     }
 }
 
@@ -88,7 +95,8 @@ export async function listLeadConversions(ctx: CompanyContext, leadId: string, {
         MarketingConversion.find(where).sort({ ocorridaEm: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean() as Promise<IMarketingConversion[]>,
         MarketingConversion.countDocuments(where),
     ])
-    return { itens: docs.map((doc) => toDto(doc, access, policy, now)), page, limit, total }
+    const destinos = await loadDestinations(docs)
+    return { itens: docs.map((doc) => toDto(doc, access, policy, now, destinos.get(String(doc._id)))), page, limit, total }
 }
 
 export const interactionLabel = ({ classificacao, campanha }: Pick<IMarketingInteraction, "classificacao" | "campanha">) => `${ORIGIN_LABELS[classificacao]}${campanha?.nome ? ` · ${campanha.nome}` : ""}`
@@ -109,24 +117,30 @@ const revisionDto = (doc: IMarketingConversionRevision, access: CommercialAccess
     ajusteExterno: doc.ajusteExterno,
 })
 
-const attemptDto = (doc: IMarketingConversionAttempt): ConversionAttemptDto => ({ numero: doc.numero, revisao: doc.revisao, resultado: doc.resultado, em: doc.em.toISOString() })
+const attemptDto = (doc: IMarketingConversionAttempt): ConversionAttemptDto => ({ numero: doc.numero, revisao: doc.revisao, resultado: doc.resultado, em: doc.em.toISOString(), processamentoId: String(doc.deliveryId) })
 
-export async function getLeadConversion(ctx: CompanyContext, leadId: string, conversionId: string, now = new Date()): Promise<ConversionDetailDto> {
+export async function findVisibleConversion(ctx: CompanyContext, leadId: string, conversionId: string, now: Date) {
     const { lead, access } = await openLead(ctx, leadId)
     const notFound = () => new DomainError(404, "Conversão não encontrada")
     if (!Types.ObjectId.isValid(conversionId)) throw notFound()
     const policy = await getRetentionPolicy()
     const doc = (await MarketingConversion.findOne({ ...(await visibleConversions(ctx, lead, access, policy, now)), _id: new Types.ObjectId(conversionId) }).lean()) as IMarketingConversion | null
     if (!doc) throw notFound()
+    return { lead, access, policy, conversion: doc }
+}
+
+export async function getLeadConversion(ctx: CompanyContext, leadId: string, conversionId: string, now = new Date()): Promise<ConversionDetailDto> {
+    const { access, policy, conversion: doc } = await findVisibleConversion(ctx, leadId, conversionId, now)
     const own = { companyId: doc.companyId, conversionId: doc._id }
-    const [revisoes, tentativas, delivery, origemPublicitaria] = await Promise.all([
+    const [revisoes, tentativas, delivery, origemPublicitaria, destinos] = await Promise.all([
         MarketingConversionRevision.find(own).sort({ numero: -1 }).lean() as Promise<IMarketingConversionRevision[]>,
         MarketingConversionAttempt.find({ ...own, $and: activeConditions(policy, "retencaoEvidencias", ATTEMPT_PATHS, now) }).sort({ em: -1, _id: -1 }).limit(MAX_ATTEMPTS).lean() as Promise<IMarketingConversionAttempt[]>,
-        MarketingConversionDelivery.findOne({ ...own, revisao: doc.revisao, "marketing.estado": "pendente" }).lean() as Promise<IMarketingConversionDelivery | null>,
+        MarketingConversionDelivery.findOne({ ...own, revisao: doc.revisao, conexaoId: null, "marketing.estado": "pendente" }).lean() as Promise<IMarketingConversionDelivery | null>,
         advertisingOrigin(doc, policy, now),
+        loadDestinations([doc]),
     ])
     return {
-        ...toDto(doc, access, policy, now),
+        ...toDto(doc, access, policy, now, destinos.get(String(doc._id))),
         origemPublicitaria,
         revisoes: revisoes.map((item) => revisionDto(item, access)),
         tentativas: tentativas.map(attemptDto),
