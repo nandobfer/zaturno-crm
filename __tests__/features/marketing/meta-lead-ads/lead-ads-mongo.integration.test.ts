@@ -138,6 +138,18 @@ function failOnce(target: object, method: string, when: (...args: never[]) => bo
 /** O processamento para logo depois de gravar o vínculo, antes da carteira e dos avisos. */
 const fichaFails = () => failOnce(MarketingMetaReceipt, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update.$set && 'fichaPendente' in update.$set && !('estado' in update.$set)))
 
+/** Recebimento com a ficha pronta e sem dados da Meta: só falta concluir o vínculo, já vencido. */
+async function stopReady() {
+  const spy = failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set))
+  const { _id } = await deliver('1')
+  spy.mockRestore()
+  const stopped = (await MarketingMetaReceipt.findByIdAndUpdate(_id, { $set: { proximaEm: new Date(1) } }, { returnDocument: 'after' }).lean())!
+  expect([stopped.leadgenId, Boolean(stopped.vinculoContatoId)]).toEqual([null, true])
+  return stopped
+}
+
+const cloneReceipts = (receipt: object, total: number) => MarketingMetaReceipt.collection.insertMany(Array.from({ length: total }, (_, i) => ({ ...receipt, _id: new Types.ObjectId(), chave: `copia-${i}` })) as never)
+
 /** O que a equipe vê do vínculo: a pílula da conversa, o evento do lead e o aviso da conversa já com o cliente. */
 async function linkTrace(conversation: Types.ObjectId, leadId: Types.ObjectId | null) {
   const { clientId } = (await Conversation.findById(conversation).lean())!
@@ -536,10 +548,7 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     expect(await MarketingMetaReceipt.findById(stopped._id).lean()).toMatchObject({ vinculoContatoId: null, proximaEm: null, leadgenId: null })
   })
 
-  it.each([
-    ['ficha pronta', 1],
-    ['à espera da Meta', 2],
-  ])('Meta lenta e formulários novos ocupando todo o tempo da fila não deixam o vínculo sem vez (%s)', async (momento, rodadas) => {
+  it.each(['ficha pronta', 'à espera da Meta'])('Meta lenta e formulários novos ocupando todo o tempo da fila não deixam o vínculo sem vez (%s)', async (momento) => {
     const { conversation } = await seedLink()
     const spy = momento === 'ficha pronta' ? failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set)) : fichaFails()
     const stopped = await deliver('1')
@@ -556,13 +565,51 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
         vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
         return submission({ full_name: 'Bia', phone: '41988887777' })
       })
-      for (let i = 0; i < rodadas; i++) expect(await runLeadAdsQueue()).toBe(1)
+      for (let i = 0; i < 2; i++) expect(await runLeadAdsQueue()).toBe(1)
     } finally {
       vi.useRealTimers()
     }
     expect(await MarketingMetaReceipt.countDocuments({ leadId: null })).toBeGreaterThan(0)
     expect((await MarketingMetaReceipt.findById(stopped._id).lean())!.vinculoContatoId).toBeNull()
     expect((await Client.findOne().lean())!.vendedorId).toEqual((await Conversation.findById(conversation).lean())!.responsavelId)
+  })
+
+  it('fila só de vínculos: cada execução respeita o limite', async () => {
+    await seedLink()
+    const { _id, ...stopped } = await stopReady()
+    await cloneReceipts(stopped, LEAD_ADS.lote + 9)
+    const left = () => MarketingMetaReceipt.countDocuments({ vinculoContatoId: { $ne: null } })
+    expect(await runLeadAdsQueue()).toBe(0)
+    expect(await left()).toBe(10)
+    await runLeadAdsQueue()
+    expect(await left()).toBe(0)
+    expect((await MarketingMetaReceipt.findById(_id).lean())!.proximaEm).toBeNull()
+  })
+
+  it('vínculo lento não deixa começar uma consulta fora do prazo, nem deixa o formulário novo sem vez', async () => {
+    await seedLink()
+    const stopped = await stopReady()
+    // Dois de cada: sobra trabalho dos dois lados, seja de quem for a vez.
+    await cloneReceipts(stopped, 1)
+    for (const id of ['2', '3']) await notify(id)
+    mocks.read.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
+    const slow = () => vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
+    const units = async () => [await MarketingMetaReceipt.countDocuments({ leadId: stopped.leadId, vinculoContatoId: null }), mocks.read.mock.calls.length]
+    try {
+      mocks.company.mockImplementation(async (call: { event: string }) => (call.event === 'conversation-updated' ? void slow() : undefined))
+      mocks.read.mockImplementation(async () => {
+        slow()
+        return submission({ full_name: 'Bia', phone: '41988887777' })
+      })
+      await runLeadAdsQueue()
+      const [links, reads] = await units()
+      expect(links + reads).toBe(1)
+      await runLeadAdsQueue()
+      expect(await units()).toEqual([1, 1])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([

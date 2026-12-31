@@ -306,18 +306,32 @@ export async function expireReceipts(now = new Date()): Promise<number> {
 
 let running: Promise<number> | null = null
 
+/** Vínculos e recebimentos se alternam, também entre execuções: um só, lento, pode gastar o tempo todo de uma delas. */
+let vezDoVinculo = true
+
+/** Cada fila tem o seu limite por execução, e nada começa depois do prazo. */
 async function drain(): Promise<number> {
     await dbConnect()
     const deadline = Date.now() + LEAD_ADS.orcamentoMs
+    let links = 0
     let done = 0
-    while (done < LEAD_ADS.lote && Date.now() < deadline) {
-        // Um de cada: a consulta à Meta pode gastar o tempo todo da execução, e o vínculo não pode depender do que sobrar.
-        const linked = await settleNextLink(new Date())
-        const receipt = await claim(new Date())
-        if (!receipt && !linked) break
-        if (!receipt) continue
-        await processReceipt(receipt, new Date())
-        done += 1
+    // Duas vezes seguidas sem trabalho: as duas filas acabaram ou chegaram ao limite.
+    for (let idle = 0; idle < 2 && Date.now() < deadline; ) {
+        const linkTurn = vezDoVinculo
+        vezDoVinculo = !vezDoVinculo
+        let worked = false
+        if (linkTurn) {
+            worked = links < LEAD_ADS.lote && (await settleNextLink(new Date()))
+            if (worked) links += 1
+        } else {
+            const receipt = done < LEAD_ADS.lote ? await claim(new Date()) : null
+            if (receipt) {
+                await processReceipt(receipt, new Date())
+                done += 1
+                worked = true
+            }
+        }
+        idle = worked ? 0 : idle + 1
     }
     return done
 }
