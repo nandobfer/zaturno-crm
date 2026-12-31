@@ -581,7 +581,8 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
         vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
         return submission({ full_name: 'Bia', phone: '41988887777' })
       })
-      for (let i = 0; i < 2; i++) expect(await runLeadAdsQueue()).toBe(1)
+      // À espera da Meta: um novo, a retomada (que termina fora do prazo) e, na seguinte, o vínculo dela.
+      for (let i = 0; i < (momento === 'ficha pronta' ? 2 : 3); i++) expect(await runLeadAdsQueue()).toBe(1)
     } finally {
       vi.useRealTimers()
     }
@@ -696,6 +697,94 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     mocks.read.mockRejectedValueOnce(new Error('rede'))
     await processReceiptById(stopped._id, stopped.proximaEm!)
     expect(await receiptOf()).toMatchObject({ vinculoContatoId: null, leadgenId: expect.anything(), proximaEm: expect.any(Date) })
+  })
+
+  it.each(['retomada', 'primeira tentativa', 'Meta com falha', 'erro inesperado'])('consulta que termina depois do prazo não começa a carteira nem os avisos (%s): o vínculo segue agendado', async (momento) => {
+    await seedLink()
+    if (momento === 'primeira tentativa') await notify('1')
+    else {
+      const fails = fichaFails()
+      await deliver('1')
+      fails.mockRestore()
+    }
+    await MarketingMetaReceipt.updateMany({}, { $set: { proximaEm: new Date(1) } })
+    const answer = await mocks.read()
+    mocks.read.mockClear()
+    mocks.company.mockClear()
+    const linkNotices = () => mocks.company.mock.calls.filter(([call]) => call.event === 'conversation-updated').length
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
+    try {
+      mocks.read.mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
+        if (momento === 'erro inesperado') throw new Error('rede')
+        return momento === 'Meta com falha' ? { ok: false, falha: 'temporaria' } : answer
+      })
+      expect(await runLeadAdsQueue()).toBe(1)
+      expect(mocks.read).toHaveBeenCalledTimes(1)
+      expect(linkNotices()).toBe(0)
+      expect((await Client.findOne().lean())!.vendedorId ?? null).toBeNull()
+      const waiting = await receiptOf()
+      expect(waiting).toMatchObject({ vinculoContatoId: expect.anything(), token: null, proximaEm: expect.any(Date) })
+      const semMeta = momento === 'retomada' || momento === 'primeira tentativa'
+      if (semMeta) expect([waiting.leadgenId, waiting.proximaEm! <= new Date()]).toEqual([null, true])
+      else {
+        // O vínculo não espera a nova consulta à Meta, que segue na hora marcada.
+        await runLeadAdsQueue()
+        expect(mocks.read).toHaveBeenCalledTimes(1)
+        const { estado, tentativas, proximaEm } = waiting
+        expect(await receiptOf()).toMatchObject({ vinculoContatoId: null, leadgenId: expect.anything(), estado, tentativas, proximaEm })
+        vi.setSystemTime(waiting.proximaEm!.getTime() + 1)
+      }
+      await runLeadAdsQueue()
+      expect(mocks.read).toHaveBeenCalledTimes(semMeta ? 1 : 2)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(linkNotices()).toBeGreaterThan(0)
+    expect((await Client.findOne().lean())!.vendedorId).toBeTruthy()
+    expect(await receiptOf()).toMatchObject({ leadgenId: null, vinculoContatoId: null, proximaEm: null })
+  })
+
+  it('retomada devolvida por falta de tempo passa na frente do formulário que chegou depois', async () => {
+    await seedLink()
+    const fails = fichaFails()
+    const { _id } = await deliver('1')
+    fails.mockRestore()
+    const agenda = (proximaEm: Date) => MarketingMetaReceipt.updateOne({ _id }, { $set: { proximaEm } })
+    await agenda(new Date(Date.now() + 3_600_000))
+    // Execuções vazias até a preferência ser dos novos, que é quando a retomada é reservada pelo lado alternativo.
+    const spy = vi.spyOn(MarketingMetaReceipt, 'findOneAndUpdate')
+    let first: unknown = null
+    for (let i = 0; i < 2 && first === null; i++) {
+      spy.mockClear()
+      await runLeadAdsQueue()
+      first = spy.mock.calls.map(([filter]) => filter as { leadId?: unknown }).find((filter) => 'leadId' in filter)!.leadId
+    }
+    spy.mockRestore()
+    expect(first).toEqual({ $ne: null })
+    await agenda(new Date(1))
+    const answer = await mocks.read()
+    mocks.read.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
+    const slow = slowReserve(LEAD_ADS.orcamentoMs + 1000)
+    try {
+      expect(await runLeadAdsQueue()).toBe(0)
+      slow.mockRestore()
+      await notify('2')
+      mocks.read.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
+        return answer
+      })
+      expect(await runLeadAdsQueue()).toBe(1)
+      expect((await MarketingMetaReceipt.findById(_id).lean())!.leadgenId).toBeNull()
+      expect(await receiptOf()).toMatchObject({ leadId: null, estado: 'recebido' })
+      // E o novo não perde a vez dele.
+      for (let i = 0; i < 2; i++) await runLeadAdsQueue()
+      expect((await receiptOf()).leadId).not.toBeNull()
+    } finally {
+      slow.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('avisos lentos e sem entrega do próprio vínculo não impedem a consulta à Meta: a ficha termina', async () => {
