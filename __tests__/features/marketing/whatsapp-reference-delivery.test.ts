@@ -34,6 +34,7 @@ import { MarketingForm } from '@/lib/db/models/MarketingForm'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
+import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
 import { MarketingTransfer } from '@/lib/db/models/MarketingTransfer'
 import { MarketingWebManifestation } from '@/lib/db/models/MarketingWebManifestation'
 import { MarketingWhatsAppButton } from '@/lib/db/models/MarketingWhatsAppButton'
@@ -41,6 +42,8 @@ import { MarketingWhatsAppReference } from '@/lib/db/models/MarketingWhatsAppRef
 import { Message } from '@/lib/db/models/Message'
 import { WhatsAppNumber } from '@/lib/db/models/WhatsAppNumber'
 import { WhatsAppWebInstance, WhatsAppWebSeenEvent } from '@/lib/db/models/WhatsAppWebInstance'
+import { markPreviousCrossings } from '@/lib/db/migrations/marketing-whatsapp-references'
+import { manifestationOf } from '@/features/marketing/sites/services/web-consent'
 import { invalidateAppSecretIndex } from '@/features/whatsapp/meta/app-secret-index'
 import { GET as getConfig } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/config/route'
 import { POST as postConsent } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/consentimento/route'
@@ -255,23 +258,65 @@ describe('emissão pela rota pública', () => {
       return { fromShop, local, visitas }
     }
 
-    it('identifica a campanha coberta pela autorização daqui e deixa de fora a anterior a ela', async () => {
+    const visited = () => interactions().map((item) => (item.web as { visitaId: string }).visitaId)
+    const manifestation = (comprovante: string) => rows(MarketingWebManifestation).find((row) => row.manifestacaoId === manifestationOf({ publicId: 'site-publico' }, comprovante))
+
+    it('voltar direto ao destino depois da atualização identifica a campanha da loja', async () => {
+      const { fromShop, local, visitas } = await legacy()
+      // Formulários enviados com a mesma origem não atrapalham o rastro.
+      manifestation(fromShop)!.usos = 4
+      seed(MarketingSubmission, { companyId, atribuicao: { estado: 'feita', dados: null, manifestacaoId: manifestation(fromShop)!.manifestacaoId } })
+      await markPreviousCrossings()
+      const { codigo } = await issue({ comprovante: fromShop, outros: [local], visitas })
+      await arriveMeta(textWith(codigo))
+      expect(visited()).toEqual(['visita-loja'])
+      await call(postRevoke, { comprovante: local })
+      expect(interactions().filter((item) => !item.bloqueadaEm)).toHaveLength(0)
+    })
+
+    it.each([
+      ['comprovantes nunca usados', () => undefined],
+      ['só com formulários nos dois endereços', (proofs: string[]) => {
+        for (const proof of proofs) {
+          const manifestacaoId = manifestationOf({ publicId: 'site-publico' }, proof)
+          seed(MarketingWebManifestation, { companyId, manifestacaoId, revogadaEm: null, usos: 2, expiraEm: new Date(Date.now() + DAY) })
+          seed(MarketingSubmission, { companyId, atribuicao: { estado: 'feita', dados: null, manifestacaoId } })
+        }
+      }],
+      ['com a saída aberta e nunca resgatada', async ([fromShop]: string[]) => {
+        await call(postTransfer, { sessao: await session(SHOP), codigo: 'e'.repeat(48), destino: SITE, expiraEm: new Date(Date.now() + DAY).toISOString(), atribuicao: { comprovante: fromShop, visitas: [visit()] } }, SHOP)
+        for (const row of rows(MarketingWebManifestation)) delete row.travessias
+      }],
+    ])('sem travessia real, %s, a campanha da loja fica de fora mesmo com os dois comprovantes', async (_caso, prepare: (proofs: string[]) => unknown) => {
+      const fromShop = await consent(SHOP)
+      const { visitas, local } = await visitThenConsent()
+      await prepare([fromShop, local])
+      await markPreviousCrossings()
+      const attempt = (letter: string) => issue({ comprovante: fromShop, outros: [local], visitas, solicitacao: letter.repeat(20) })
+      expect((await attempt('a')).codigo).toBeNull()
+      // Os usos de depois da atualização, inclusive os das próprias referências, nunca viram rastro.
+      for (const letter of ['b', 'c', 'd']) expect((await issue({ comprovante: fromShop, outros: [local], solicitacao: letter.repeat(20) })).codigo).toEqual(expect.any(String))
+      await markPreviousCrossings()
+      expect((await attempt('e')).codigo).toBeNull()
+    })
+
+    it('sem o rastro, identifica a campanha coberta pela autorização daqui e deixa de fora a anterior a ela', async () => {
       const { fromShop, local, visitas } = await legacy()
       expect((await issue({ comprovante: fromShop, outros: [local], visitas })).codigo).toBeNull()
       const { codigo } = await issue({ comprovante: fromShop, outros: [local], visitas: [...visitas, visit('visita-daqui')] })
       await arriveMeta(textWith(codigo))
-      expect(interactions().map((item) => (item.web as { visitaId: string }).visitaId)).toEqual(['visita-daqui'])
+      expect(visited()).toEqual(['visita-daqui'])
       // A escolha da loja continua valendo para revogar.
       await call(postRevoke, { comprovante: fromShop })
       expect(interactions().filter((item) => !item.bloqueadaEm)).toHaveLength(0)
     })
 
-    it('uma nova travessia recupera a campanha da loja', async () => {
+    it('sem o rastro, uma nova travessia recupera a campanha da loja', async () => {
       const { fromShop, local, visitas } = await legacy()
       expect(await cross(fromShop, local, visitas, 'd'.repeat(48))).toMatchObject({ comprovante: fromShop })
       const { codigo } = await issue({ comprovante: fromShop, outros: [local], visitas })
       await arriveMeta(textWith(codigo))
-      expect(interactions().map((item) => (item.web as { visitaId: string }).visitaId)).toEqual(['visita-loja'])
+      expect(visited()).toEqual(['visita-loja'])
     })
   })
 

@@ -15,7 +15,7 @@ type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (comma
 const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, unknown> | null }> = []
 let config: Record<string, unknown>
-let reference: { status: number; code: string | null }
+let reference: { status: number; code: string | null; wait?: Promise<void> }
 const observers: MutationObserver[] = []
 const NativeObserver = MutationObserver
 let incoming: Record<string, unknown> | null
@@ -86,7 +86,11 @@ beforeEach(() => {
     const reply = (status: number, data: unknown) => ({ ok: status < 400, status, json: async () => ({ success: true, data }) })
     if (path.startsWith('/config')) return reply(200, { ...config, agora: new Date().toISOString() })
     if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString(), finalidades: { atribuicao: true, compartilhamento: false } })
-    if (path === '/whatsapp/referencias') return reply(reference.status, { referencia: reference.code, expiraEm: reference.code && new Date(Date.now() + 86_400_000).toISOString() })
+    if (path === '/whatsapp/referencias') {
+      const { status, code, wait } = reference
+      await wait
+      return reply(status, { referencia: code, expiraEm: code && new Date(Date.now() + 86_400_000).toISOString() })
+    }
     if (path === '/transferencia/resgatar') return reply(200, { origem: incoming, encerrada: true })
     return reply(202, { recebido: true })
   }))
@@ -180,27 +184,53 @@ describe('botão de WhatsApp', () => {
     expect(textOf(link().href)).toBe('Quero o plano A')
   })
 
-  it.each([['recusada', null], ['só com parte da origem', 'B7K2M9PX4Q']])('origem trazida pela versão anterior: a referência %s é pedida de novo quando uma nova travessia termina', async (_caso, before) => {
-    // Estado gravado pela ZC-94 depois de uma travessia: comprovante da loja, o daqui e a visita da loja.
+  describe('origem trazida pela versão anterior, com uma nova travessia', () => {
     const em = Date.now() - 60_000
-    const visita = { id: 'visita-loja', em: new Date(em).toISOString(), pagina: '/', utm: { campaign: 'Loja' }, cliques: {} }
     const exp = Date.now() + 86_400_000
-    localStorage.setItem('zaturno:origem:site-publico', JSON.stringify({ c: 'comprovante-loja', l: 'comprovante-1', m: 'm-loja', em, exp, k: JSON.stringify([false, { atribuicao: 1 }]), share: false, v: [{ s: '', t: em, d: visita }], o: ['comprovante-1'] }))
-    reference.code = before
-    native.replace.call(history, null, '', '/oferta')
-    await load()
-    expect(issued()).toHaveLength(1)
-    expect(issued()[0]!.body).toMatchObject({ atribuicao: { comprovante: 'comprovante-loja', visitas: [{ id: 'visita-loja' }] }, outrosComprovantes: ['comprovante-1'] })
+    const visita = { id: 'visita-loja', em: new Date(em).toISOString(), pagina: '/', utm: { campaign: 'Loja' }, cliques: {} }
+    /** Estado gravado pela ZC-94 depois de uma travessia: comprovante da loja, o daqui e a visita da loja. */
+    const legacy = () => {
+      localStorage.setItem('zaturno:origem:site-publico', JSON.stringify({ c: 'comprovante-loja', l: 'comprovante-1', m: 'm-loja', em, exp, k: JSON.stringify([false, { atribuicao: 1 }]), share: false, v: [{ s: '', t: em, d: visita }], o: ['comprovante-1'] }))
+      native.replace.call(history, null, '', '/oferta')
+    }
+    /** Chega de novo da loja: mesma manifestação e mesma visita. */
+    const arrive = async () => {
+      reference.code = CODE
+      incoming = { comprovante: 'comprovante-loja', manifestacaoId: 'm-loja', manifestadaEm: new Date(em).toISOString(), expiraEm: new Date(exp).toISOString(), textos: { atribuicao: 1 }, visitas: [visita] }
+      native.replace.call(history, null, '', `/oferta?zt_origem=${'c'.repeat(48)}`)
+      await load()
+      await flush()
+    }
 
-    reference.code = CODE
-    incoming = { comprovante: 'comprovante-loja', manifestacaoId: 'm-loja', manifestadaEm: new Date(em).toISOString(), expiraEm: new Date(exp).toISOString(), textos: { atribuicao: 1 }, visitas: [visita] }
-    native.replace.call(history, null, '', `/oferta?zt_origem=${'c'.repeat(48)}`)
-    await load()
-    await flush()
-    const [first, last] = [issued()[0]!, issued().at(-1)!]
-    expect(last.body!.solicitacao).not.toBe(first.body!.solicitacao)
-    click()
-    expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ZT-${CODE}`)
+    it.each([['recusada', null], ['só com parte da origem', 'B7K2M9PX4Q']])('a referência %s é pedida de novo', async (_caso, before) => {
+      legacy()
+      reference.code = before
+      await load()
+      expect(issued()).toHaveLength(1)
+      expect(issued()[0]!.body).toMatchObject({ atribuicao: { comprovante: 'comprovante-loja', visitas: [{ id: 'visita-loja' }] }, outrosComprovantes: ['comprovante-1'] })
+      await arrive()
+      expect(issued().at(-1)!.body!.solicitacao).not.toBe(issued()[0]!.body!.solicitacao)
+      click()
+      expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ZT-${CODE}`)
+    })
+
+    it.each([['nula', null], ['com código parcial', 'B7K2M9PX4Q']])('resposta atrasada %s de outra aba não troca nem apaga a referência renovada', async (_caso, late) => {
+      legacy()
+      let release = () => {}
+      reference = { status: 200, code: late, wait: new Promise<void>((resolve) => { release = resolve }) }
+      await load()
+      expect(issued()).toHaveLength(1)
+      // Outra aba do mesmo endereço, com o mesmo armazenamento, conclui a travessia antes da resposta.
+      reference = { status: 200, code: CODE }
+      await arrive()
+      const renewed = localStorage.getItem('zaturno:whatsapp:site-publico')
+      expect(renewed).toContain(CODE)
+      release()
+      await flush()
+      expect(localStorage.getItem('zaturno:whatsapp:site-publico')).toBe(renewed)
+      click()
+      expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ZT-${CODE}`)
+    })
   })
 
   it('botão acrescentado depois e botão por seletor também são preparados', async () => {
