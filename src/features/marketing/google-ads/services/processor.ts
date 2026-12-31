@@ -175,7 +175,7 @@ async function checkRequest(request: IMarketingGoogleRequest): Promise<void> {
     for (const delivery of deliveries) {
         const result = results.get(delivery.google?.posicao ?? -1)
         if (!result) continue
-        await settle(delivery, own, settlementOf(delivery, result, now), policy, now)
+        await settle(delivery, own, settlementOf(delivery, result, now), policy, now, "processamento")
         if (result.motivo && SEND_REASONS[result.motivo].classe === "vinculo") await flagMapping(companyId, delivery.google?.mapeamentoId, result.motivo)
     }
     // Por último: se parar antes, a consulta se repete e só alcança o que faltou.

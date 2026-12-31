@@ -20,9 +20,9 @@ Envio das conversões do CRM ao Google Ads pela Data Manager API (ZC-98, E05 do 
 
 ## Contas e ações
 
-A leitura (Google Ads API v26) só consulta. Usa ações ativas do tipo importação de cliques (`UPLOAD_CLICKS`). A dona da ação pode ser a gerenciadora; o caminho de acesso (`loginId`) fica separado da dona (`contaId`). Conta sem permissão não impede as demais. Ação que some deixa o vínculo em "Requer atenção". Se o nome, a janela, a contagem ou a ação primária mudarem, a `versao` do vínculo sobe: a ativação aberta antes é recusada.
+A leitura (Google Ads API v26) só consulta. Usa ações ativas do tipo importação de cliques (`UPLOAD_CLICKS`). A dona da ação pode ser a gerenciadora; o caminho de acesso (`loginId`) fica separado da dona (`contaId`). Conta sem permissão não impede as demais. Ação que some deixa o vínculo em "Requer atenção". Se o nome, a janela, a contagem ou a ação primária mudarem, a `versao` do vínculo sobe: a ativação aberta antes é recusada. A ativação também confere, na mesma transação, se a conexão ainda é a que foi lida: uma leitura das contas no meio dela responde 409.
 
-A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta usada. O servidor confere no Google se ela existe na conta dona, está ativa e é `UPLOAD_CLICKS`, e só então a inclui na lista; o ID não volta em nenhuma resposta.
+A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta usada. O servidor confere no Google se ela existe na conta dona, está ativa e é `UPLOAD_CLICKS`, e só então a inclui na lista; o ID não volta em nenhuma resposta. Localizar não relê os termos nem o acesso da conta: só tira o aviso `destino_recusado` dos vínculos dessa ação, e os demais avisos ficam.
 
 ## Vínculos
 
@@ -46,7 +46,7 @@ A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta 
 A cada minuto (Integrações › Crons), até 40 s: primeiro consulta os lotes aceitos, depois avalia e envia, um lote de até 100 por empresa a cada volta e até três por rodada.
 
 - O lote (`marketing_google_requests`) é gravado antes da chamada. Se o processo parar ou o Google não confirmar, os itens ficam **incertos** e nunca são repetidos sozinhos: uma pessoa confere no Google Ads e confirma.
-- O lote e os resultados dos itens fecham na mesma transação. Uma parada no meio deixa tudo como estava, e a rotina recupera o lote inteiro.
+- A resposta do lote (aceite, recusa ou incerteza) e os resultados dos itens são gravados na mesma transação. Uma parada no meio deixa tudo como estava, e a rotina recupera o lote inteiro.
 - Lote recusado não registrou nada: o item citado é separado, ou o lote é dividido, e os demais voltam à fila.
 - Clique com menos de 6 h espera. Instabilidade repete com espera crescente, até 10 falhas. As cotas do aplicativo (300 por minuto e 100.000 por dia, no horário do Pacífico) são somadas entre as empresas em `marketing_google_quotas`.
 - Situação do lote: primeira consulta em 30 min, depois até a cada 60 min, por 24 h. Resultado parcial vale por item; erro sem posição deixa o item incerto.

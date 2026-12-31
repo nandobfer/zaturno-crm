@@ -16,7 +16,7 @@ import { buildIngestBody, type GoogleEvent } from "../payload"
 import { rejectionReason, type GoogleRejection } from "../reasons"
 import { googleContext } from "./context"
 import { evaluateGoogle, type GoogleContext, type ReadyDelivery } from "./evaluate"
-import { claimedAt, closeRequest, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
+import { answerRequest, claimedAt, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
@@ -151,7 +151,7 @@ async function rejectBatch({ request, enviados }: OpenedBatch, rejection: Google
         else result = { situacao: "aguardando", motivo: null, proximaEm: now, google: { loteMaximo: guilty.size > 0 ? null : Math.max(1, Math.floor(enviados.length / 2)) } }
         return { delivery: item.delivery, result, mappingId: item.ready.mapping._id }
     })
-    await closeRequest(request, "rejeitada", items, policy, now)
+    await answerRequest(request, { estado: "rejeitada" }, items, policy, now)
     if (SEND_REASONS[motivo].classe === "vinculo") for (const { result, mappingId } of items) if (result.situacao === "falha") await flagMapping(companyId, mappingId, motivo)
 }
 
@@ -161,7 +161,7 @@ export async function markUncertain(request: IMarketingGoogleRequest, context: P
     const { companyId } = request
     const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: request.itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : [])) }, ...inRequest(request) }).lean()) as IMarketingConversionDelivery[]
     const items = deliveries.map((delivery) => ({ delivery, result: failure(delivery, motivo, now, { avisos: delivery.google?.avisos }) }))
-    await closeRequest(request, "incerta", items, context.policy, now)
+    await answerRequest(request, { estado: "incerta" }, items, context.policy, now, motivo === "sem_confirmacao" ? "envio" : "processamento")
     return deliveries.map((item) => item.conversionId)
 }
 
@@ -196,12 +196,9 @@ export async function transmit(items: readonly ReservedDelivery[], context: Goog
         return
     }
     const now = new Date()
-    await MarketingGoogleRequest.updateOne(
-        { _id: request._id, companyId, estado: "transmitindo" },
-        { $set: { estado: "processando", protocolo: encryptSecret(answer.requestId), proximaEm: new Date(now.getTime() + jitter(GOOGLE_PROCESSING.primeiraConsultaMs)) } },
-    )
     const extra: SendWarning[] = answer.fieldWarnings?.length ? ["aviso_do_lote"] : []
-    for (const { delivery } of batch.enviados) await settle(delivery, inRequest(request), { situacao: "aceito", avisos: [...(avisos.get(String(delivery._id)) ?? []), ...extra] }, context.policy, now)
+    const accepted = batch.enviados.map(({ delivery }) => ({ delivery, result: { situacao: "aceito" as const, avisos: [...(avisos.get(String(delivery._id)) ?? []), ...extra] } }))
+    await answerRequest(request, { estado: "processando", protocolo: encryptSecret(answer.requestId), proximaEm: new Date(now.getTime() + jitter(GOOGLE_PROCESSING.primeiraConsultaMs)) }, accepted, context.policy, now)
 }
 
 /** `validateOnly`: o Google confere e não registra nada; por isso não gera lote nem consulta. */

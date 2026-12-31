@@ -51,6 +51,8 @@ export interface IMarketingGoogleConnection {
     acoes: IGoogleAction[]
     atualizadaEm: Date | null
     versao: number
+    /** Sobe quando uma ativação confirma os dados desta conexão: disputa com a leitura das contas. */
+    usos: number
     createdBy: string
     createdAt: Date
     updatedBy: string
@@ -94,6 +96,7 @@ const connectionSchema = new Schema<IMarketingGoogleConnection>(
         acoes: { type: [actionSchema], default: [] },
         atualizadaEm: { type: Date, default: null },
         versao: { type: Number, required: true },
+        usos: { type: Number, default: 0 },
         createdBy: { type: String, required: true },
         createdAt: { type: Date, required: true },
         updatedBy: { type: String, required: true },

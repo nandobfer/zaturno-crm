@@ -74,22 +74,32 @@ async function write(delivery: IMarketingConversionDelivery, held: Record<string
     return changed
 }
 
+/** Quem produziu o resultado: a tentativa de envio ou a consulta posterior ao aceite do Google. */
+export type Phase = "envio" | "processamento"
+
 /** Grava e mede. `false` = outra execução, a eliminação ou uma correção passou na frente. */
-export async function settle(delivery: IMarketingConversionDelivery, held: Record<string, unknown>, result: Settlement, policy: RetentionPolicy, now: Date): Promise<boolean> {
+export async function settle(delivery: IMarketingConversionDelivery, held: Record<string, unknown>, result: Settlement, policy: RetentionPolicy, now: Date, phase: Phase = "envio"): Promise<boolean> {
     const before = await write(delivery, held, result, policy, now)
-    if (before) await measure(before, result.situacao, now)
+    if (before) await measure(before, result.situacao, now, phase)
     return before !== null
 }
 
 /**
- * Encerra o lote com o resultado de cada item na mesma transação: se o processo parar no meio, nada foi gravado e o lote
+ * Grava a resposta do lote (aceite ou encerramento) com o resultado de cada item na mesma transação: se o processo parar no meio, nada foi gravado e o lote
  * continua na recuperação. Vale uma vez.
  */
-export async function closeRequest(request: IMarketingGoogleRequest, estado: "rejeitada" | "incerta", items: ReadonlyArray<{ delivery: IMarketingConversionDelivery; result: Settlement }>, policy: RetentionPolicy, now: Date): Promise<void> {
+export async function answerRequest(
+    request: IMarketingGoogleRequest,
+    answer: { estado: "rejeitada" | "incerta" } | Pick<IMarketingGoogleRequest, "estado" | "protocolo" | "proximaEm">,
+    items: ReadonlyArray<{ delivery: IMarketingConversionDelivery; result: Settlement }>,
+    policy: RetentionPolicy,
+    now: Date,
+    phase: Phase = "envio",
+): Promise<void> {
     const { _id, companyId } = request
     const saved = await inTransaction(async (session) => {
         const done: Array<{ before: IMarketingConversionDelivery; situacao: DeliveryStatus }> = []
-        const closed = await MarketingGoogleRequest.updateOne({ _id, companyId, estado: { $in: ["transmitindo", "processando"] } }, { $set: { estado } }, { session })
+        const closed = await MarketingGoogleRequest.updateOne({ _id, companyId, estado: { $in: ["transmitindo", "processando"] } }, { $set: answer }, { session })
         if (closed.matchedCount === 0) return done
         for (const { delivery, result } of items) {
             const before = await write(delivery, inRequest(request), result, policy, now, session)
@@ -97,7 +107,9 @@ export async function closeRequest(request: IMarketingGoogleRequest, estado: "re
         }
         return done
     })
-    for (const { before, situacao } of saved) await measure(before, situacao, now)
+    // Lote recuperado depois de uma parada: a chamada não pode ter passado do tempo limite dela.
+    const endedAt = new Date(Math.min(now.getTime(), request.em.getTime() + GOOGLE_PROCESSING.timeoutMs))
+    for (const { before, situacao } of saved) await measure(before, situacao, endedAt, phase)
 }
 
 const isFact = (result: GoogleResult): result is GoogleFactResult => !["simulado", "validado", "aceito", "aguardando"].includes(result)
@@ -106,14 +118,14 @@ const isFact = (result: GoogleResult): result is GoogleFactResult => !["simulado
  * A tentativa vai da reserva à resposta do Google (ou à conclusão sem chamada); o resultado que o Google só dá depois do
  * aceite é contado à parte. Falha na medição não muda o fluxo.
  */
-async function measure(before: IMarketingConversionDelivery, situacao: DeliveryStatus, now: Date): Promise<void> {
+async function measure(before: IMarketingConversionDelivery, situacao: DeliveryStatus, endedAt: Date, phase: Phase): Promise<void> {
     const result = MEASURED[situacao]
     if (!result) return
-    if (before.situacao === "aceito" || before.situacao === "processando") observeGoogleProcessing(result)
+    if (phase === "processamento") observeGoogleProcessing(result)
     else {
         const { reservadaAte } = before.marketing
-        const startedAt = reservadaAte ? claimedAt(reservadaAte) : (before.google?.tentativaEm ?? now)
-        observeGoogleAttempt(result, Math.max(0, (now.getTime() - startedAt.getTime()) / 1000))
+        const startedAt = reservadaAte ? claimedAt(reservadaAte) : (before.google?.tentativaEm ?? endedAt)
+        observeGoogleAttempt(result, Math.max(0, (endedAt.getTime() - startedAt.getTime()) / 1000))
     }
     if (before.modo !== "transmissao" || !isFact(result)) return
     try {

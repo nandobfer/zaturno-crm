@@ -1,7 +1,7 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secretBox"
-import { MarketingGoogleConnection, type IMarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
+import { MarketingGoogleConnection, type IGoogleAction, type IMarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
 import { MarketingGoogleMapping, type IMarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
 import { MarketingGoogleOAuthState, type IMarketingGoogleOAuthState } from "@/lib/db/models/MarketingGoogleOAuthState"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
@@ -115,13 +115,14 @@ async function readingGoogle<T>(connection: IMarketingGoogleConnection, run: (to
     }
 }
 
-async function saveDiscovery(ctx: CompanyContext, connection: IMarketingGoogleConnection, found: Pick<IMarketingGoogleConnection, "contas" | "acoes">): Promise<void> {
+/** Com `located`, só essa ação foi consultada: os vínculos das outras e a data da leitura das contas ficam como estavam. */
+async function saveDiscovery(ctx: CompanyContext, connection: IMarketingGoogleConnection, found: Pick<IMarketingGoogleConnection, "contas" | "acoes">, located?: IGoogleAction): Promise<void> {
     const { _id, companyId, versao } = connection
-    const saved = await MarketingGoogleConnection.updateOne({ _id, companyId, versao }, { $set: { ...found, atualizadaEm: new Date(), updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { versao: 1 } })
+    const saved = await MarketingGoogleConnection.updateOne({ _id, companyId, versao }, { $set: { ...(located ? { acoes: found.acoes } : { ...found, atualizadaEm: new Date() }), updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { versao: 1 } })
     if (saved.matchedCount === 0) throw conflict()
     // Os vínculos guardam o retrato da ação; a que sumiu passa a pedir atenção. Mudar o retrato sobe a versão: a
     // confirmação aberta antes mostrava outra coisa e deixa de valer.
-    const mappings = (await MarketingGoogleMapping.find({ companyId, conexaoId: _id }, "-vigencias").lean()) as Array<Omit<IMarketingGoogleMapping, "vigencias">>
+    const mappings = (await MarketingGoogleMapping.find({ companyId, conexaoId: _id, ...(located ? { contaId: located.contaId, acaoId: located.acaoId } : {}) }, "-vigencias").lean()) as Array<Omit<IMarketingGoogleMapping, "vigencias">>
     for (const mapping of mappings) {
         const action = found.acoes.find((item) => item.contaId === mapping.contaId && item.acaoId === mapping.acaoId)
         const own = { _id: mapping._id, companyId, contaId: mapping.contaId, acaoId: mapping.acaoId }
@@ -131,7 +132,9 @@ async function saveDiscovery(ctx: CompanyContext, connection: IMarketingGoogleCo
         }
         const portrait = { contaNome: accountName(found.contas, action.contaId), acaoNome: action.nome, janelaDias: action.janelaDias, umaPorClique: action.umaPorClique, primaria: action.primaria }
         const changed = (Object.keys(portrait) as Array<keyof typeof portrait>).some((key) => portrait[key] !== mapping[key])
-        await MarketingGoogleMapping.updateOne(own, { $set: { ...portrait, problema: mapping.problema === "autoridade_ausente" ? mapping.problema : null }, ...(changed ? { $inc: { versao: 1 } } : {}) })
+        // Localizar prova que a ação existe e serve, não os termos nem o acesso da conta.
+        const solved = located ? mapping.problema === "destino_recusado" : mapping.problema !== "autoridade_ausente"
+        await MarketingGoogleMapping.updateOne(own, { $set: { ...portrait, ...(solved ? { problema: null } : {}) }, ...(changed ? { $inc: { versao: 1 } } : {}) })
     }
 }
 
@@ -171,7 +174,7 @@ export async function locateAction(ctx: CompanyContext, id: string, input: Actio
     if (found === "ausente") throw fieldDomainError(422, "Esta conta não tem uma ação com esse ID. Confira o ID e a conta.", "MARKETING_GOOGLE_ACTION", "acaoGoogleId")
     if (found === "incompativel") throw fieldDomainError(422, "Esta ação não serve: ela precisa estar ativa e ser do tipo importação de cliques.", "MARKETING_GOOGLE_ACTION", "acaoGoogleId")
     const others = connection.acoes.filter((item) => String(item._id) !== String(found._id))
-    await saveDiscovery(ctx, connection, { contas: connection.contas, acoes: [...others, found].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) })
+    await saveDiscovery(ctx, connection, { contas: connection.contas, acoes: [...others, found].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) }, found)
     await settle(ctx, connection._id, "ATUALIZAR", "localizar_acao", { acao: found.nome })
     return String(found._id)
 }

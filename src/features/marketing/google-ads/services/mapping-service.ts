@@ -1,10 +1,11 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { MarketingEventDefinition } from "@/lib/db/models/MarketingEventDefinition"
 import { MarketingForm } from "@/lib/db/models/MarketingForm"
 import { MarketingGoogleConnection, type IMarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
 import { MarketingGoogleMapping, type IGoogleMappingPeriod, type IGoogleOrigin, type IGoogleTarget, type IMarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
 import { MarketingSite } from "@/lib/db/models/MarketingSite"
+import { inTransaction } from "@/lib/db/transaction"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
@@ -136,14 +137,26 @@ export async function createMapping(ctx: CompanyContext, input: MappingCreateDat
     return String(doc._id)
 }
 
-/** Fecha a vigência atual e abre outra: o que aconteceu antes continua com a configuração da época. */
-async function change(ctx: CompanyContext, current: IMarketingGoogleMapping, patch: Partial<IMarketingGoogleMapping>, operacao: string, now: Date): Promise<void> {
+type ConfirmedConnection = Pick<IMarketingGoogleConnection, "_id" | "versao" | "acoes">
+
+/**
+ * Fecha a vigência atual e abre outra: o que aconteceu antes continua com a configuração da época. Com `confirmed`, só grava
+ * se a conexão ainda for a que foi lida; escrever nela na mesma transação disputa com a leitura das contas.
+ */
+async function change(ctx: CompanyContext, current: IMarketingGoogleMapping, patch: Partial<IMarketingGoogleMapping>, operacao: string, now: Date, confirmed?: ConfirmedConnection): Promise<void> {
     const next = { ...current, ...patch, versao: current.versao + 1, updatedBy: ctx.auth.userId, updatedAt: now }
     next.vigencias = [...current.vigencias.map((item) => (item.fim ? item : { ...item, fim: now })), periodOf(next, now)]
     const { _id, companyId, ...$set } = next
-    try {
-        const saved = await MarketingGoogleMapping.updateOne({ _id, companyId, versao: current.versao }, { $set })
+    const write = async (session?: ClientSession) => {
+        if (confirmed) {
+            const held = await MarketingGoogleConnection.updateOne({ _id: confirmed._id, companyId, situacao: "ativa", versao: confirmed.versao }, { $inc: { usos: 1 } }, { session })
+            if (held.matchedCount === 0) throw conflict()
+        }
+        const saved = await MarketingGoogleMapping.updateOne({ _id, companyId, versao: current.versao }, { $set }, { session })
         if (saved.matchedCount === 0) throw conflict()
+    }
+    try {
+        await (confirmed ? inTransaction(write) : write())
     } catch (error) {
         if ((error as { code?: number }).code === 11000) throw duplicated()
         throw error
@@ -179,13 +192,13 @@ export async function activateMapping(ctx: CompanyContext, id: string, input: Ma
     const { impedimento } = await marketingAvailability(ctx.companyId, now)
     if (impedimento) throw new DomainError(409, impedimento === "plano_indisponivel" ? "O plano da empresa não inclui Marketing" : "Ligue o Marketing em Geral antes de ativar o envio", "MARKETING_UNAVAILABLE")
     if (current.validada?.configuracao !== current.configuracao) throw new DomainError(409, "Valide esta configuração com o Google antes de ativar o envio", "MARKETING_GOOGLE_NOT_VALIDATED")
-    const connection = (await MarketingGoogleConnection.findOne({ _id: current.conexaoId, companyId: current.companyId, situacao: "ativa" }, "acoes").lean()) as Pick<IMarketingGoogleConnection, "acoes"> | null
+    const connection = (await MarketingGoogleConnection.findOne({ _id: current.conexaoId, companyId: current.companyId, situacao: "ativa" }, "acoes versao").lean()) as ConfirmedConnection | null
     const action = connection?.acoes.find((item) => item.contaId === current.contaId && item.acaoId === current.acaoId)
-    if (!action) throw new DomainError(409, "A conexão ou a ação deste vínculo não está disponível. Reconecte ou atualize as contas.", "MARKETING_GOOGLE_CONNECTION")
+    if (!connection || !action) throw new DomainError(409, "A conexão ou a ação deste vínculo não está disponível. Reconecte ou atualize as contas.", "MARKETING_GOOGLE_CONNECTION")
     // A leitura das contas ainda não chegou ao vínculo: a pessoa confirmou o retrato anterior da ação.
     if (action.primaria !== current.primaria || action.nome !== current.acaoNome) throw conflict()
     if (current.modo === "transmissao" && !current.pausado && !current.problema) return
-    await change(ctx, current, { modo: "transmissao", pausado: false, ativadoPor: ctx.auth.userId, ativadoEm: now, problema: null }, "ativar", now)
+    await change(ctx, current, { modo: "transmissao", pausado: false, ativadoPor: ctx.auth.userId, ativadoEm: now, problema: null }, "ativar", now, connection)
 }
 
 /** Pausar vale na hora e sempre é possível, inclusive sem o plano. Retomar o envio real é ativar de novo. */
