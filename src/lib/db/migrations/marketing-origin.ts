@@ -40,7 +40,6 @@ export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
 const hasDeclaredExpiry = (index: IndexInfo, spec: IndexSpec) => spec.expireAfterSeconds === undefined || index.expireAfterSeconds === spec.expireAfterSeconds
 
 const NAMESPACE_NOT_FOUND = 26
-const INDEX_NOT_FOUND = 27
 
 async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
     try {
@@ -51,13 +50,14 @@ async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
     }
 }
 
-/** Outro processo pode ter removido o mesmo índice no boot dele. */
-async function dropIndex(model: Model<never>, name: string): Promise<void> {
-    try {
-        await model.collection.dropIndex(name)
-    } catch (error) {
-        if ((error as { code?: number }).code !== INDEX_NOT_FOUND) throw error
-    }
+/**
+ * Muda a expiração no próprio índice (`collMod`, MongoDB 5.1 ou mais novo). Remover e recriar não serve: outro processo no
+ * boot, com uma leitura antiga, apagaria o índice já corrigido.
+ */
+async function setExpiry(model: Model<never>, name: string, expireAfterSeconds: number): Promise<void> {
+    const { db } = model.db
+    if (!db) throw new Error("Banco não conectado")
+    await db.command({ collMod: model.collection.collectionName, index: { name, expireAfterSeconds } })
 }
 
 /** Os índices declarados nos modelos de Marketing, mais os dos campos novos de `leads` e `messages`. */
@@ -81,7 +81,7 @@ export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexS
     ]
 }
 
-/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito, e o que está sem a expiração declarada é refeito. */
+/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito, e o que está sem a expiração declarada é ajustado no lugar. */
 export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: IndexSpec[] }>): Promise<void> {
     for (const { model, specs } of plan) {
         const existing = await listIndexes(model)
@@ -89,8 +89,9 @@ export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: In
             const spec = { key, ...options }
             const equivalent = existing.filter((index) => isEquivalentIndex(index, spec))
             if (equivalent.some((index) => hasDeclaredExpiry(index, spec))) continue
-            for (const { name } of equivalent) if (name) await dropIndex(model, name)
-            await model.collection.createIndex(key, options)
+            const outdated = equivalent[0]?.name
+            if (outdated && spec.expireAfterSeconds !== undefined) await setExpiry(model, outdated, spec.expireAfterSeconds)
+            else await model.collection.createIndex(key, options)
         }
     }
 }

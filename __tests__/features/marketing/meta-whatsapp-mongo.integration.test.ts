@@ -127,10 +127,13 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     expect(await departureExpiry()).toEqual([60])
   })
 
-  it('índice comum já existente no vencimento da saída ganha a expiração', async () => {
+  it('índice legado no vencimento da saída ganha a expiração, com dois processos no boot', async () => {
     await MarketingMetaDeparture.collection.dropIndex('ate_1')
-    await MarketingMetaDeparture.collection.createIndex({ ate: 1 }, { name: 'antigo' })
-    await marketingMetaWhatsAppMigration.run()
+    await MarketingMetaDeparture.collection.createIndex({ ate: 1 })
+    const drop = vi.spyOn(MarketingMetaDeparture.collection, 'dropIndex')
+    await Promise.all([marketingMetaWhatsAppMigration.run(), marketingMetaWhatsAppMigration.run()])
+    expect(drop).not.toHaveBeenCalled()
+    drop.mockRestore()
     expect(await departureExpiry()).toEqual([60])
   })
 
