@@ -37,6 +37,12 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Configurações › Marketing › Conversões', () => {
+  it('usa a validação do sistema ao salvar os indicadores', () => {
+    render(<MarketingConversionsTab />)
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Salvar indicadores' })
+    expect(save.form?.noValidate).toBe(true)
+  })
+
   it('só oferece a coluna ativa para qualificação',()=>{
     mocks.events.eventos=[event,{...event,id:'e2',nome:'Primeira visita',referenciaNome:'Visita',situacao:'ativo'}]
     render(<MarketingConversionsTab/>)

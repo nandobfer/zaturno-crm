@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   startCronScheduler: vi.fn(),
   startCampaignDispatchClock: vi.fn(),
+  recoverAtBoot: vi.fn(),
 }))
 
 vi.mock('@/features/campaigns/dispatch/clock', () => ({ startCampaignDispatchClock: mocks.startCampaignDispatchClock }))
+vi.mock('@/features/marketing/reconciliation/job', () => ({ recoverAtBoot: mocks.recoverAtBoot }))
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
 
@@ -71,12 +73,15 @@ describe('instrumentation.register', () => {
     setIntervalSpy.mockRestore()
   })
 
-  it('fora da Vercel (Docker) inicia o agendador interno e o relógio do motor de disparo', async () => {
+  it('fora da Vercel (Docker) inicia ambos os agendadores mesmo quando a recuperação falha', async () => {
     vi.useFakeTimers()
+    mocks.recoverAtBoot.mockRejectedValueOnce(new Error('Banco indisponível'))
+    const { logger } = await import('@/lib/logger')
     const { register } = await import('@/instrumentation')
     await register()
     expect(mocks.startCronScheduler).toHaveBeenCalledTimes(1)
     expect(mocks.startCampaignDispatchClock).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('A rotina de Marketing tentará novamente')))
   })
 
   it('no runtime edge não inicia o agendador nem o relógio de disparo', async () => {

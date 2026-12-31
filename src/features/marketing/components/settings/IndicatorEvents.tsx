@@ -30,6 +30,7 @@ function Selection({ events, data }: { events: ConversionEventDto[]; data: Marke
     return (
         <Card title="Indicadores do painel" description="Cada oportunidade conta uma vez por indicador.">
             <form
+                noValidate
                 className="space-y-3"
                 onSubmit={handleSubmit((indicadores) =>
                     save.mutate(

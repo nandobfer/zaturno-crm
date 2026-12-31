@@ -62,7 +62,7 @@ const caseOf = (impedimentos: string[] = [], extra: object = {}) => ({
   ...extra,
 })
 const run = (item: object = delivery) => processMetaDelivery(item as never, 'fila-1', { availability: {}, policy: {}, now: new Date('2026-12-31T00:00:00Z') } as never)
-const saved = () => mocks.delivery.mock.calls.at(-1)![1].$set
+const saved = () => mocks.delivery.mock.calls.findLast(([, update]) => update.$set?.situacao !== undefined)?.[1].$set
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -188,7 +188,7 @@ describe('envio', () => {
     await expect(run()).rejects.toThrow(/vencida/)
     clock.mockRestore()
     expect(mocks.send).not.toHaveBeenCalled()
-    expect(mocks.updateHeld.mock.calls.at(-1)![3]).toEqual({ transmitidaEm: null })
+    expect(mocks.updateHeld.mock.calls.at(-1)![3]).toEqual({ transmitidaEm: null, revisaoMetaEnviada: null })
     expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre'])
     await awaitDepartures(companyId)
   })
