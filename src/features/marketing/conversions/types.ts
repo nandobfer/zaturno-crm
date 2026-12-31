@@ -1,3 +1,4 @@
+import type { GoogleDeliveryDto } from "../google-ads/types"
 import type { ConversionFact, DefinitionStatus, DeliveryStatus, ExternalAdjustment, Impediment, ReferenceKind, RevisionKind, RevisionReason } from "./constants"
 import type { ConversionDestinationDto } from "./destinations/meta-whatsapp/types"
 
@@ -101,6 +102,8 @@ export interface ConversionDetailDto extends ConversionDto {
     revisoes: ConversionRevisionDto[]
     tentativas: ConversionAttemptDto[]
     proximaTentativaEm: string | null
+    /** Google Ads (ZC-98): um por ação ligada ao marco e modo, com as próprias tentativas. */
+    google: GoogleDeliveryDto[]
 }
 
 export interface ConversionSimulationDto {

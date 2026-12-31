@@ -164,7 +164,7 @@ describe('middleware de autenticação', () => {
       '/', '/termos', '/privacidade', '/exclusao-de-dados', '/agente-atendente', '/agente-classificador', '/agente-assistente', '/agente-garimpeiro', '/sitemap.xml', '/robots.txt',
       '/llms.txt', '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/sign-in(.*)', '/sign-up(.*)', '/forgot-password', '/reset-password',
       '/api/integrations/auth/password-reset/(request|verify|confirm)', '/accept-invite', '/api/integrations/auth/invite/(verify|accept)', '/api/auth/(.*)', '/api/platform-theme/(.*)', '/api/entrada/(.*)',
-      '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
+      '/api/mcp', '/api/routines/(.*)', '/api/webhooks/meta', '/api/webhooks/meta-lead-ads', '/api/webhooks/whatsapp-web/[a-f0-9]{24}', '/api/engramind/webhook', '/api/webhooks/payments/abacatepay', '/api/openapi.json', '/api/docs',
     ])
   })
 

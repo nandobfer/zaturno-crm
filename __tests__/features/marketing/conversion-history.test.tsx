@@ -32,7 +32,7 @@ beforeEach(() => {
   mocks.result = undefined
   mocks.list = loaded({ itens: [conversion], page: 1, limit: 10, total: 1 })
   mocks.detail = loaded({
-    ...conversion, origemPublicitaria: null, proximaTentativaEm: null,
+    ...conversion, origemPublicitaria: null, proximaTentativaEm: null, google: [],
     revisoes: [{ numero: 1, tipo: 'registro', motivo: 'fato', ocorridaEm: conversion.ocorridaEm, registradaEm: conversion.ocorridaEm, valor: 1500, moeda: 'BRL', ajusteExterno: 'nenhum' }],
     tentativas: [{ processamentoId: 'local', numero: 1, revisao: 1, resultado: 'bloqueado', em: conversion.ocorridaEm }, { processamentoId: 'd1', numero: 1, revisao: 1, resultado: 'falha', em: conversion.ocorridaEm }],
   })

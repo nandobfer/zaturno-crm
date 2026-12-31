@@ -56,10 +56,12 @@ export const journeyQuerySchema = z.object({ page: z.coerce.number().int().min(1
 export const marketingFilterShape = {
     origemMarketing: z.enum(ORIGIN_CLASSES).optional().describe("Origem publicitária do lead"),
     campanhaMarketing: z.string().trim().min(1).max(210).optional().describe("Campanha publicitária (id de marketing_campanhas_listar)"),
+    formularioMarketing: z.string().trim().min(1).max(100).optional().describe("Formulário da Meta (id de marketing_formularios_listar)"),
     tipoInteracao: z.enum(INTERACTION_KINDS).optional().describe("Se a origem ou a campanha é da aquisição ou de uma interação posterior"),
 }
 export interface MarketingLeadFilter {
     origemMarketing?: z.infer<typeof marketingFilterShape.origemMarketing>
     campanhaMarketing?: string
+    formularioMarketing?: string
     tipoInteracao?: z.infer<typeof marketingFilterShape.tipoInteracao>
 }

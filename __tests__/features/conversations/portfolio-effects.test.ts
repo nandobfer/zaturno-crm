@@ -61,6 +61,15 @@ describe('setClientSeller — Histórico da carteira (issue #86)', () => {
   })
 
 
+  it('somenteSemVendedor: preenche a carteira vazia e nunca troca quem foi atribuído no meio do caminho', async () => {
+    mocks.clientFindOne.mockReturnValue({ _id: CLIENT, vendedorId: JOAO, filialId: null, bolsao: null })
+    await expect(setClientSeller(COMPANY, CLIENT, MARIA, actor, 'vinculo', { somenteSemVendedor: true })).resolves.toBe(false)
+    expect(mocks.clientUpdateOne).not.toHaveBeenCalled()
+    mocks.clientFindOne.mockReturnValue({ _id: CLIENT, vendedorId: null, filialId: null, bolsao: null })
+    await expect(setClientSeller(COMPANY, CLIENT, MARIA, actor, 'vinculo', { somenteSemVendedor: true })).resolves.toBe(true)
+    expect(lastUpdate()[0]).toMatchObject({ vendedorId: null })
+  })
+
   it('mesmo dono: nada é gravado', async () => {
     mocks.clientFindOne.mockReturnValue({ _id: CLIENT, vendedorId: MARIA, filialId: null, bolsao: null })
     await expect(setClientSeller(COMPANY, CLIENT, MARIA, actor, 'venda')).resolves.toBe(false)

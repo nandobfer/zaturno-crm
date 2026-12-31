@@ -66,6 +66,25 @@ describe('Prometheus privado', () => {
         expect(text).toContain('zaturno_ads_referencia_atraso_seconds_bucket{le="120"} 1\n')
     })
 
+    it('Google Ads (ZC-98): fatos, tentativas e chamadas HTTP são contados à parte', () => {
+        const metrics = new Metrics()
+        metrics.countGoogle('fatos', 'processado')
+        metrics.countGoogle('tentativas', 'falha')
+        metrics.countGoogle('tentativas', 'processado')
+        metrics.countGoogle('chamadas', 'envio:success')
+        metrics.countGoogle('recuperacoes', 'processado')
+        metrics.countGoogle('processamentos', 'processado')
+        metrics.observeGoogleDelay(120)
+        const text = metrics.render()
+        expect(text).toContain('zaturno_ads_google_fatos_total{resultado="processado"} 1\n')
+        expect(text).toContain('zaturno_ads_google_fatos_total{resultado="falha"} 0\n')
+        expect(text).toContain('zaturno_ads_google_tentativas_total{resultado="falha"} 1\n')
+        expect(text).toContain('zaturno_ads_google_recuperacoes_total 1\n')
+        expect(text).toContain('zaturno_ads_google_processamentos_total{resultado="processado"} 1\n')
+        expect(text).toContain('zaturno_ads_google_atraso_seconds_sum 120\n')
+        expect(text).toContain('zaturno_ads_google_chamadas_total{tipo="envio",resultado="success"} 1\n')
+    })
+
     it('mede o ciclo HTTP com recusas e falhas, sem expor caminhos nem contar solicitações fora da API', async () => {
         const metrics = new Metrics()
         const server = createServer((req, res) => res.writeHead(Number(req.headers.status)).end())

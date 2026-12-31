@@ -4,9 +4,9 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## O que faz
 
-- **Captura**: mensagens recebidas pela Meta API e formulários de sites (`marketing-sites.md`). Eco do celular, histórico importado e WhatsApp Web não geram aquisição.
+- **Captura**: mensagens recebidas pela Meta API, formulários de sites (`marketing-sites.md`) e formulários instantâneos (`marketing-lead-ads.md`). Eco do celular, histórico importado e WhatsApp Web não geram aquisição.
 - **Resumo no lead** (`Lead.origemMarketing`): aquisição, primeira e última origens conhecidas. `campanhaOrigemId` (campanha interna) não muda.
-- **Jornada** (`marketing_interactions`): uma interação por mensagem e empresa, ou por visita e lead no site (`chave` única).
+- **Jornada** (`marketing_interactions`): uma interação por mensagem ou envio de formulário da Meta e empresa, ou por visita e lead no site (`chave` única).
 - **Evidência** (`marketing_evidence`): identificadores do clique e do anúncio e contas do WhatsApp, cifrados. Nunca saem em DTO, tela, ferramenta, log ou auditoria.
 
 ## Classificação
@@ -21,7 +21,7 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## Autorização
 
-- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`) e o envio aos destinos que a empresa ativar (`marketing-meta-whatsapp.md`).
+- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`) e o envio aos destinos que a empresa ativar (`marketing-meta-whatsapp.md`, `marketing-google-ads.md`).
 - A pessoa registra uma manifestação explícita já obtida, com fonte, data, versão do texto e onde está a prova. Clique, mensagem ou aceite de atendimento não autorizam.
 - A autorização dada no site vale só para aquele formulário ou aquela referência do WhatsApp e não muda a situação do contato (`marketing-sites.md`).
 - Vale dali em diante. Revogar bloqueia na hora. Recusa, revogação e eliminação continuam disponíveis com o módulo desligado.
@@ -62,7 +62,7 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 ## Telas, rotas e ferramentas
 
-- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing › Geral. Eventos e conversões: `marketing-conversions.md`. Sites, formulários e links: `marketing-sites.md`.
+- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing › Geral. Eventos e conversões: `marketing-conversions.md`. Sites, formulários e links: `marketing-sites.md`. Formulários da Meta: `marketing-lead-ads.md`.
 - `/api/{slug}/marketing/{settings,campaigns}`, `/api/{slug}/leads/{id}/marketing`, `/api/{slug}/contacts/{contactId}/marketing/{consents,revoke,privacy}`.
 - Domínio `marketing` do MCP e do Assistente (`src/features/mcp/tools/marketing.ts`).
 

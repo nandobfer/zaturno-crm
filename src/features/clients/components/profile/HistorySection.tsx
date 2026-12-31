@@ -28,6 +28,7 @@ const PATH: Record<LeadEventPath, string> = {
     atendimento: "pelo atendimento (assumir ou devolver conversa)",
     garimpeiro: "pelo Agente Garimpeiro",
     formulario: "por formulário do site",
+    meta_lead_ads: "por formulário da Meta",
 }
 
 function describe(event: LeadEventDto, names: Map<string, string>, board?: FunnelBoardDto): string {
@@ -57,7 +58,7 @@ function describe(event: LeadEventDto, names: Map<string, string>, board?: Funne
     }
 }
 
-const AUTOMATIC_PATHS: ReadonlySet<LeadEventPath> = new Set(["automatico", "inbound", "vinculo", "campanha", "garimpeiro"])
+const AUTOMATIC_PATHS: ReadonlySet<LeadEventPath> = new Set(["automatico", "inbound", "vinculo", "campanha", "garimpeiro", "meta_lead_ads"])
 
 const isStageMove = (event: LeadEventDto) => event.tipo === "etapa" || event.tipo === "reabertura"
 

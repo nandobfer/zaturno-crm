@@ -181,6 +181,10 @@ export const INBOUND_ROUTING_JOB_ID = "atendimento-encaminhamento-pendente"
 export const MARKETING_JOB_ID = "marketing-retencao"
 /** Reconhece e avalia localmente as conversões dos eventos comerciais (ZC-95). */
 export const MARKETING_CONVERSIONS_JOB_ID = "marketing-conversoes"
+/** Envia, valida e acompanha as conversões do Google Ads (ZC-98). */
+export const MARKETING_GOOGLE_ADS_JOB_ID = "marketing-google-ads"
+/** Fila dos formulários da Meta: retoma recebimentos pendentes (ZC-96). */
+export const MARKETING_LEAD_ADS_JOB_ID = "marketing-formularios-meta"
 export const MORNING_SUMMARY_JOB_ID = "resumo-matinal"
 export const VISITS_JOB_ID = "visitas"
 export const ALERTS_JOB_ID = "central-de-alertas"
@@ -341,6 +345,22 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         // Conversões (ZC-95): lê os fatos gravados no funil, nas cotações e na agenda. Só simulação local.
         id: MARKETING_CONVERSIONS_JOB_ID,
         label: "Marketing — Processar conversões",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
+        enabled: true,
+    },
+    {
+        // Google Ads (ZC-98): só envia nos vínculos que a empresa ativou.
+        id: MARKETING_GOOGLE_ADS_JOB_ID,
+        label: "Marketing — Google Ads",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 1 },
+        enabled: true,
+    },
+    {
+        // Formulários da Meta (ZC-96): o recebimento já processa na hora; aqui voltam as retentativas e o que parou.
+        id: MARKETING_LEAD_ADS_JOB_ID,
+        label: "Marketing — Formulários da Meta",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
         enabled: true,
@@ -714,6 +734,13 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
                 defaultValue: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
                 placeholder: META_EMBEDDED_SIGNUP_CONFIG_ID_DEFAULT,
             },
+            {
+                key: "leadAdsConfigId",
+                label: "Config ID dos formulários (Lead Ads)",
+                description: "ID da configuração do Login do Facebook para Empresas usada para conectar páginas e receber os formulários instantâneos. Separada da do Cadastro incorporado.",
+                kind: "text",
+                placeholder: "Somente dígitos",
+            },
         ],
         secretFields: [
             {
@@ -726,6 +753,11 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
                 key: "zaturnoAppSecret",
                 label: "App Secret do Zaturno",
                 description: "Troca o código do Cadastro incorporado pelo token do número e valida a assinatura de eventos que não citam nenhum número cadastrado. Trocar este segredo exige reconectar os números do Cadastro incorporado.",
+            },
+            {
+                key: "leadAdsVerifyToken",
+                label: "Token de verificação dos formulários (Lead Ads)",
+                description: "O mesmo valor informado na Meta ao cadastrar o webhook de Página em /api/webhooks/meta-lead-ads (hub.verify_token)",
             },
         ],
     },
@@ -767,12 +799,26 @@ const CRM_INTEGRATIONS: readonly (IntegrationDef | ModuleEntry)[] = [
         // Marketing (ZC-93): os prazos ficam na política versionada (`marketing_policies`), fora dos campos da central.
         id: "marketing",
         name: "Marketing",
-        description: "Prazos globais da autorização publicitária e da retenção dos dados de origem dos leads",
+        description: "Aplicativo do Google Ads e prazos globais da autorização publicitária e da retenção dos dados de origem dos leads",
         permissions: { view: "integrations.marketing.view", edit: "integrations.marketing.edit" },
         streamsDebugOverPusher: true,
         apiDocs: false,
-        publicFields: [],
-        secretFields: [],
+        publicFields: [
+            {
+                key: "googleAdsClientId",
+                label: "Google Ads: ID do cliente OAuth",
+                description: "Do aplicativo no Google Cloud usado só para o Google Ads. Não é o do login do CRM.",
+                kind: "text",
+                placeholder: "000000000000-xxxx.apps.googleusercontent.com",
+            },
+        ],
+        secretFields: [
+            {
+                key: "googleAdsClientSecret",
+                label: "Google Ads: chave secreta do cliente",
+                description: "Trocar esta chave pelo segredo de outro aplicativo exige que as empresas reconectem as contas.",
+            },
+        ],
     },
     {
         // Planos da página inicial (ZC-9; módulo `/planos` da biblioteca desde a ZC-76): `platform_plans`, rota `planos/settings`.

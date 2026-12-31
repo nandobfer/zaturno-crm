@@ -6,9 +6,11 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { Modal } from "@/components/zaturno/modal"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { apiErrorMessage } from "@/lib/api"
-import { DELIVERY_STATUS_LABELS, FACT_LABELS, REVISION_KIND_LABELS, REVISION_REASON_LABELS, LOCAL_EVALUATION_NOTICE } from "../../conversions/constants"
+import { DELIVERY_STATUS_LABELS, FACT_LABELS, LOCAL_EVALUATION_NOTICE, REVISION_KIND_LABELS, REVISION_REASON_LABELS } from "../../conversions/constants"
+import { GOOGLE_ADS_NOTICE } from "../../google-ads/constants"
 import type { ConversionDetailDto } from "../../conversions/types"
 import { useLeadConversion } from "../../hooks/useMarketingConversions"
+import { GoogleDelivery } from "../google-ads/GoogleDelivery"
 import { conversionName } from "./ConversionHistoryItem"
 import { ConversionDestinations } from "./ConversionDestinations"
 import { ConversionStatus, formatMoney, formatWhen, Impediments } from "./ConversionStatus"
@@ -50,6 +52,30 @@ function Details({ leadId, data }: { leadId: string; data: ConversionDetailDto }
                 <Fact label="Regra usada">{data.eventos.map((event) => `${event.nome} (versão ${event.versao})`).join(", ")}</Fact>
             </dl>
             <ConversionDestinations leadId={leadId} conversion={data} />
+            {data.google.length > 0 && (
+                <section className="space-y-2" aria-labelledby="conversao-google">
+                    <h3 id="conversao-google" className="text-xs font-semibold text-muted-foreground">
+                        Google Ads
+                    </h3>
+                    <p className="text-xs text-muted-foreground">{GOOGLE_ADS_NOTICE}</p>
+                    <ul className="space-y-2">
+                        {data.google.map((item) => (
+                            <li key={item.id} className="space-y-2 rounded-lg border p-3">
+                                <GoogleDelivery delivery={item} />
+                                {item.tentativas.length > 0 && (
+                                    <ul className="space-y-1 text-xs text-muted-foreground" aria-label="Tentativas">
+                                        {item.tentativas.map((attempt) => (
+                                            <li key={`${attempt.revisao}-${attempt.numero}`}>
+                                                {formatWhen(attempt.em)} · {DELIVERY_STATUS_LABELS[attempt.resultado]}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             <section className="space-y-2" aria-labelledby="conversao-revisoes">
                 <h3 id="conversao-revisoes" className="text-xs font-semibold text-muted-foreground">
                     Histórico comercial
@@ -73,7 +99,7 @@ function Details({ leadId, data }: { leadId: string; data: ConversionDetailDto }
             </section>
             <section className="space-y-2" aria-labelledby="conversao-tentativas">
                 <h3 id="conversao-tentativas" className="text-xs font-semibold text-muted-foreground">
-                    Avaliações
+                    Avaliações do CRM
                 </h3>
                 {data.tentativas.length === 0 ? (
                     <p className="text-xs text-muted-foreground">Nenhuma avaliação disponível.</p>

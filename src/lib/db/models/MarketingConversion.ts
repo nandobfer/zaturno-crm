@@ -57,6 +57,10 @@ export interface IMarketingConversion {
     metaContadaEm: Date | null
     /** Primeiro aceite pela Meta: contado à parte, porque pode vir depois de um bloqueio (ZC-100). */
     metaAceitaEm: Date | null
+    /** Destinos do Google Ads com o primeiro resultado já contado: revisão e repetição não contam outra venda (ZC-98). */
+    googleContadas: string[]
+    /** Destinos do Google Ads que já processaram este marco (ZC-98). */
+    googleProcessadas: string[]
     politicaVersao: number
     venceEm: Date
 }
@@ -108,6 +112,8 @@ const conversionSchema = new Schema<IMarketingConversion>(
         comprovadaEm: { type: Date, default: null },
         metaContadaEm: { type: Date, default: null },
         metaAceitaEm: { type: Date, default: null },
+        googleContadas: { type: [String], default: [] },
+        googleProcessadas: { type: [String], default: [] },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },
     },

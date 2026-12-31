@@ -5,6 +5,7 @@ import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { PURCHASE_PROFILE_EVENT } from "@/features/clients/constants"
 import { CUSTOM_FIELDS_EVENT } from "@/features/custom-fields/constants"
+import { useReceiptOriginRealtime } from "@/features/marketing/hooks/useMetaLeadAds"
 import { LEADS_BULK_EVENT } from "../constants"
 import type { FunnelDto } from "../types"
 import { applyConversationToFunnel, type ConversationCardUpdate } from "../utils/lead-card"
@@ -21,6 +22,8 @@ const text = (value: unknown) => (typeof value === "string" ? value : null)
  * contatos (`client-updated`), a sincronização da fonte (`clients-synced`) e a definição dos campos
  * (`custom-fields-updated`) também refazem o quadro. A conversa (`conversation-updated`) só atualiza a
  * última mensagem e a janela no cache, sem refazer a consulta.
+ *
+ * ZC-96: a origem vinda de um formulário da Meta chega só pelos canais dos recebimentos, a quem os alcança.
  */
 export function useFunnelRealtime() {
     const slug = useCompanySlug()
@@ -50,4 +53,5 @@ export function useFunnelRealtime() {
         [CUSTOM_FIELDS_EVENT]: refresh,
         "conversation-updated": onConversation,
     })
+    useReceiptOriginRealtime(refresh)
 }

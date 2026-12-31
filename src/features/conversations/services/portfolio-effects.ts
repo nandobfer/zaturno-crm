@@ -35,7 +35,7 @@ const toId = (value: string | null) => (value ? new Types.ObjectId(value) : null
  * Ganhar um dono novo reinicia a contagem da Devolução ao Bolsão (`carteiraContatoEm` = agora, issue #88);
  * `dias` vai no histórico da devolução por falta de contato ou sem venda. Toda troca encerra o Prazo para vender
  * cliente do Bolsão (`carteiraTeste`, issue #245); a saída do Bolsão para uma vendedora (Assumir, atribuir,
- * pedido) abre um novo, com o prazo vigente.
+ * pedido) abre um novo, com o prazo vigente. `somenteSemVendedor`: só preenche a carteira vazia, conferido na gravação.
  */
 export async function setClientSeller(
     companyId: string,
@@ -43,12 +43,12 @@ export async function setClientSeller(
     sellerId: string | null,
     actor: Actor,
     motivo: string,
-    options: { dias?: number } = {},
+    options: { dias?: number; somenteSemVendedor?: boolean } = {},
 ): Promise<boolean> {
     const client = await Client.findOne({ _id: clientId, companyId }).select("_id vendedorId filialId bolsao").lean()
     if (!client) return false
     const before = client.vendedorId ? String(client.vendedorId) : null
-    if (before === sellerId) return false
+    if (before === sellerId || (options.somenteSemVendedor && before)) return false
     const now = new Date()
     const evento = portfolioEventForMotivo(motivo)
     const mark = bolsaoTransition({ before, after: sellerId, current: readBolsaoMark(client.bolsao), motivo: bolsaoMotivoForRelease(motivo), now, dias: options.dias })

@@ -37,6 +37,7 @@ describe('buildPublicApiSpec', () => {
       'GET /api/entrada/v1/{slug}/marketing/sites/{siteId}/config',
       'GET /api/entrada/v1/{slug}/status',
       'GET /api/webhooks/meta',
+      'GET /api/webhooks/meta-lead-ads',
       'POST /api/entrada/v1/{slug}/clientes',
       'POST /api/entrada/v1/{slug}/estoque',
       'POST /api/entrada/v1/{slug}/historico-compras',
@@ -45,6 +46,7 @@ describe('buildPublicApiSpec', () => {
       'POST /api/entrada/v1/{slug}/produtos',
       'POST /api/mcp',
       'POST /api/webhooks/meta',
+      'POST /api/webhooks/meta-lead-ads',
     ])
   })
 
