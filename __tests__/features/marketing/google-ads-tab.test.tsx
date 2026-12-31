@@ -4,7 +4,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, list: {} as Record<string, unknown>, denied: [] as string[], authorize: vi.fn(), activate: vi.fn(), pause: vi.fn(), retry: vi.fn(), validate: vi.fn(), success: vi.fn(), error: vi.fn() }))
+const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, list: {} as Record<string, unknown>, denied: [] as string[], authorize: vi.fn(), activate: vi.fn(), pause: vi.fn(), retry: vi.fn(), validate: vi.fn(), locate: vi.fn(), success: vi.fn(), error: vi.fn() }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }))
@@ -17,6 +17,7 @@ vi.mock('@/features/marketing/hooks/useGoogleAds', () => {
     useGoogleDeliveries: () => mocks.list,
     useAuthorizeGoogle: () => ({ ...idle, mutate: mocks.authorize }),
     useDisconnectGoogle: () => idle, useRefreshGoogleAccounts: () => idle, useSelectGoogleAccounts: () => idle, useCreateMapping: () => idle, useUpdateMapping: () => idle,
+    useLocateGoogleAction: () => ({ ...idle, mutateAsync: mocks.locate }),
     useActivateMapping: () => ({ ...idle, mutateAsync: mocks.activate }),
     usePauseMapping: () => ({ ...idle, mutateAsync: mocks.pause }),
     useRetryDelivery: () => ({ ...idle, mutateAsync: mocks.retry }),
@@ -33,7 +34,7 @@ const mapping = {
 }
 const connection = { id: 'c1', rotulo: 'Conta Google', situacao: 'ativa', contas: [], acoes: [{ id: 'a1', nome: 'Compra', contaNome: 'Loja', janelaDias: 30, umaPorClique: false, primaria: true, aceitaContato: false }], atualizadaEm: null, versao: 1 }
 const delivery = {
-  id: 'd1', modo: 'transmissao', revisao: 1, contaNome: 'Loja', acaoNome: 'Compra', situacao: 'incerto', impedimentos: [], motivo: 'Sem confirmação.', avisos: [], ultimaEm: null, proximaEm: null, correcaoExterna: false, podeRepetir: true, podeValidar: false,
+  id: 'd1', modo: 'transmissao', revisao: 1, contaNome: 'Loja', acaoNome: 'Compra', situacao: 'incerto', impedimentos: [], motivo: 'Sem confirmação.', avisos: [], ultimaEm: null, proximaEm: null, correcaoExterna: false, podeRepetir: true, validacao: null,
   leadId: 'l1', leadCodigo: 'L-1', acontecimento: 'venda', eventos: ['Venda'], ocorridaEm: '2026-12-20T12:00:00.000Z',
 }
 const overview = (extra: object = {}) => loaded({ configurado: true, indisponivel: null, conexoes: [connection], vinculos: [mapping], eventos: [{ id: 'e1', nome: 'Venda', ativo: true }], sites: [], podeAtivar: true, ...extra })
@@ -74,12 +75,31 @@ describe('subaba Google Ads', () => {
     await waitFor(() => expect(mocks.retry).toHaveBeenCalledWith({ id: 'd1', confirmarIncerto: true }))
   })
 
-  it('validar avisa que os dados saem do CRM', () => {
-    mocks.list = page([{ ...delivery, modo: 'simulacao', situacao: 'simulado', podeValidar: true }])
+  it('validar avisa que os dados saem do CRM, mostra o destino atual e confirma exatamente ele', async () => {
+    mocks.list = page([{ ...delivery, modo: 'simulacao', situacao: 'simulado', validacao: { vinculoId: 'v1', configuracao: 3, contaNome: 'Loja nova', acaoNome: 'Compra' } }])
     render(<MarketingGoogleAdsTab />)
     fireEvent.click(screen.getByRole('button', { name: 'Validar com o Google' }))
     expect(screen.getByRole('alertdialog').textContent).toContain('Os dados deste acontecimento saem do CRM')
+    expect(screen.getByRole('alertdialog').textContent).toContain('Loja nova › Compra')
     expect(mocks.validate).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Validar com o Google' }))
+    await waitFor(() => expect(mocks.validate).toHaveBeenCalledWith({ id: 'd1', vinculoId: 'v1', configuracao: 3 }))
+  })
+
+  it('o ID da ação no Google Ads é conferido no servidor; ID inválido não sai da tela', async () => {
+    const contaId = 'a'.repeat(24)
+    mocks.query = overview({ conexoes: [{ ...connection, contas: [{ id: contaId, nome: 'Loja', selecionada: true }] }] })
+    mocks.locate.mockResolvedValue({ acaoId: 'a1' })
+    render(<MarketingGoogleAdsTab />)
+    fireEvent.click(screen.getByRole('button', { name: /Editar/ }))
+    const field = screen.getByLabelText('ID da ação no Google Ads')
+    fireEvent.change(field, { target: { value: '12-3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Localizar ação' }))
+    await screen.findByText('Informe só os números do ID da ação')
+    expect(mocks.locate).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: '123' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(mocks.locate).toHaveBeenCalledWith({ connectionId: 'c1', contaId, acaoGoogleId: '123' }))
   })
 
   it('sem o aplicativo explica o que falta; sem conexão oferece conectar', () => {

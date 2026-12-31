@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { accountsSelectSchema, deliveryQuerySchema, deliveryRetrySchema, mappingActivateSchema, mappingCreateSchema, mappingPauseSchema, mappingUpdateSchema } from "@/features/marketing/google-ads/schemas"
+import { accountsSelectSchema, actionLocateSchema, deliveryQuerySchema, deliveryRetrySchema, deliveryValidateSchema, mappingActivateSchema, mappingCreateSchema, mappingPauseSchema, mappingUpdateSchema } from "@/features/marketing/google-ads/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
@@ -50,6 +50,17 @@ export const marketingGoogleTools: McpToolDef[] = [
         method: "PUT",
         path: `${BASE}/connections/[connectionId]/accounts`,
         load: accountsRoute,
+    }),
+    routeTool({
+        name: "marketing_google_acao_localizar",
+        title: "Localizar ação do Google Ads",
+        description: "Procura uma ação de conversão pelo ID do Google Ads informado pela pessoa, confere no Google se ela serve e devolve o acaoId interno para o vínculo. Use quando a ação não aparece na lista ou há nomes iguais.",
+        ...configure,
+        risco: "write",
+        input: z.object({ ...connectionId, ...shapeOf(actionLocateSchema) }),
+        method: "POST",
+        path: `${BASE}/connections/[connectionId]/actions`,
+        load: () => import("@/app/api/[slug]/marketing/google-ads/connections/[connectionId]/actions/route"),
     }),
     routeTool({
         name: "marketing_google_desconectar",
@@ -125,9 +136,9 @@ export const marketingGoogleTools: McpToolDef[] = [
     routeTool({
         name: "marketing_google_envio_validar",
         title: "Validar acontecimento com o Google",
-        description: "Manda os dados de um acontecimento para o Google conferir, sem registrar conversão. Os dados saem do CRM: avise a pessoa. O resultado aparece em marketing_google_envio_ler.",
+        description: "Manda os dados de um acontecimento para o Google conferir, sem registrar conversão. Os dados saem do CRM: mostre à pessoa a conta e a ação de validacao, em marketing_google_envio_ler; se o vínculo mudar, a validação é recusada. O resultado aparece em marketing_google_envio_ler.",
         ...manage,
-        input: z.object(deliveryId),
+        input: z.object({ ...deliveryId, ...shapeOf(deliveryValidateSchema) }),
         method: "POST",
         path: `${BASE}/deliveries/[deliveryId]/validate`,
         load: () => import("@/app/api/[slug]/marketing/google-ads/deliveries/[deliveryId]/validate/route"),

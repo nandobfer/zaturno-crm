@@ -1,3 +1,4 @@
+import type { IMarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
 import type { IGoogleMappingPeriod, IMarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
 import type { Impediment } from "../conversions/constants"
 import { GOOGLE_LIMITS, GOOGLE_PROCESSING, type OriginKind } from "./constants"
@@ -80,13 +81,20 @@ export interface SignalInput {
     now: Date
 }
 
-/** O clique mais recente da origem do vínculo, dentro da janela da ação; sem clique, o contato protegido (só com ECL). */
+/** A conta dona da ação aceita dados protegidos do contato, pela última leitura do Google? */
+export const acceptsContact = ({ contas }: Pick<IMarketingGoogleConnection, "contas">, contaId: string) => contas.some((item) => item.selecionada && item.conversaoContaId === contaId && item.termosAceitos && item.eclAtivo)
+
+/**
+ * O clique mais recente da origem do vínculo; sem clique, o contato protegido (só com ECL). São dois prazos: a janela da
+ * ação vai do clique ao marco; o limite de importação do Google vai do clique ao envio.
+ */
 export function chooseSignals({ periodo, visits, janelaDias, umaPorClique, temTelefone, ocorridaEm, now }: SignalInput): SignalChoice {
     const own = visits.filter((visit) => matchesOrigin(periodo, visit) && visit.em.getTime() <= ocorridaEm.getTime()).sort((a, b) => b.em.getTime() - a.em.getTime())
-    const within = (visit: AuthorizedVisit, days: number) => ocorridaEm.getTime() - visit.em.getTime() < days * DAY
+    const within = (visit: AuthorizedVisit, limitDays: number) => ocorridaEm.getTime() - visit.em.getTime() < janelaDias * DAY && now.getTime() - visit.em.getTime() < limitDays * DAY
     const withClick = own.filter((visit) => clickOf(visit.cliques))
-    const recent = withClick.filter((visit) => within(visit, Math.min(janelaDias, GOOGLE_LIMITS.cliqueDias)))
-    const contact = periodo.ecl && temTelefone && own.some((visit) => within(visit, GOOGLE_LIMITS.eclDias))
+    const recent = withClick.filter((visit) => within(visit, GOOGLE_LIMITS.cliqueDias))
+    const contactAllowed = periodo.ecl && temTelefone && own.length > 0
+    const contact = contactAllowed && own.some((visit) => within(visit, GOOGLE_LIMITS.eclDias))
     const usable = recent.find((visit) => clickOf(visit.cliques)!.gclid || !umaPorClique)
     if (usable) {
         const ate = new Date(usable.em.getTime() + GOOGLE_PROCESSING.esperaCliqueMs)
@@ -97,5 +105,5 @@ export function chooseSignals({ periodo, visits, janelaDias, umaPorClique, temTe
     }
     if (contact) return { tipo: "pronto", clique: null, comContato: true }
     if (recent.length > 0) return { tipo: "impedido", impedimento: "contagem_incompativel" }
-    return { tipo: "impedido", impedimento: withClick.length > 0 ? "clique_fora_da_janela" : "sinais_insuficientes" }
+    return { tipo: "impedido", impedimento: withClick.length > 0 || contactAllowed ? "clique_fora_da_janela" : "sinais_insuficientes" }
 }

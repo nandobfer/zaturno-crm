@@ -1,4 +1,4 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { encryptSecret } from "@/lib/crypto/secretBox"
 import { inTransaction } from "@/lib/db/transaction"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
@@ -6,6 +6,7 @@ import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "
 import { MarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
 import { MarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
 import { MarketingGoogleRequest, type IMarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
+import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
 import { loggerFor } from "@/lib/logger"
 import type { Impediment } from "../../conversions/constants"
 import { newExpiry } from "../../utils/expiration"
@@ -13,8 +14,9 @@ import { GoogleApiError, GoogleUnknownError, ingestEvents } from "../client"
 import { GOOGLE_PROCESSING, SEND_REASONS, type SendWarning } from "../constants"
 import { buildIngestBody, type GoogleEvent } from "../payload"
 import { rejectionReason, type GoogleRejection } from "../reasons"
+import { googleContext } from "./context"
 import { evaluateGoogle, type GoogleContext, type ReadyDelivery } from "./evaluate"
-import { failure, flagMapping, settle, type Settlement } from "./outcomes"
+import { claimedAt, closeRequest, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
@@ -48,6 +50,15 @@ async function openAccess(items: readonly ReservedDelivery[], context: GoogleCon
 
 const sameTarget = (a: ReadyDelivery, b: ReadyDelivery) => String(a.conexaoId) === String(b.conexaoId) && a.destino.loginId === b.destino.loginId && a.destino.contaId === b.destino.contaId && a.destino.acaoId === b.destino.acaoId
 
+/** Escreve no que autoriza a saída: desligar o compartilhamento ou encerrar a autorização ao mesmo tempo obriga a reler. */
+async function lockSharing(companyId: Types.ObjectId, records: ReadyDelivery["autorizacoes"], session?: ClientSession): Promise<void> {
+    const settings = await MarketingSettings.updateOne({ companyId, ativo: true, finalidades: "compartilhamento" }, { $inc: { usos: 1 } }, { session })
+    if (settings.matchedCount === 0) throw new Error("Compartilhamento desligado durante a conferência")
+    const consents = new Map(records.map((record) => [String(record._id), record._id]))
+    const locked = await MarketingConsent.updateMany({ _id: { $in: [...consents.values()] }, companyId, estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { session })
+    if (locked.matchedCount !== consents.size) throw new Error("Autorização encerrada durante a conferência")
+}
+
 interface OpenedBatch {
     request: IMarketingGoogleRequest
     eventos: GoogleEvent[]
@@ -56,28 +67,26 @@ interface OpenedBatch {
 }
 
 /**
- * Última conferência e registro do lote na mesma transação, que escreve nas autorizações usadas: revogação e eliminação
- * simultâneas obrigam a reler. A partir daqui o item sai da fila; se o processo parar, o lote parado vira resultado
+ * Última conferência e registro do lote na mesma transação. Plano, configuração, prazos e autoridade são lidos de novo,
+ * porque a espera pelo token pode ter sido longa. A partir daqui o item sai da fila; se o processo parar, o lote parado vira resultado
  * incerto, nunca um segundo envio.
  */
-function openBatch(items: readonly ReservedDelivery[], context: GoogleContext): Promise<OpenedBatch | null> {
-    const { policy } = context
+function openBatch(items: readonly ReservedDelivery[]): Promise<OpenedBatch | null> {
     const { companyId } = items[0]!.delivery
     return inTransaction(async (session) => {
-        const now = new Date()
+        const context = await googleContext(companyId)
+        const { policy, now } = context
         const enviados: ReservedDelivery[] = []
         for (const item of items) {
             const current = (await MarketingConversionDelivery.findOne({ _id: item.delivery._id, companyId, ...heldBy(item.token) }, null, { session }).lean()) as IMarketingConversionDelivery | null
             if (!current) continue
-            const { resultado } = await evaluateGoogle(current, { ...context, now, session })
+            const { resultado } = await evaluateGoogle(current, { ...context, session })
             // O que mudou desde a primeira avaliação volta à fila e recebe lá o motivo.
             if (resultado.tipo !== "pronto" || !sameTarget(resultado, items[0]!.ready)) continue
             enviados.push({ ...item, delivery: current, ready: resultado })
         }
         if (enviados.length === 0) return null
-        const consents = new Map(enviados.flatMap((item) => item.ready.autorizacoes).map((record) => [String(record._id), record._id]))
-        const locked = await MarketingConsent.updateMany({ _id: { $in: [...consents.values()] }, companyId, estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { session })
-        if (locked.matchedCount !== consents.size) throw new Error("Autorização encerrada durante a conferência")
+        await lockSharing(companyId, enviados.flatMap((item) => item.ready.autorizacoes), session)
         const { conexaoId, destino } = enviados[0]!.ready
         const expiry = newExpiry(policy, "retencaoEvidencias", now)
         const request: IMarketingGoogleRequest = {
@@ -113,6 +122,7 @@ function openBatch(items: readonly ReservedDelivery[], context: GoogleContext): 
                         "google.motivo": null,
                         "google.avisos": ready.avisos,
                         "google.ultimaEm": now,
+                        "google.tentativaEm": delivery.marketing.reservadaAte ? claimedAt(delivery.marketing.reservadaAte) : now,
                     },
                 },
                 { session },
@@ -121,8 +131,6 @@ function openBatch(items: readonly ReservedDelivery[], context: GoogleContext): 
         return { request, eventos: enviados.map((item) => item.ready.evento), avisos: new Map(enviados.map((item) => [String(item.delivery._id), item.ready.avisos])), enviados }
     })
 }
-
-const inRequest = (request: Pick<IMarketingGoogleRequest, "_id">) => ({ "google.requestId": request._id, situacao: { $in: ["enviado", "aceito", "processando"] } })
 
 /** Acesso recusado: renova o token na próxima tentativa; a segunda recusa seguida é tratada como falta de permissão. */
 const isExpiredToken = ({ status }: GoogleRejection, delivery: IMarketingConversionDelivery) => status === 401 && (delivery.google?.falhas ?? 0) === 0
@@ -133,27 +141,27 @@ async function rejectBatch({ request, enviados }: OpenedBatch, rejection: Google
     const now = new Date()
     const motivo = rejectionReason(rejection)
     const { companyId } = request
-    await MarketingGoogleRequest.updateOne({ _id: request._id, companyId }, { $set: { estado: "rejeitada" } })
     if (rejection.status === 401) await MarketingGoogleConnection.updateOne({ _id: request.conexaoId, companyId }, { $set: { accessToken: null, accessVenceEm: null } })
     const isolates = motivo === "dados_recusados" && enviados.length > 1
     const guilty = new Set(rejection.posicoes)
-    for (const [posicao, item] of enviados.entries()) {
+    const items = enviados.map((item, posicao) => {
         let result: Settlement
         if (isExpiredToken(rejection, item.delivery)) result = { situacao: "aguardando", motivo: "instabilidade", proximaEm: now, google: { falhas: 1 } }
         else if (!isolates || guilty.has(posicao)) result = failure(item.delivery, motivo, now)
         else result = { situacao: "aguardando", motivo: null, proximaEm: now, google: { loteMaximo: guilty.size > 0 ? null : Math.max(1, Math.floor(enviados.length / 2)) } }
-        await settle(item.delivery, inRequest(request), result, policy, now)
-        if (SEND_REASONS[motivo].classe === "vinculo" && result.situacao === "falha") await flagMapping(companyId, item.ready.mapping._id, motivo)
-    }
+        return { delivery: item.delivery, result, mappingId: item.ready.mapping._id }
+    })
+    await closeRequest(request, "rejeitada", items, policy, now)
+    if (SEND_REASONS[motivo].classe === "vinculo") for (const { result, mappingId } of items) if (result.situacao === "falha") await flagMapping(companyId, mappingId, motivo)
 }
 
 /** Sem confirmação de que chegou nem de que não chegou: encerra como incerto e só uma pessoa decide repetir. */
 export async function markUncertain(request: IMarketingGoogleRequest, context: Pick<GoogleContext, "policy">, motivo: "sem_confirmacao" | "processamento_sem_retorno"): Promise<Types.ObjectId[]> {
     const now = new Date()
     const { companyId } = request
-    await MarketingGoogleRequest.updateOne({ _id: request._id, companyId }, { $set: { estado: "incerta" } })
     const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: request.itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : [])) }, ...inRequest(request) }).lean()) as IMarketingConversionDelivery[]
-    for (const delivery of deliveries) await settle(delivery, inRequest(request), failure(delivery, motivo, now, { avisos: delivery.google?.avisos }), context.policy, now)
+    const items = deliveries.map((delivery) => ({ delivery, result: failure(delivery, motivo, now, { avisos: delivery.google?.avisos }) }))
+    await closeRequest(request, "incerta", items, context.policy, now)
     return deliveries.map((item) => item.conversionId)
 }
 
@@ -161,7 +169,7 @@ export async function transmit(items: readonly ReservedDelivery[], context: Goog
     const access = await openAccess(items, context)
     if (!access) return
     const { companyId } = items[0]!.delivery
-    const batch = await openBatch(items, context)
+    const batch = await openBatch(items)
     const sent = new Set(batch?.enviados.map((item) => String(item.delivery._id)))
     // Quem ficou de fora solta a reserva e é avaliado de novo.
     for (const item of items) {
@@ -204,15 +212,16 @@ export async function validateExternally(item: ReservedDelivery, context: Google
     const { delivery, token, ready } = item
     const { companyId } = delivery
     // Os dados saem do CRM: a mesma última conferência da transmissão, na transação que disputa com a revogação.
-    const last = await inTransaction(async (session): Promise<ReadyDelivery | Impediment[]> => {
-        const { resultado } = await evaluateGoogle(delivery, { ...context, now: new Date(), session })
+    const last = await inTransaction(async (session): Promise<ReadyDelivery | Impediment[] | null> => {
+        const current = (await MarketingConversionDelivery.findOne({ _id: delivery._id, companyId, ...heldBy(token) }, null, { session }).lean()) as IMarketingConversionDelivery | null
+        if (!current) return null
+        const { resultado } = await evaluateGoogle(current, { ...(await googleContext(companyId)), session })
         if (resultado.tipo === "impedido") return resultado.impedimentos
         if (resultado.tipo !== "pronto" || !sameTarget(resultado, ready) || resultado.configuracao !== ready.configuracao) return ["vinculo_alterado"]
-        const ids = resultado.autorizacoes.map((record) => record._id)
-        const locked = await MarketingConsent.updateMany({ _id: { $in: ids }, companyId, estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { session })
-        if (locked.matchedCount !== ids.length) throw new Error("Autorização encerrada durante a conferência")
+        await lockSharing(companyId, resultado.autorizacoes, session)
         return resultado
     })
+    if (!last) return
     const google = { mapeamentoId: ready.mapping._id, configuracao: ready.configuracao }
     if (Array.isArray(last)) {
         await settle(delivery, heldBy(token), { situacao: "bloqueado", impedimentos: last, google }, policy, new Date())

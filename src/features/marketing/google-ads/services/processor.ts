@@ -4,16 +4,15 @@ import { decryptSecret } from "@/lib/crypto/secretBox"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingGoogleRequest, type IMarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { logger, loggerFor } from "@/lib/logger"
-import { marketingAvailability } from "../../conversions/services/availability"
 import { claimNext, postpone } from "../../conversions/services/queue"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { GoogleApiError, GoogleUnknownError, retrieveStatus } from "../client"
 import { GOOGLE_PROCESSING, SEND_REASONS } from "../constants"
 import { readStatus, type ItemResult } from "../reasons"
-import { keepsAuthority } from "./authority"
+import { googleContext } from "./context"
 import { markUncertain, transmit, validateExternally, type ReservedDelivery } from "./dispatch"
 import { evaluateGoogle, type GoogleContext } from "./evaluate"
-import { failure, flagMapping, publishDeliveries, settle, type Settlement } from "./outcomes"
+import { failure, flagMapping, inRequest, publishDeliveries, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, TokenBusy } from "./tokens"
 
@@ -27,19 +26,6 @@ interface Tally {
     lotes: number
     consultas: number
     falhas: number
-}
-
-async function contextFor(companyId: Types.ObjectId): Promise<GoogleContext> {
-    const now = new Date()
-    const [availability, policy] = await Promise.all([marketingAvailability(String(companyId), now), getRetentionPolicy()])
-    const known = new Map<string, Promise<boolean>>()
-    const authority: GoogleContext["authority"] = (company, userId) => {
-        const key = userId ?? ""
-        const answer = known.get(key) ?? keepsAuthority(String(company), userId)
-        known.set(key, answer)
-        return answer
-    }
-    return { availability, policy, now, authority }
 }
 
 const heldBy = (token: string) => ({ "marketing.estado": "pendente", "marketing.token": token })
@@ -59,7 +45,8 @@ async function assess(delivery: IMarketingConversionDelivery, token: string, con
     } else if (resultado.tipo === "impedido") {
         const { impedimentos, mapping } = resultado
         await close({ situacao: impedimentos.some((item) => EXPIRED.has(item)) ? "expirado" : "bloqueado", impedimentos, google: { mapeamentoId: mapping?._id ?? delivery.google?.mapeamentoId ?? null } })
-        if (impedimentos.includes("autoridade_ausente")) await flagMapping(delivery.companyId, mapping?._id, "autoridade_ausente")
+        // Na validação avulsa falta autoridade a quem pediu, não a quem ativou o vínculo.
+        if (delivery.modo === "transmissao" && impedimentos.includes("autoridade_ausente")) await flagMapping(delivery.companyId, mapping?._id, "autoridade_ausente")
     } else if (delivery.modo === "simulacao") {
         await close({ situacao: "simulado", avisos: resultado.avisos, google: { mapeamentoId: resultado.mapping._id, configuracao: resultado.configuracao } })
     } else return { delivery, token, ready: resultado }
@@ -86,7 +73,7 @@ async function processBatch(companyId: Types.ObjectId, dueAt: Date, tally: Tally
     const base = { companyId, "google.acaoId": { $type: "string" } }
     const first = await claimNext(MarketingConversionDelivery, dueAt, base)
     if (!first) return false
-    const context = await contextFor(companyId)
+    const context = await googleContext(companyId)
     const claimed = [first]
     const limit = first.item.modo === "validacao_externa" ? 1 : Math.min(GOOGLE_PROCESSING.lote, first.item.google?.loteMaximo ?? GOOGLE_PROCESSING.lote)
     while (claimed.length < limit) {
@@ -125,7 +112,7 @@ async function processBatch(companyId: Types.ObjectId, dueAt: Date, tally: Tally
 export async function processOne(delivery: Pick<IMarketingConversionDelivery, "_id" | "companyId" | "conversionId">): Promise<void> {
     const claimed = await claimNext(MarketingConversionDelivery, new Date(), { _id: delivery._id, companyId: delivery.companyId })
     if (!claimed) return
-    const context = await contextFor(delivery.companyId)
+    const context = await googleContext(delivery.companyId)
     const tally: Tally = { avaliadas: 0, lotes: 0, consultas: 0, falhas: 0 }
     const ready = await assessSafely(claimed.item, claimed.token, context, tally)
     if (ready) {
@@ -177,7 +164,7 @@ async function checkRequest(request: IMarketingGoogleRequest): Promise<void> {
         await later()
         return
     }
-    const own = { "google.requestId": request._id, situacao: { $in: ["enviado", "aceito", "processando"] } }
+    const own = inRequest(request)
     if (!results) {
         await MarketingConversionDelivery.updateMany({ companyId, ...own }, { $set: { situacao: "processando" } })
         await later()

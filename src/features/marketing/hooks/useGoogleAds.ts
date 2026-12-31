@@ -6,8 +6,8 @@ import type { ApiResponse, PaginatedResponse } from "@/lib/types/api"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import type { DeliveryStatus } from "../conversions/constants"
-import type { AccountsSelectData, MappingActivateData, MappingCreateInput, MappingPauseData, MappingUpdateData } from "../google-ads/schemas"
-import type { GoogleAdsDto, GoogleDeliveryDto, GoogleDeliveryListItemDto } from "../google-ads/types"
+import type { AccountsSelectData, ActionLocateData, DeliveryValidateData, MappingActivateData, MappingCreateInput, MappingPauseData, MappingUpdateData } from "../google-ads/schemas"
+import type { GoogleActionLocatedDto, GoogleAdsDto, GoogleDeliveryDto, GoogleDeliveryListItemDto } from "../google-ads/types"
 import { marketingKeys } from "./useMarketing"
 
 /** Google Ads (ZC-98), sob `marketingKeys.all`: o tempo real do módulo já refaz as consultas. */
@@ -65,6 +65,16 @@ export function useDisconnectGoogle() {
     })
 }
 
+/** Localiza uma ação pelo ID do Google e devolve o id interno dela, já com a tela atualizada. */
+export function useLocateGoogleAction() {
+    const slug = useCompanySlug()
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async ({ connectionId, ...input }: ActionLocateData & { connectionId: string }) => unwrapApi((await api.post<ApiResponse<GoogleActionLocatedDto>>(`${path(slug)}/connections/${connectionId}/actions`, input)).data),
+        onSuccess: ({ situacao }) => queryClient.setQueryData(googleAdsKeys.overview(slug), situacao),
+    })
+}
+
 export const useRefreshGoogleAccounts = () => useGoogleAdsMutation((slug, id: string) => api.post(`${path(slug)}/connections/${id}/accounts`))
 export const useSelectGoogleAccounts = () => useGoogleAdsMutation((slug, { id, ...input }: AccountsSelectData & { id: string }) => api.put(`${path(slug)}/connections/${id}/accounts`, input))
 export const useCreateMapping = () => useGoogleAdsMutation((slug, input: MappingCreateInput) => api.post(`${path(slug)}/mappings`, input))
@@ -79,5 +89,5 @@ function useDeliveryMutation<TInput>(request: (slug: string, input: TInput) => P
     return useMutation({ mutationFn: async (input: TInput) => unwrapApi((await request(slug, input)).data), onSuccess: () => queryClient.invalidateQueries({ queryKey: marketingKeys.all(slug) }) })
 }
 
-export const useValidateDelivery = () => useDeliveryMutation((slug, id: string) => api.post(`${path(slug)}/deliveries/${id}/validate`))
+export const useValidateDelivery = () => useDeliveryMutation((slug, { id, ...input }: DeliveryValidateData & { id: string }) => api.post(`${path(slug)}/deliveries/${id}/validate`, input))
 export const useRetryDelivery = () => useDeliveryMutation((slug, { id, confirmarIncerto }: { id: string; confirmarIncerto: boolean }) => api.post(`${path(slug)}/deliveries/${id}/retry`, { confirmarIncerto }))

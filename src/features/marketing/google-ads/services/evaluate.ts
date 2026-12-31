@@ -13,7 +13,7 @@ import type { MarketingAvailability } from "../../conversions/services/availabil
 import { envelopeOf, evaluateForDestination } from "../../conversions/services/delivery-request"
 import { GOOGLE_PROCESSING, TRANSMITTED_STATUSES, type SendWarning } from "../constants"
 import { buildEvent, hashPhone, type GoogleDestination, type GoogleEvent } from "../payload"
-import { chooseSignals, periodAt, resolveOrigin, type ActivePeriod } from "../resolve"
+import { acceptsContact, chooseSignals, periodAt, resolveOrigin, type ActivePeriod } from "../resolve"
 import { googleDestination } from "./enqueue"
 import { loadAuthorizedVisits } from "./signals"
 
@@ -29,6 +29,8 @@ export interface GoogleContext {
     now: Date
     /** Quem ativou o vínculo ainda pode ativá-lo? */
     authority: (companyId: Types.ObjectId, userId: string | null) => Promise<boolean>
+    /** Quem pediu a validação avulsa ainda alcança este envio? */
+    requester: (delivery: Pick<IMarketingConversionDelivery, "_id" | "companyId" | "google">) => Promise<boolean>
     session?: ClientSession
 }
 
@@ -68,13 +70,13 @@ async function earlierTransmission(delivery: Delivery, session?: ClientSession):
     return sent.some((item) => item.situacao === "enviado" || item.situacao === "aceito" || item.situacao === "processando") ? "aguardar" : null
 }
 
-/** Vínculos candidatos por evento da ocorrência: os da época do fato ou, na validação avulsa, o atual escolhido. */
+/** Vínculos candidatos por evento da ocorrência: os da época do fato ou, na validação avulsa, o confirmado, enquanto não mudar. */
 async function candidates(delivery: Delivery, conversion: IMarketingConversion, session?: ClientSession): Promise<ActivePeriod<IMarketingGoogleMapping>[]> {
     const { companyId } = delivery
     if (delivery.modo === "validacao_externa") {
         const mapping = delivery.google?.mapeamentoId ? ((await MarketingGoogleMapping.findOne({ _id: delivery.google.mapeamentoId, companyId }, null, { session }).lean()) as IMarketingGoogleMapping | null) : null
         const periodo = mapping?.vigencias.at(-1)
-        return mapping && periodo ? [{ mapping, periodo }] : []
+        return mapping && periodo && periodo.configuracao === delivery.google?.configuracao ? [{ mapping, periodo }] : []
     }
     const mappings = (await MarketingGoogleMapping.find({ companyId, "vigencias.eventoId": { $in: conversion.eventos.map((event) => event.definitionId) } }, null, { session }).lean()) as IMarketingGoogleMapping[]
     return mappings.flatMap((mapping) => {
@@ -141,14 +143,21 @@ export async function evaluateGoogle(delivery: Delivery, context: GoogleContext)
             if (mapping.pausado || mapping.modo !== "transmissao") return blocked(["envio_pausado"], mapping)
             if (!(await context.authority(companyId, mapping.ativadoPor))) return blocked(["autoridade_ausente"], mapping)
         }
+        if (modo === "validacao_externa" && !(await context.requester(delivery))) return blocked(["autoridade_ausente"], mapping)
         const target = await targetOf(companyId, periodo, session)
         if (!target) return blocked(["conexao_indisponivel"], mapping)
 
         const contact = (await Contact.findOne({ _id: signals.contactId, companyId }, "celular whatsappValido", { session }).lean()) as { celular?: string | null; whatsappValido?: boolean } | null
-        const choice = chooseSignals({ periodo, visits, janelaDias: target.action.janelaDias, umaPorClique: target.action.umaPorClique, temTelefone: Boolean(contact?.celular), ocorridaEm: conversion.ocorridaEm, now })
-        if (choice.tipo === "impedido") return blocked([choice.impedimento], mapping)
+        // O ECL do vínculo só vale enquanto a conta dona da ação aceitar os dados do contato.
+        const aceitaContato = acceptsContact(target.connection, contaId)
+        const input = { periodo: { ...periodo, ecl: periodo.ecl && aceitaContato }, visits, janelaDias: target.action.janelaDias, umaPorClique: target.action.umaPorClique, temTelefone: Boolean(contact?.celular), ocorridaEm: conversion.ocorridaEm }
+        const choice = chooseSignals({ ...input, now })
+        if (choice.tipo === "impedido") {
+            const missesTerms = periodo.ecl && !aceitaContato && chooseSignals({ ...input, periodo, now }).tipo !== "impedido"
+            return blocked([missesTerms ? "termos_pendentes" : choice.impedimento], mapping)
+        }
         if (choice.tipo === "aguardar" && modo === "transmissao") return done({ tipo: "aguardar", ate: choice.ate, motivo: "clique_recente" })
-        const signalsToSend = choice.tipo === "aguardar" ? chooseSignals({ periodo, visits, janelaDias: target.action.janelaDias, umaPorClique: target.action.umaPorClique, temTelefone: Boolean(contact?.celular), ocorridaEm: conversion.ocorridaEm, now: choice.ate }) : choice
+        const signalsToSend = choice.tipo === "aguardar" ? chooseSignals({ ...input, now: choice.ate }) : choice
         if (signalsToSend.tipo !== "pronto") return blocked(["sinais_insuficientes"], mapping)
         const { clique, comContato } = signalsToSend
         const connector: Pick<DestinationConnector, "destino"> = { destino: { ...destino, conexaoId: String(target.connection._id) } }

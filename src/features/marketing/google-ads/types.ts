@@ -75,6 +75,12 @@ export interface GoogleAdsDto {
     podeAtivar: boolean
 }
 
+/** Ação localizada pelo ID do Google, já na lista da conexão. */
+export interface GoogleActionLocatedDto {
+    acaoId: string
+    situacao: GoogleAdsDto
+}
+
 export interface GoogleDeliveryDto {
     id: string
     modo: DeliveryMode
@@ -90,7 +96,8 @@ export interface GoogleDeliveryDto {
     /** O marco foi desfeito ou unificado depois do envio: a correção é feita no Google Ads. */
     correcaoExterna: boolean
     podeRepetir: boolean
-    podeValidar: boolean
+    /** Destino que a validação usaria agora; `null` = não pode validar. */
+    validacao: { vinculoId: string; configuracao: number; contaNome: string; acaoNome: string } | null
     tentativas: ConversionAttemptDto[]
 }
 

@@ -1,7 +1,5 @@
 import { Types, type PipelineStage } from "mongoose"
 import { dbConnect } from "@/lib/db"
-import { Appointment } from "@/lib/db/models/Appointment"
-import { Lead } from "@/lib/db/models/Lead"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt, type IMarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
@@ -10,17 +8,16 @@ import { runAfterResponse } from "@/lib/after-response"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
-import { agendaItemFilter } from "@/features/agenda/services/agenda-access"
-import { LEAD_SCOPE_FIELDS } from "@/features/funnel/services/lead-access"
 import { IMPEDIMENT_LABELS } from "../../conversions/constants"
 import { destinationKey } from "../../conversions/destination-contract"
 import { newMarker } from "../../conversions/marker"
 import { assertMarketing } from "../../services/access"
-import { ATTEMPT_PATHS, CONVERSION_PATHS, getRetentionPolicy } from "../../services/policy-service"
+import { ATTEMPT_PATHS, getRetentionPolicy } from "../../services/policy-service"
 import { activeConditions, type RetentionPolicy } from "../../utils/expiration"
 import { RETRYABLE_STATUSES, SEND_REASONS, SEND_WARNINGS, TRANSMITTED_STATUSES } from "../constants"
-import type { DeliveryQuery, DeliveryRetryData } from "../schemas"
+import type { DeliveryQuery, DeliveryRetryData, DeliveryValidateData } from "../schemas"
 import type { GoogleDeliveryDto, GoogleDeliveryListItemDto } from "../types"
+import { assertCanSee, visiblePipeline, type DeliveryRow } from "./delivery-visibility"
 import { googleDestination, newGoogleState } from "./enqueue"
 import { processOne } from "./processor"
 
@@ -37,6 +34,8 @@ function toDto(delivery: IMarketingConversionDelivery, conversion: ConversionSta
     const google = delivery.google!
     const named = names.get(`${google.contaId}:${google.acaoId}`)
     const current = conversion.vigente && delivery.revisao === conversion.revisao
+    // A validação usa o vínculo de agora, que pode já ter outro destino: é ele que a confirmação mostra.
+    const linked = canManage && current && delivery.modo !== "validacao_externa" ? names.get(String(google.mapeamentoId)) : undefined
     const transmitted = delivery.modo === "transmissao" && includes(TRANSMITTED_STATUSES, delivery.situacao)
     return {
         id: String(delivery._id),
@@ -53,14 +52,15 @@ function toDto(delivery: IMarketingConversionDelivery, conversion: ConversionSta
         // A Data Manager API atualiza o valor, mas não desfaz a conversão.
         correcaoExterna: transmitted && (!conversion.vigente || duplicated),
         podeRepetir: canManage && current && delivery.modo !== "validacao_externa" && includes(RETRYABLE_STATUSES, delivery.situacao),
-        podeValidar: canManage && current && delivery.modo !== "validacao_externa" && google.mapeamentoId !== null,
+        validacao: linked ? { vinculoId: String(linked._id), configuracao: linked.configuracao, contaNome: linked.contaNome, acaoNome: linked.acaoNome || "Ação sem nome" } : null,
     }
 }
 
+/** Vínculos pela ação (nome do destino) e pelo próprio id. */
 async function namesOf(companyId: Types.ObjectId): Promise<Map<string, Named>> {
     // Inclui os destinos antigos: o nome guardado é o do último vínculo com aquela ação.
     const mappings = (await MarketingGoogleMapping.find({ companyId }, "contaId acaoId contaNome acaoNome configuracao").lean()) as Named[]
-    return new Map(mappings.map((item) => [`${item.contaId}:${item.acaoId}`, item]))
+    return new Map(mappings.flatMap((item): Array<[string, Named]> => [[`${item.contaId}:${item.acaoId}`, item], [String(item._id), item]]))
 }
 
 /** Destinos de uma conversão que a pessoa já pode ver (ficha). Inclui o que as ocorrências unificadas a ela enviaram. */
@@ -89,45 +89,11 @@ export async function googleDeliveriesOf(ctx: CompanyContext, conversion: IMarke
     })
 }
 
-type Row = IMarketingConversionDelivery & { conversao: IMarketingConversion; lead: { _id: Types.ObjectId; codigo: string } }
-
-/** Envios cujo lead está no alcance de `marketing.view` ou da gestão de envios, e cujo compromisso a pessoa vê. */
-async function visiblePipeline(ctx: CompanyContext, first: Record<string, unknown>, manage: boolean): Promise<PipelineStage[]> {
-    const companyId = new Types.ObjectId(ctx.companyId)
-    const policy = await getRetentionPolicy()
-    const own = { companyId, "google.acaoId": { $type: "string" } }
-    // O alcance do funil vale sempre; comandar envios soma o alcance dessa permissão.
-    const scopes = [await ctx.scopedFilter("funnel.view", LEAD_SCOPE_FIELDS), await ctx.scopedFilter(manage || !ctx.can("marketing.view") ? "marketing.manage_sends" : "marketing.view", LEAD_SCOPE_FIELDS)]
-    const linked = ctx.can("agenda.own") ? await MarketingConversion.distinct("appointmentId", { companyId, appointmentId: { $ne: null } }) : []
-    const allowed = linked.length > 0 ? await Appointment.distinct("_id", { $and: [await agendaItemFilter(ctx), { companyId, _id: { $in: linked } }] }) : []
-    return [
-        { $match: { ...own, ...first } },
-        { $sort: { criadaEm: -1, _id: -1 } },
-        {
-            $lookup: {
-                from: MarketingConversion.collection.name,
-                localField: "conversionId",
-                foreignField: "_id",
-                as: "conversao",
-                pipeline: [{ $match: { companyId, $and: [...activeConditions(policy, "retencaoJornada", CONVERSION_PATHS, new Date()), { $or: [{ appointmentId: null }, { appointmentId: { $in: allowed } }] }] } }],
-            },
-        },
-        { $unwind: "$conversao" },
-        { $lookup: { from: Lead.collection.name, localField: "conversao.leadId", foreignField: "_id", as: "lead", pipeline: [{ $match: { $and: scopes } }, { $project: { codigo: 1 } }] } },
-        { $unwind: "$lead" },
-    ]
-}
-
-function assertCanSee(ctx: CompanyContext): void {
-    assertMarketing(ctx, "marketing.view", "marketing.manage_sends")
-    assertMarketing(ctx, "funnel.view")
-}
-
 export async function listDeliveries(ctx: CompanyContext, { page, limit, situacao }: DeliveryQuery): Promise<{ items: GoogleDeliveryListItemDto[]; page: number; limit: number; total: number }> {
     assertCanSee(ctx)
     await dbConnect()
     const base = await visiblePipeline(ctx, situacao ? { situacao } : {}, false)
-    const [result] = await MarketingConversionDelivery.aggregate<{ rows: Row[]; total: Array<{ n: number }> }>([...base, { $facet: { rows: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } }] as PipelineStage[])
+    const [result] = await MarketingConversionDelivery.aggregate<{ rows: DeliveryRow[]; total: Array<{ n: number }> }>([...base, { $facet: { rows: [{ $skip: (page - 1) * limit }, { $limit: limit }], total: [{ $count: "n" }] } }] as PipelineStage[])
     const names = await namesOf(new Types.ObjectId(ctx.companyId))
     const canManage = ctx.can("marketing.manage_sends")
     const items = (result?.rows ?? []).map((row): GoogleDeliveryListItemDto => ({
@@ -141,10 +107,10 @@ export async function listDeliveries(ctx: CompanyContext, { page, limit, situaca
     return { items, page, limit, total: result?.total[0]?.n ?? 0 }
 }
 
-async function openDelivery(ctx: CompanyContext, id: string, manage: boolean): Promise<Row> {
+async function openDelivery(ctx: CompanyContext, id: string, manage: boolean): Promise<DeliveryRow> {
     if (!Types.ObjectId.isValid(id)) throw notFound()
     await dbConnect()
-    const [row] = await MarketingConversionDelivery.aggregate<Row>(await visiblePipeline(ctx, { _id: new Types.ObjectId(id) }, manage))
+    const [row] = await MarketingConversionDelivery.aggregate<DeliveryRow>(await visiblePipeline(ctx, { _id: new Types.ObjectId(id) }, manage))
     if (!row) throw notFound()
     return row
 }
@@ -162,7 +128,7 @@ async function audit(ctx: CompanyContext, delivery: { _id: Types.ObjectId }, ope
 
 const processSoon = (delivery: Pick<IMarketingConversionDelivery, "_id" | "companyId" | "conversionId">) => runAfterResponse("marketing-google-envio", () => processOne(delivery))
 
-const assertCurrent = ({ conversao, revisao }: Row) => {
+const assertCurrent = ({ conversao, revisao }: DeliveryRow) => {
     if (!conversao.vigente || conversao.revisao !== revisao) throw new DomainError(409, "Este marco foi cancelado ou corrigido depois. Use o envio mais recente.", "MARKETING_GOOGLE_OUTDATED")
 }
 
@@ -184,16 +150,20 @@ export async function retryDelivery(ctx: CompanyContext, id: string, { confirmar
     return getDelivery(ctx, id, now)
 }
 
-/** Validação avulsa com a configuração atual do vínculo: os dados vão ao Google, nada é registrado lá. */
-export async function validateDelivery(ctx: CompanyContext, id: string, now = new Date()): Promise<GoogleDeliveryDto> {
+/**
+ * Validação avulsa: os dados vão ao Google, nada é registrado lá. Vale só para o vínculo e a configuração que a pessoa viu
+ * ao confirmar, guardados com quem pediu para a rotina conferir de novo antes da chamada.
+ */
+export async function validateDelivery(ctx: CompanyContext, id: string, input: DeliveryValidateData, now = new Date()): Promise<GoogleDeliveryDto> {
     assertMarketing(ctx, "marketing.manage_sends")
     assertCanSee(ctx)
     const row = await openDelivery(ctx, id, true)
     assertCurrent(row)
     const mapping = row.google?.mapeamentoId ? ((await MarketingGoogleMapping.findOne({ _id: row.google.mapeamentoId, companyId: row.companyId }).lean()) as IMarketingGoogleMapping | null) : null
     if (!mapping) throw new DomainError(409, "Este marco ainda não foi ligado a um vínculo. Resolva o impedimento e avalie de novo.", "MARKETING_GOOGLE_NO_MAPPING")
+    if (String(mapping._id) !== input.vinculoId || mapping.configuracao !== input.configuracao) throw new DomainError(409, "O vínculo mudou depois que esta confirmação foi aberta. Confira o destino e valide de novo.", "MARKETING_GOOGLE_CONFLICT")
     const own = { companyId: row.companyId, conversionId: row.conversionId, revisao: row.revisao, destino: destinationKey(googleDestination(mapping.contaId, mapping.acaoId)), modo: "validacao_externa" as const }
-    const state = { situacao: "pendente" as const, impedimentos: [], concluidaEm: null, marketing: newMarker(now), google: newGoogleState(mapping.contaId, mapping.acaoId, mapping._id) }
+    const state = { situacao: "pendente" as const, impedimentos: [], concluidaEm: null, marketing: newMarker(now), google: newGoogleState(mapping.contaId, mapping.acaoId, { mapeamentoId: mapping._id, configuracao: mapping.configuracao, solicitadoPor: ctx.auth.userId }) }
     const existing = (await MarketingConversionDelivery.findOne(own, "marketing.estado").lean()) as Pick<IMarketingConversionDelivery, "_id" | "marketing"> | null
     if (existing?.marketing.estado === "pendente") throw new DomainError(409, "A validação deste marco já está em andamento", "MARKETING_GOOGLE_BUSY")
     const _id = existing?._id ?? new Types.ObjectId()

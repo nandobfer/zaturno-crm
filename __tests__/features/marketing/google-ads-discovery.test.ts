@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { discover, discoverActions } from '@/features/marketing/google-ads/services/discovery'
+import { discover, discoverActions, findAction } from '@/features/marketing/google-ads/services/discovery'
 
 /** Leitura das contas e ações (ZC-98), com o Google simulado no `fetch`. */
 
@@ -45,6 +45,20 @@ describe('descoberta de contas e ações', () => {
     const { contas, acoes } = await discover('token', { contas: [], acoes: [] })
     expect(contas.map((item) => [item.nome, item.selecionada])).toEqual([['Loja A', false], ['Loja B', false]])
     expect(acoes).toEqual([])
+  })
+
+  it('localiza pelo ID na conta dona; de outra conta não existe, e a incompatível é recusada', async () => {
+    roots = ['100']
+    const serve = { status: 'ENABLED', type: 'UPLOAD_CLICKS' }
+    rows = { 100: { clientes: [{ id: '100', descriptiveName: 'Loja' }], config: tracking('100'), acoes: [{ id: '9', name: 'Venda', ...serve }] } }
+    const { contas, acoes } = await discover('token', { contas: [], acoes: [] })
+    expect(await findAction('token', contas[0]!, '9', acoes)).toMatchObject({ _id: acoes[0]!._id, acaoId: '9', contaId: '100' })
+    expect(await findAction('token', { ...contas[0]!, conversaoContaId: '200' }, '9', acoes)).toBe('ausente')
+    expect(await findAction('token', contas[0]!, '10', acoes)).toBe('ausente')
+    for (const wrong of [{ type: 'WEBPAGE' }, { status: 'REMOVED' }]) {
+      rows[100]!.acoes = [{ id: '9', name: 'Venda', ...serve, ...wrong }]
+      expect(await findAction('token', contas[0]!, '9', acoes)).toBe('incompativel')
+    }
   })
 
   it('ler de novo mantém o id interno da ação, que os vínculos citam', async () => {

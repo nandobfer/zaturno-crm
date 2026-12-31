@@ -14,14 +14,25 @@ interface CustomerRow {
     }
 }
 interface ActionRow {
-    conversionAction: { id: string; name?: string; countingType?: string; clickThroughLookbackWindowDays?: string | number; primaryForGoal?: boolean }
+    conversionAction: { id: string; status?: string; type?: string; name?: string; countingType?: string; clickThroughLookbackWindowDays?: string | number; primaryForGoal?: boolean }
 }
 
 const CLIENTS = "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.test_account FROM customer_client WHERE customer_client.status = 'ENABLED'"
 const SETTINGS =
     "SELECT customer.auto_tagging_enabled, customer.conversion_tracking_setting.google_ads_conversion_customer, customer.conversion_tracking_setting.accepted_customer_data_terms, customer.conversion_tracking_setting.enhanced_conversions_for_leads_enabled FROM customer LIMIT 1"
-const ACTIONS =
-    "SELECT conversion_action.id, conversion_action.name, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, conversion_action.primary_for_goal FROM conversion_action WHERE conversion_action.status = 'ENABLED' AND conversion_action.type = 'UPLOAD_CLICKS'"
+const ACTION_FIELDS = "SELECT conversion_action.id, conversion_action.status, conversion_action.type, conversion_action.name, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, conversion_action.primary_for_goal FROM conversion_action WHERE"
+const ACTIONS = `${ACTION_FIELDS} conversion_action.status = 'ENABLED' AND conversion_action.type = 'UPLOAD_CLICKS'`
+
+const toAction = (action: ActionRow["conversionAction"], contaId: string, loginId: string, _id = new Types.ObjectId()): IGoogleAction => ({
+    _id,
+    acaoId: String(action.id),
+    contaId,
+    loginId,
+    nome: action.name ?? "",
+    janelaDias: Number(action.clickThroughLookbackWindowDays) || 30,
+    umaPorClique: action.countingType === "ONE_PER_CLICK",
+    primaria: action.primaryForGoal ?? false,
+})
 
 /** Conta que a credencial não consegue ler (cancelada, sem permissão) não impede as demais. */
 async function tolerant<T>(run: Promise<T>): Promise<T | null> {
@@ -79,19 +90,20 @@ export async function discoverActions(token: string, accounts: readonly IGoogleA
         for (const { conversionAction: action } of rows ?? []) {
             const key = `${owner}:${action.id}`
             if (actions.has(key)) continue
-            actions.set(key, {
-                _id: known.get(key) ?? new Types.ObjectId(),
-                acaoId: String(action.id),
-                contaId: owner!,
-                loginId: account.loginId,
-                nome: action.name ?? "",
-                janelaDias: Number(action.clickThroughLookbackWindowDays) || 30,
-                umaPorClique: action.countingType === "ONE_PER_CLICK",
-                primaria: action.primaryForGoal ?? false,
-            })
+            actions.set(key, toAction(action, owner!, account.loginId, known.get(key)))
         }
     }
     return { contas, acoes: [...actions.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) }
+}
+
+/** Uma ação pelo ID do Google, na conta dona das conversões da conta escolhida. `acaoId` já vem só com dígitos. */
+export async function findAction(token: string, account: IGoogleAccount, acaoId: string, previous: readonly IGoogleAction[]): Promise<IGoogleAction | "ausente" | "incompativel"> {
+    const owner = account.conversaoContaId
+    const rows = owner ? await tolerant(searchAds<ActionRow>(token, owner, account.loginId, `${ACTION_FIELDS} conversion_action.id = ${acaoId}`)) : null
+    const action = rows?.find((row) => String(row.conversionAction.id) === acaoId)?.conversionAction
+    if (!owner || !action) return "ausente"
+    if (action.status !== "ENABLED" || action.type !== "UPLOAD_CLICKS") return "incompativel"
+    return toAction(action, owner, account.loginId, previous.find((item) => item.contaId === owner && item.acaoId === acaoId)?._id)
 }
 
 export async function discover(token: string, connection: Pick<IMarketingGoogleConnection, "contas" | "acoes">): Promise<{ contas: IGoogleAccount[]; acoes: IGoogleAction[] }> {

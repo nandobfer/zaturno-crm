@@ -3,9 +3,11 @@ import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionDelivery, type IGoogleDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
-import { observeGoogleAttempt, observeGoogleFact, type GoogleResult } from "@/lib/analytics/metrics"
+import { MarketingGoogleRequest, type IMarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
+import { inTransaction } from "@/lib/db/transaction"
+import { observeGoogleAttempt, observeGoogleDelay, observeGoogleFact, observeGoogleProcessing, observeGoogleRecovery, type GoogleFactResult, type GoogleResult } from "@/lib/analytics/metrics"
 import { loggerFor } from "@/lib/logger"
-import type { DeliveryStatus, Impediment } from "../../conversions/constants"
+import { PROCESSING, type DeliveryStatus, type Impediment } from "../../conversions/constants"
 import { recordAttempt } from "../../conversions/services/conversion-simulator"
 import { publishLeadOrigin } from "../../services/events"
 import type { RetentionPolicy } from "../../utils/expiration"
@@ -23,6 +25,8 @@ const MEASURED: Partial<Record<DeliveryStatus, GoogleResult>> = {
     expirado: "expirado",
     incerto: "incerto",
     falha: "falha",
+    aceito: "aceito",
+    aguardando: "aguardando",
 }
 
 export interface Settlement {
@@ -37,14 +41,19 @@ export interface Settlement {
 
 const release = { "marketing.token": null, "marketing.reservadaAte": null }
 
+/** Ainda sem resultado do Google: as situações em que a entrega pertence ao lote. */
+export const inRequest = (request: Pick<IMarketingGoogleRequest, "_id">) => ({ "google.requestId": request._id, situacao: { $in: ["enviado", "aceito", "processando"] } })
+
+/** Quando começou a reserva que vence em `reservadaAte`. */
+export const claimedAt = (reservadaAte: Date) => new Date(reservadaAte.getTime() - PROCESSING.reservaMs)
+
 /**
- * Grava o resultado se a entrega ainda estiver como `held` descreve (reserva própria ou lote que a levou). Devolve `false`
- * quando outra execução, a eliminação ou uma correção passou na frente.
+ * Grava o resultado se a entrega ainda estiver como `held` descreve (reserva própria ou lote que a levou). Devolve a
+ * entrega de antes, ou `null` quando outra execução, a eliminação ou uma correção passou na frente.
  */
-export async function settle(delivery: IMarketingConversionDelivery, held: Record<string, unknown>, result: Settlement, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<boolean> {
+async function write(delivery: IMarketingConversionDelivery, held: Record<string, unknown>, result: Settlement, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<IMarketingConversionDelivery | null> {
     const final = !result.proximaEm
     const google = { motivo: result.motivo ?? null, avisos: result.avisos ?? [], ultimaEm: now, ...result.google }
-    const measured = final ? MEASURED[result.situacao] : undefined
     const changed = (await MarketingConversionDelivery.findOneAndUpdate(
         { _id: delivery._id, companyId: delivery.companyId, ...held },
         {
@@ -56,25 +65,83 @@ export async function settle(delivery: IMarketingConversionDelivery, held: Recor
                 "marketing.estado": final ? "feito" : "pendente",
                 ...(result.proximaEm ? { "marketing.proximaEm": result.proximaEm } : {}),
                 ...Object.fromEntries(Object.entries(google).map(([key, value]) => [`google.${key}`, value])),
-                ...(measured ? { "google.medida": true } : {}),
             },
             $inc: { "marketing.tentativas": 1 },
         },
         { session, returnDocument: "before" },
     ).lean()) as IMarketingConversionDelivery | null
-    if (!changed) return false
-    await recordAttempt(changed, result.situacao, policy, now, session, result.motivo)
-    if (measured) {
-        observeGoogleAttempt(measured)
-        // Reprocessar ou consultar de novo não conta outra venda.
-        if (!changed.google?.medida) await measureFact(changed, measured)
-    }
-    return true
+    if (changed) await recordAttempt(changed, result.situacao, policy, now, session, result.motivo)
+    return changed
 }
 
-async function measureFact({ companyId, conversionId }: IMarketingConversionDelivery, result: GoogleResult): Promise<void> {
-    const conversion = (await MarketingConversion.findOne({ _id: conversionId, companyId }, "ocorridaEm").lean()) as { ocorridaEm: Date } | null
-    if (conversion) observeGoogleFact(result, conversion.ocorridaEm)
+/** Grava e mede. `false` = outra execução, a eliminação ou uma correção passou na frente. */
+export async function settle(delivery: IMarketingConversionDelivery, held: Record<string, unknown>, result: Settlement, policy: RetentionPolicy, now: Date): Promise<boolean> {
+    const before = await write(delivery, held, result, policy, now)
+    if (before) await measure(before, result.situacao, now)
+    return before !== null
+}
+
+/**
+ * Encerra o lote com o resultado de cada item na mesma transação: se o processo parar no meio, nada foi gravado e o lote
+ * continua na recuperação. Vale uma vez.
+ */
+export async function closeRequest(request: IMarketingGoogleRequest, estado: "rejeitada" | "incerta", items: ReadonlyArray<{ delivery: IMarketingConversionDelivery; result: Settlement }>, policy: RetentionPolicy, now: Date): Promise<void> {
+    const { _id, companyId } = request
+    const saved = await inTransaction(async (session) => {
+        const done: Array<{ before: IMarketingConversionDelivery; situacao: DeliveryStatus }> = []
+        const closed = await MarketingGoogleRequest.updateOne({ _id, companyId, estado: { $in: ["transmitindo", "processando"] } }, { $set: { estado } }, { session })
+        if (closed.matchedCount === 0) return done
+        for (const { delivery, result } of items) {
+            const before = await write(delivery, inRequest(request), result, policy, now, session)
+            if (before) done.push({ before, situacao: result.situacao })
+        }
+        return done
+    })
+    for (const { before, situacao } of saved) await measure(before, situacao, now)
+}
+
+const isFact = (result: GoogleResult): result is GoogleFactResult => !["simulado", "validado", "aceito", "aguardando"].includes(result)
+
+/**
+ * A tentativa vai da reserva à resposta do Google (ou à conclusão sem chamada); o resultado que o Google só dá depois do
+ * aceite é contado à parte. Falha na medição não muda o fluxo.
+ */
+async function measure(before: IMarketingConversionDelivery, situacao: DeliveryStatus, now: Date): Promise<void> {
+    const result = MEASURED[situacao]
+    if (!result) return
+    if (before.situacao === "aceito" || before.situacao === "processando") observeGoogleProcessing(result)
+    else {
+        const { reservadaAte } = before.marketing
+        const startedAt = reservadaAte ? claimedAt(reservadaAte) : (before.google?.tentativaEm ?? now)
+        observeGoogleAttempt(result, Math.max(0, (now.getTime() - startedAt.getTime()) / 1000))
+    }
+    if (before.modo !== "transmissao" || !isFact(result)) return
+    try {
+        await measureFact(before, result)
+    } catch (error) {
+        loggerFor({ companyId: String(before.companyId), module: "marketing" }).warn({ err: error }, "[marketing] Medição do envio ao Google não registrada")
+    }
+}
+
+type Marked = { _id: Types.ObjectId; ocorridaEm: Date; consolidadaEm: Types.ObjectId | null }
+
+/** Um marco conta uma vez por destino, seja qual for a revisão ou a repetição; o sucesso depois de outro resultado é recuperação. */
+async function measureFact({ companyId, conversionId, destino }: IMarketingConversionDelivery, result: GoogleFactResult): Promise<void> {
+    const read = async (_id: Types.ObjectId) => (await MarketingConversion.findOne({ _id, companyId }, "ocorridaEm consolidadaEm").lean()) as Marked | null
+    let conversion = await read(conversionId)
+    // Depois de uma mescla, os marcadores ficam na ocorrência que valeu.
+    while (conversion?.consolidadaEm) conversion = await read(conversion.consolidadaEm)
+    if (!conversion) return
+    const own = { _id: conversion._id, companyId }
+    const success = result === "processado" || result === "processado_avisos"
+    const first = await MarketingConversion.updateOne({ ...own, googleContadas: { $ne: destino } }, { $addToSet: { googleContadas: destino, ...(success ? { googleProcessadas: destino } : {}) } })
+    if (first.modifiedCount > 0) observeGoogleFact(result)
+    else {
+        const recovered = success ? await MarketingConversion.updateOne({ ...own, googleProcessadas: { $ne: destino } }, { $addToSet: { googleProcessadas: destino } }) : null
+        if (!recovered?.modifiedCount) return
+        observeGoogleRecovery()
+    }
+    if (success) observeGoogleDelay(conversion.ocorridaEm)
 }
 
 /** Repetição com espera crescente até o limite de falhas; o que não se resolve sozinho encerra e aguarda uma pessoa. */

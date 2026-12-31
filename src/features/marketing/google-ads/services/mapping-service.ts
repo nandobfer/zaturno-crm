@@ -12,6 +12,7 @@ import { loggerFor } from "@/lib/logger"
 import { marketingAvailability } from "../../conversions/services/availability"
 import { assertCanConfigureMarketing, assertMarketing } from "../../services/access"
 import { publishMarketingUpdated } from "../../services/events"
+import { acceptsContact } from "../resolve"
 import type { MappingActivateData, MappingCreateData, MappingPauseData, MappingUpdateData } from "../schemas"
 import { assertFullSendScope } from "./authority"
 import { accountName, assertMarketingPlan } from "./connection-service"
@@ -64,8 +65,6 @@ async function resolveDestination(companyId: Types.ObjectId, input: Pick<Mapping
         primaria: action.primaria,
     }
 }
-
-export const acceptsContact = ({ contas }: Pick<IMarketingGoogleConnection, "contas">, contaId: string) => contas.some((item) => item.selecionada && item.conversaoContaId === contaId && item.termosAceitos && item.eclAtivo)
 
 const describe = (doc: IMarketingGoogleMapping) => ({ conta: doc.contaNome, acao: doc.acaoNome, origem: doc.origem.tipo, conversoesOtimizadas: doc.ecl, modo: doc.modo, pausado: doc.pausado, configuracao: doc.configuracao, versao: doc.versao })
 
@@ -181,7 +180,10 @@ export async function activateMapping(ctx: CompanyContext, id: string, input: Ma
     if (impedimento) throw new DomainError(409, impedimento === "plano_indisponivel" ? "O plano da empresa não inclui Marketing" : "Ligue o Marketing em Geral antes de ativar o envio", "MARKETING_UNAVAILABLE")
     if (current.validada?.configuracao !== current.configuracao) throw new DomainError(409, "Valide esta configuração com o Google antes de ativar o envio", "MARKETING_GOOGLE_NOT_VALIDATED")
     const connection = (await MarketingGoogleConnection.findOne({ _id: current.conexaoId, companyId: current.companyId, situacao: "ativa" }, "acoes").lean()) as Pick<IMarketingGoogleConnection, "acoes"> | null
-    if (!connection?.acoes.some((item) => item.contaId === current.contaId && item.acaoId === current.acaoId)) throw new DomainError(409, "A conexão ou a ação deste vínculo não está disponível. Reconecte ou atualize as contas.", "MARKETING_GOOGLE_CONNECTION")
+    const action = connection?.acoes.find((item) => item.contaId === current.contaId && item.acaoId === current.acaoId)
+    if (!action) throw new DomainError(409, "A conexão ou a ação deste vínculo não está disponível. Reconecte ou atualize as contas.", "MARKETING_GOOGLE_CONNECTION")
+    // A leitura das contas ainda não chegou ao vínculo: a pessoa confirmou o retrato anterior da ação.
+    if (action.primaria !== current.primaria || action.nome !== current.acaoNome) throw conflict()
     if (current.modo === "transmissao" && !current.pausado && !current.problema) return
     await change(ctx, current, { modo: "transmissao", pausado: false, ativadoPor: ctx.auth.userId, ativadoEm: now, problema: null }, "ativar", now)
 }

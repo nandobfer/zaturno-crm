@@ -49,6 +49,7 @@ const EXPECTED = [
   ['marketing_google_situacao', 'read', 'marketing.view,marketing.configure,marketing.manage_sends', `GET ${GOOGLE}`],
   ['marketing_google_contas_atualizar', 'write', 'marketing.configure', `POST ${GOOGLE}/connections/[connectionId]/accounts`],
   ['marketing_google_contas_escolher', 'destructive', 'marketing.configure', `PUT ${GOOGLE}/connections/[connectionId]/accounts`],
+  ['marketing_google_acao_localizar', 'write', 'marketing.configure', `POST ${GOOGLE}/connections/[connectionId]/actions`],
   ['marketing_google_desconectar', 'destructive', 'marketing.configure', `DELETE ${GOOGLE}/connections/[connectionId]`],
   ['marketing_google_vinculo_criar', 'destructive', 'marketing.configure', `POST ${GOOGLE}/mappings`],
   ['marketing_google_vinculo_alterar', 'destructive', 'marketing.configure', `PATCH ${GOOGLE}/mappings/[mappingId]`],
@@ -102,6 +103,13 @@ describe('ferramentas de Marketing', () => {
     const paths = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route').map((item) => item.path)
     expect(paths.filter((path) => path.startsWith(SITES) && path.includes('credential'))).toEqual([])
     expect(paths.filter((path) => /marketing\/submissions\/\[submissionId\](\/resolve)?$/.test(path))).toEqual([])
+  })
+
+  it('validar com o Google exige o vínculo e a configuração que a pessoa confirmou (ZC-98)', () => {
+    const { input } = tool('marketing_google_envio_validar') as RouteToolDef
+    const id = 'a'.repeat(24)
+    expect(input.safeParse({ deliveryId: id }).success).toBe(false)
+    expect(input.safeParse({ deliveryId: id, vinculoId: id, configuracao: 1 }).success).toBe(true)
   })
 
   it('nenhuma ferramenta conecta uma conta Google: isso cria acesso e só acontece na tela (ZC-98)', () => {

@@ -19,9 +19,11 @@ function Confirmation({ delivery, kind, onClose }: { delivery: GoogleDeliverySum
     const retry = useRetryDelivery()
     const uncertain = delivery.situacao === "incerto"
     const destination = `${delivery.contaNome} › ${delivery.acaoNome}`
+    // O destino é o da abertura: se o vínculo mudar por baixo, o servidor recusa e a pessoa confere de novo.
+    const [seen] = useState(delivery.validacao)
     const copy =
         kind === "validar"
-            ? { title: "Validar com o Google?", description: `${EXTERNAL_VALIDATION_NOTICE} Dados: ${SHARED_DATA}.`, label: "Validar com o Google", done: "Validação iniciada" }
+            ? { title: "Validar com o Google?", description: `Destino: ${seen?.contaNome} › ${seen?.acaoNome}. ${EXTERNAL_VALIDATION_NOTICE} Dados: ${SHARED_DATA}.`, label: "Validar com o Google", done: "Validação iniciada" }
             : uncertain
               ? { title: "Enviar de novo?", description: `O Google pode já ter recebido este acontecimento. Confirme só depois de conferir em ${destination} que ele não chegou.`, label: "Conferi, enviar de novo", done: "Novo envio iniciado" }
               : delivery.modo === "transmissao"
@@ -37,8 +39,9 @@ function Confirmation({ delivery, kind, onClose }: { delivery: GoogleDeliverySum
             appearance={uncertain && kind === "repetir" ? "danger" : "primary"}
             errorMessage="Não foi possível iniciar. A situação pode ter mudado: feche, confira e tente de novo."
             onConfirm={async () => {
-                if (kind === "validar") await validate.mutateAsync(delivery.id)
-                else await retry.mutateAsync({ id: delivery.id, confirmarIncerto: uncertain })
+                if (kind === "validar") {
+                    if (seen) await validate.mutateAsync({ id: delivery.id, vinculoId: seen.vinculoId, configuracao: seen.configuracao })
+                } else await retry.mutateAsync({ id: delivery.id, confirmarIncerto: uncertain })
                 toast.success(copy.done)
                 onClose()
             }}
@@ -69,9 +72,9 @@ export function GoogleDelivery({ delivery }: { delivery: GoogleDeliverySummary }
                 <p className="text-xs text-subtle">{[delivery.ultimaEm && `Última atualização em ${formatWhen(delivery.ultimaEm)}`, delivery.proximaEm && `próxima verificação a partir de ${formatWhen(delivery.proximaEm)}`].filter(Boolean).join(" · ")}</p>
             )}
             {delivery.correcaoExterna && <Alert appearance="warning">Este marco foi desfeito ou unificado depois do envio. O Google não aceita retirar a conversão por aqui: corrija direto no Google Ads.</Alert>}
-            {(delivery.podeValidar || delivery.podeRepetir) && (
+            {(delivery.validacao || delivery.podeRepetir) && (
                 <div className="flex flex-wrap gap-2">
-                    {delivery.podeValidar && (
+                    {delivery.validacao && (
                         <Button type="button" size="sm" onClick={() => setConfirming("validar")}>
                             Validar com o Google
                         </Button>

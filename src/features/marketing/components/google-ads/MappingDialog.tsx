@@ -18,6 +18,7 @@ import { ORIGIN_KIND_LABELS, ORIGIN_KINDS, PRIMARY_ACTION_NOTICE, type OriginKin
 import { mappingCreateSchema, type MappingCreateData, type MappingCreateInput } from "../../google-ads/schemas"
 import type { GoogleAdsDto, GoogleMappingDto } from "../../google-ads/types"
 import { useCreateMapping, useUpdateMapping } from "../../hooks/useGoogleAds"
+import { ActionLocator } from "./ActionLocator"
 
 const FORM_ID = "marketing-google-mapping-form"
 const reveal = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: "auto" }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.2 } }
@@ -42,7 +43,8 @@ export function MappingDialog({ data, item, onClose }: { data: GoogleAdsDto; ite
     })
     const { errors, isDirty } = form.formState
     const [conexaoId, acaoId, tipo] = useWatch({ control: form.control, name: ["conexaoId", "acaoId", "origem.tipo"] })
-    const actions = connections.find((connection) => connection.id === conexaoId)?.acoes ?? []
+    const connection = connections.find((candidate) => candidate.id === conexaoId)
+    const actions = connection?.acoes ?? []
     const action = actions.find((candidate) => candidate.id === acaoId)
     const pending = create.isPending || update.isPending
 
@@ -155,6 +157,16 @@ export function MappingDialog({ data, item, onClose }: { data: GoogleAdsDto; ite
                         )}
                     />
                 </div>
+                {connection && (
+                    <ActionLocator
+                        key={connection.id}
+                        connection={connection}
+                        onLocated={(value) => {
+                            if (value !== acaoId) form.setValue("ecl", false)
+                            form.setValue("acaoId", value, { shouldDirty: true, shouldValidate: true })
+                        }}
+                    />
+                )}
                 {action?.primaria && <Alert appearance="warning">{PRIMARY_ACTION_NOTICE}</Alert>}
                 <Controller
                     control={form.control}

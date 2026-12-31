@@ -22,8 +22,10 @@ export interface IGoogleDelivery {
     /** Tamanho máximo do próximo lote, reduzido para isolar um item recusado. */
     loteMaximo: number | null
     ultimaEm: Date | null
-    /** O resultado já entrou nas métricas. */
-    medida: boolean
+    /** Início da tentativa que está num lote. */
+    tentativaEm: Date | null
+    /** Quem pediu a validação avulsa: o acesso dela é conferido de novo antes da chamada. */
+    solicitadoPor: string | null
 }
 
 /** Processamento de uma revisão em um destino e modo (`marketing_conversion_deliveries`, ZC-95). `marketing` é a fila. */
@@ -61,7 +63,8 @@ const googleSchema = new Schema<IGoogleDelivery>(
         falhas: { type: Number, default: 0 },
         loteMaximo: { type: Number, default: null },
         ultimaEm: { type: Date, default: null },
-        medida: { type: Boolean, default: false },
+        tentativaEm: { type: Date, default: null },
+        solicitadoPor: { type: String, default: null },
     },
     { _id: false },
 )

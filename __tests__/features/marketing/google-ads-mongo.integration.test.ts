@@ -12,7 +12,7 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const ago = (ms: number) => new Date(Date.now() - ms)
 
-const mocks = vi.hoisted(() => ({ authority: true }))
+const mocks = vi.hoisted(() => ({ authority: true, requester: true as boolean | 'real', facts: vi.fn(), attempts: vi.fn(), recoveries: vi.fn(), processings: vi.fn() }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -20,11 +20,20 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
 vi.mock('@/features/marketing/google-ads/services/authority', async (original) => ({ ...(await original<object>()), keepsAuthority: async () => mocks.authority }))
+vi.mock('@/features/marketing/google-ads/services/context', async (original) => {
+  const actual = await original<typeof import('@/features/marketing/google-ads/services/context')>()
+  return { googleContext: async (company: Types.ObjectId) => ({ ...(await actual.googleContext(company)), ...(mocks.requester === 'real' ? {} : { requester: async () => mocks.requester as boolean }) }) }
+})
+vi.mock('@/lib/analytics/metrics', async (original) => ({ ...(await original<object>()), observeGoogleFact: mocks.facts, observeGoogleAttempt: mocks.attempts, observeGoogleRecovery: mocks.recoveries, observeGoogleProcessing: mocks.processings }))
+vi.mock('@/lib/integrations/config', async (original) => ({ ...(await original<object>()), getIntegrationConfig: async () => ({ googleAdsClientId: 'cliente', googleAdsClientSecret: 'segredo' }) }))
 
 import { encryptSecret } from '@/lib/crypto/secretBox'
+import { Company } from '@/lib/db/models/Company'
 import { Contact } from '@/lib/db/models/Contact'
 import { Lead } from '@/lib/db/models/Lead'
 import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
+import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
+import { MarketingConversionAttempt } from '@/lib/db/models/MarketingConversionAttempt'
 import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
 import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
 import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
@@ -32,16 +41,20 @@ import { MarketingGoogleConnection } from '@/lib/db/models/MarketingGoogleConnec
 import { MarketingGoogleMapping } from '@/lib/db/models/MarketingGoogleMapping'
 import { MarketingGoogleRequest } from '@/lib/db/models/MarketingGoogleRequest'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
+import { MarketingMetaWhatsAppConnection } from '@/lib/db/models/MarketingMetaWhatsAppConnection'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
 import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
+import { Role } from '@/lib/db/models/Role'
+import { User } from '@/lib/db/models/User'
 import { marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
 import { googleAdsIndexPlan, marketingGoogleAdsMigration } from '@/lib/db/migrations/marketing-google-ads'
 import type { CompanyContext } from '@/lib/auth/context'
 import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
 import { runGoogleAdsRoutine } from '@/features/marketing/google-ads/services/processor'
-import { retryDelivery, validateDelivery } from '@/features/marketing/google-ads/services/delivery-service'
+import { locateAction, refreshConnection } from '@/features/marketing/google-ads/services/connection-service'
+import { getDelivery, retryDelivery, validateDelivery } from '@/features/marketing/google-ads/services/delivery-service'
 import { activateMapping, updateMapping } from '@/features/marketing/google-ads/services/mapping-service'
 import { getGoogleAds } from '@/features/marketing/google-ads/services/overview'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
@@ -52,34 +65,35 @@ const formId = new Types.ObjectId()
 const eventoId = new Types.ObjectId()
 const GCLID = 'clique-secreto'
 
-const ctx = () =>
+const ctx = (userId = String(new Types.ObjectId())) =>
   ({
-    companyId: String(companyId), company: { slug: 'acme' }, auth: { userId: String(new Types.ObjectId()), authId: 'a', user: { nome: 'Ana' } }, can: () => true,
+    companyId: String(companyId), company: { slug: 'acme' }, auth: { userId, authId: 'a', user: { nome: 'Ana' } }, can: () => true,
     scopedFilter: async () => ({ companyId }), scope: async () => ({ allowed: true, dimensions: {} }),
   }) as unknown as CompanyContext
 
-type Call = { url: string; body: { validateOnly: boolean; events: Array<{ transactionId: string; adIdentifiers?: { gclid: string } }> } | null }
+type Call = { url: string; body: { validateOnly: boolean; events: Array<{ transactionId: string; adIdentifiers?: { gclid: string }; userData?: unknown }>; query?: string } | null }
 let calls: Call[] = []
 let answer: (call: Call) => Response | Promise<Response>
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const ingests = () => calls.filter((call) => call.url.endsWith('events:ingest'))
 
-async function seedDestination(modo: 'simulacao' | 'transmissao' = 'transmissao') {
+async function seedDestination(modo: 'simulacao' | 'transmissao' = 'transmissao', { ecl = false, aceita = ecl } = {}) {
+  const conta = { _id: new Types.ObjectId(), contaId: '1', nome: 'Loja', gerenciadora: false, teste: false, loginId: '7', conversaoContaId: '1', autoTagging: true, termosAceitos: aceita, eclAtivo: aceita, selecionada: true }
   const acao = { _id: new Types.ObjectId(), acaoId: '9', contaId: '1', loginId: '7', nome: 'Venda', janelaDias: 30, umaPorClique: false, primaria: false }
   const connection = await MarketingGoogleConnection.create({
-    companyId, rotulo: 'Conta Google', situacao: 'ativa', titularHash: 't', refreshToken: encryptSecret('refresh'), accessToken: encryptSecret('acesso'), accessVenceEm: new Date(Date.now() + HOUR), contas: [], acoes: [acao],
+    companyId, rotulo: 'Conta Google', situacao: 'ativa', titularHash: 't', refreshToken: encryptSecret('refresh'), accessToken: encryptSecret('acesso'), accessVenceEm: new Date(Date.now() + HOUR), contas: [conta], acoes: [acao],
     versao: 1, createdBy: 'a', createdAt: ago(DAY), updatedBy: 'a', updatedAt: ago(DAY),
   })
-  const target = { eventoId, origem: { tipo: 'sites', siteId: null, formId: null }, conexaoId: connection._id, contaId: '1', loginId: '7', acaoId: '9', ecl: false }
+  const target = { eventoId, origem: { tipo: 'sites', siteId: null, formId: null }, conexaoId: connection._id, contaId: '1', loginId: '7', acaoId: '9', ecl }
   const mapping = await MarketingGoogleMapping.create({
     companyId, ...target, contaNome: 'Loja', acaoNome: 'Venda', janelaDias: 30, modo, configuracao: 1, ativadoPor: 'a', versao: 1, vigencias: [{ ...target, configuracao: 1, modo, ativo: true, inicio: ago(DAY), fim: null }],
     createdBy: 'a', createdAt: ago(DAY), updatedBy: 'a', updatedAt: ago(DAY),
   })
-  return { connection, mapping, acaoInterna: String(acao._id) }
+  return { connection, mapping, acaoInterna: String(acao._id), contaInterna: String(conta._id) }
 }
 
 /** Lead vindo do site com clique autorizado e uma venda recém-registrada. */
-async function seedSale({ consentSubmission }: { consentSubmission?: Types.ObjectId } = {}) {
+async function seedSale({ consentSubmission, clique = true }: { consentSubmission?: Types.ObjectId; clique?: boolean } = {}) {
   const [contactId, leadId, submissaoId, interactionId] = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()]
   await Contact.collection.insertOne({ _id: contactId, companyId, nome: 'Ana', celular: `55419${String(leadId).replace(/\D/g, '').padEnd(8, '1').slice(-8)}`, whatsappValido: true, clientId: null } as never)
   const consents = await MarketingConsent.create(
@@ -96,18 +110,39 @@ async function seedSale({ consentSubmission }: { consentSubmission?: Types.Objec
     _id: interactionId, companyId, chave: String(interactionId), leadId, contactId, canal: 'site', fonte: 'google', web: { siteId, siteNome: 'Loja', submissaoId, visitaId: 'v' }, classificacao: 'campanha_site', natureza: 'aquisicao', ocorridaEm: visita, recebidaEm: visita, processadaEm: visita,
     politicaVersao: 0, venceEm, consentId: consents[0]!._id, autorizacao: { manifestadaEm: ago(20 * HOUR), validaAte: venceEm, politicaVersao: 0 },
   } as never)
-  await MarketingEvidence.create({ companyId, interactionId, contactId, consentId: consents[0]!._id, dados: encryptSecret(JSON.stringify({ gclid: GCLID })), ocorridaEm: visita, politicaVersao: 0, venceEm })
+  if (clique) await MarketingEvidence.create({ companyId, interactionId, contactId, consentId: consents[0]!._id, dados: encryptSecret(JSON.stringify({ gclid: GCLID })), ocorridaEm: visita, politicaVersao: 0, venceEm })
   await recordLeadEvent({ companyId: String(companyId), leadId, tipo: 'etapa', de: 'lead', para: 'convertido', caminho: 'arrastar', userId: null, em: ago(60_000), venda: { quoteId: new Types.ObjectId(), valor: 100, moeda: 'BRL' } } as LeadEventInput)
   await runConversionsRoutine()
   return { contactId, leadId, consents }
 }
 
 const deliveries = (filter: Record<string, unknown> = {}) => MarketingConversionDelivery.find({ companyId, 'google.acaoId': '9', ...filter }).sort({ _id: 1 }).lean()
+/** O que a confirmação aberta agora mostraria. */
+const seen = async (id: unknown) => {
+  const { validacao } = await getDelivery(ctx(), String(id))
+  return { vinculoId: validacao!.vinculoId, configuracao: validacao!.configuracao }
+}
+/** Token vencido: `during` acontece enquanto a rotina espera a renovação, já depois da primeira avaliação. */
+async function whileRenewing(during: () => unknown) {
+  await MarketingGoogleConnection.updateMany({}, { $set: { accessVenceEm: ago(HOUR) } })
+  answer = async ({ url }) => {
+    if (!url.endsWith('/token')) return json({ requestId: 'lote' })
+    await during()
+    return json({ access_token: 'novo', expires_in: 3600 })
+  }
+}
+const adsAnswer = (acoes: object[]) => ({ url, body }: Call) => {
+  if (url.endsWith(':listAccessibleCustomers')) return json({ resourceNames: ['customers/1'] })
+  if (body?.query?.includes('FROM customer_client')) return json({ results: [{ customerClient: { id: '1', descriptiveName: 'Loja' } }] })
+  if (body?.query?.includes('FROM conversion_action')) return json({ results: acoes.map((conversionAction) => ({ conversionAction })) })
+  return json({ results: [{ customer: { conversionTrackingSetting: { googleAdsConversionCustomer: 'customers/1' } } }] })
+}
 const dueNow = () => MarketingGoogleRequest.updateMany({}, { $set: { proximaEm: ago(1000) } })
 
 describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
   beforeAll(async () => {
     process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
+    process.env.NEXT_PUBLIC_APP_URL = 'https://crm.test'
     await mongoose.connect(URI!, { dbName: `zc98_google_${Date.now()}_${process.pid}`, autoIndex: false })
     await marketingConversionsMigration.run()
     await marketingGoogleAdsMigration.run()
@@ -119,11 +154,13 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
   })
   beforeEach(async () => {
     for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
+    vi.clearAllMocks()
     mocks.authority = true
+    mocks.requester = true
     calls = []
     answer = () => json({ requestId: 'lote-1' })
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      const call: Call = { url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null }
+      const call: Call = { url: String(url), body: init?.body && !String(url).endsWith('/token') ? JSON.parse(String(init.body)) : null }
       calls.push(call)
       return answer(call)
     })
@@ -230,7 +267,8 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
     const id = String(mapping._id)
     await expect(activateMapping(ctx(), id, { versao: 1, configuracao: 1 })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_NOT_VALIDATED' })
     answer = () => json({})
-    const { id: validation } = await validateDelivery(ctx(), String((await deliveries())[0]!._id))
+    const simulated = (await deliveries())[0]!._id
+    const { id: validation } = await validateDelivery(ctx(), String(simulated), await seen(simulated))
     await runGoogleAdsRoutine()
     expect(ingests().map((call) => call.body!.validateOnly)).toEqual([true])
     expect(await MarketingConversionDelivery.findById(validation).lean()).toMatchObject({ modo: 'validacao_externa', situacao: 'validado' })
@@ -246,6 +284,176 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
     await MarketingSite.collection.insertOne({ _id: siteId, companyId, nome: 'Loja' } as never)
     await updateMapping(ctx(), id, { versao: 2, origem: { tipo: 'site', siteId: String(siteId), formId: null }, ...target })
     expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ modo: 'simulacao', configuracao: 2, validada: null, ativadoPor: null })
+  })
+
+  it('a validação vale só para o destino confirmado: trocar o vínculo antes do clique ou depois de aceitar não envia nada', async () => {
+    const { mapping, connection, acaoInterna } = await seedDestination('simulacao')
+    await seedSale()
+    await runGoogleAdsRoutine()
+    await MarketingSite.collection.insertOne({ _id: siteId, companyId, nome: 'Loja' } as never)
+    const delivery = String((await deliveries())[0]!._id)
+    const destination = { conexaoId: String(connection._id), acaoId: acaoInterna, ecl: false }
+    const opened = await seen(delivery)
+    await updateMapping(ctx(), String(mapping._id), { versao: 1, origem: { tipo: 'site', siteId: String(siteId), formId: null }, ...destination })
+    await expect(validateDelivery(ctx(), delivery, opened)).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_CONFLICT' })
+    const { id } = await validateDelivery(ctx(), delivery, await seen(delivery))
+    await updateMapping(ctx(), String(mapping._id), { versao: 2, origem: { tipo: 'sites', siteId: null, formId: null }, ...destination })
+    await runGoogleAdsRoutine()
+    expect(await MarketingConversionDelivery.findById(id).lean()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['vinculo_alterado'] })
+    expect(calls).toEqual([])
+  })
+
+  it.each([
+    ['quem ativou perde a permissão', () => void (mocks.authority = false)],
+    ['o compartilhamento é desligado', () => MarketingSettings.updateOne({ companyId }, { $set: { finalidades: ['atribuicao'] } })],
+  ])('%s enquanto o token é renovado: nada é enviado', async (_name, during) => {
+    await seedDestination()
+    await seedSale()
+    await whileRenewing(during)
+    await runGoogleAdsRoutine()
+    await runGoogleAdsRoutine()
+    expect(calls.some((call) => call.url.endsWith('/token'))).toBe(true)
+    expect(ingests()).toEqual([])
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'bloqueado' })
+  })
+
+  it('quem pediu a validação perde o perfil durante a espera: nada é enviado e o vínculo não é culpado', async () => {
+    mocks.requester = 'real'
+    const { mapping } = await seedDestination('simulacao')
+    await seedSale()
+    await runGoogleAdsRoutine()
+    const [roleId, userId] = [new Types.ObjectId(), new Types.ObjectId()]
+    await Company.collection.insertOne({ _id: companyId, slug: 'acme', nome: 'Acme', ativa: true, cores: { primaria: '#000000' } } as never)
+    await Role.collection.insertOne({ _id: roleId, companyId: null, slug: 'gestor', nome: 'Gestor', permissoes: ['marketing.manage_sends', 'funnel.view'], escopos: [], ativo: true } as never)
+    const grant = (roles: string[]) => User.collection.updateOne({ _id: userId }, { $set: { authId: String(userId), nome: 'Ana', ativo: true, atribuicao: { roles, extra: { empresas: [] } } } }, { upsert: true })
+    await grant([String(roleId)])
+    const delivery = (await deliveries())[0]!._id
+    const ask = async () => (await validateDelivery(ctx(String(userId)), String(delivery), await seen(delivery))).id
+    answer = () => json({})
+    const id = await ask()
+    await runGoogleAdsRoutine()
+    expect(await MarketingConversionDelivery.findById(id).lean()).toMatchObject({ situacao: 'validado', google: { solicitadoPor: String(userId) } })
+    await ask()
+    await whileRenewing(() => grant([]))
+    await runGoogleAdsRoutine()
+    expect(ingests()).toHaveLength(1)
+    expect(await MarketingConversionDelivery.findById(id).lean()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['autoridade_ausente'] })
+    expect(await MarketingGoogleMapping.findById(mapping._id).lean()).toMatchObject({ problema: null })
+  })
+
+  it.each([1, 2])('lote recusado e interrompido na gravação %i não perde itens: a rotina o recupera inteiro', async (failing) => {
+    await seedDestination()
+    await seedSale()
+    await seedSale()
+    answer = () => {
+      const create = MarketingConversionAttempt.create.bind(MarketingConversionAttempt)
+      let writes = 0
+      vi.spyOn(MarketingConversionAttempt, 'create').mockImplementation(((...args: Parameters<typeof create>) => (++writes === failing ? Promise.reject(new Error('processo parado')) : create(...args))) as never)
+      return json({ error: { status: 'INVALID_ARGUMENT', details: [{ fieldViolations: [{ field: 'events[0].event_timestamp' }] }] } }, 400)
+    }
+    await runGoogleAdsRoutine()
+    vi.restoreAllMocks()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['enviado', 'enviado'])
+    expect(await MarketingGoogleRequest.findOne().lean()).toMatchObject({ estado: 'transmitindo' })
+    await dueNow()
+    await runGoogleAdsRoutine()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['incerto', 'incerto'])
+    expect(await MarketingGoogleRequest.findOne().lean()).toMatchObject({ estado: 'incerta' })
+  })
+
+  it('a conta deixou de aceitar dados do contato: o telefone sai do envio com clique e, sem clique, o envio é bloqueado', async () => {
+    const { connection } = await seedDestination('transmissao', { ecl: true })
+    await seedSale()
+    await runGoogleAdsRoutine()
+    expect(ingests()[0]!.body!.events[0]!.userData).toBeTruthy()
+    await MarketingGoogleConnection.updateOne({ _id: connection._id }, { $set: { 'contas.0.eclAtivo': false } })
+    await seedSale()
+    await runGoogleAdsRoutine()
+    expect(ingests()[1]!.body!.events[0]).toMatchObject({ adIdentifiers: { gclid: GCLID } })
+    expect(ingests()[1]!.body!.events[0]!.userData).toBeUndefined()
+    await seedSale({ clique: false })
+    await runGoogleAdsRoutine()
+    expect(ingests()).toHaveLength(2)
+    expect((await deliveries())[2]).toMatchObject({ situacao: 'bloqueado', impedimentos: ['termos_pendentes'] })
+  })
+
+  it('a ação virou primária depois de aberta a confirmação: a ativação antiga é recusada', async () => {
+    const { mapping, connection } = await seedDestination('simulacao')
+    const id = String(mapping._id)
+    await MarketingGoogleMapping.updateOne({ _id: id }, { $set: { validada: { configuracao: 1, em: new Date() } } })
+    const acao = { id: '9', name: 'Venda', clickThroughLookbackWindowDays: '30' }
+    answer = adsAnswer([acao])
+    await refreshConnection(ctx(), String(connection._id))
+    expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ versao: 1, primaria: false })
+    answer = adsAnswer([{ ...acao, primaryForGoal: true }])
+    await refreshConnection(ctx(), String(connection._id))
+    await expect(activateMapping(ctx(), id, { versao: 1, configuracao: 1 })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_CONFLICT' })
+    expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ versao: 2, primaria: true, modo: 'simulacao' })
+    await activateMapping(ctx(), id, { versao: 2, configuracao: 1 })
+  })
+
+  it('localizar pelo ID do Google acrescenta a ação conferida e recusa conta não usada', async () => {
+    const { connection, contaInterna, acaoInterna } = await seedDestination('simulacao')
+    const id = String(connection._id)
+    answer = adsAnswer([{ id: '55', name: 'Venda', status: 'ENABLED', type: 'UPLOAD_CLICKS' }])
+    const located = await locateAction(ctx(), id, { contaId: contaInterna, acaoGoogleId: '55' })
+    const stored = (await MarketingGoogleConnection.findById(id).lean())!
+    expect(stored.acoes.map((item) => String(item._id)).sort()).toEqual([acaoInterna, located].sort())
+    expect(stored.acoes.find((item) => String(item._id) === located)).toMatchObject({ acaoId: '55', contaId: '1' })
+    calls = []
+    await expect(locateAction(ctx(), id, { contaId: String(new Types.ObjectId()), acaoGoogleId: '55' })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_ACCOUNT' })
+    expect(calls).toEqual([])
+  })
+
+  it('mede cada tentativa; a venda conta uma vez, e o sucesso depois do incerto é recuperação, inclusive em nova revisão', async () => {
+    await seedDestination()
+    await seedSale()
+    answer = () => json({ error: { status: 'UNAVAILABLE' } }, 503)
+    await runGoogleAdsRoutine()
+    expect(mocks.attempts.mock.calls).toEqual([['aguardando', expect.any(Number)]])
+    expect(mocks.facts).not.toHaveBeenCalled()
+    await MarketingConversionDelivery.updateMany({}, { $set: { 'marketing.proximaEm': ago(1000) } })
+    answer = () => Promise.reject(new Error('timeout'))
+    await runGoogleAdsRoutine()
+    expect(mocks.facts.mock.calls).toEqual([['incerto']])
+    const [delivery] = await deliveries()
+    const succeed = async () => {
+      answer = ({ url }) => json(url.includes('requestStatus') ? { requestStatusPerDestination: [{ requestStatus: 'SUCCESS' }] } : { requestId: 'lote' })
+      await runGoogleAdsRoutine()
+      await dueNow()
+      await runGoogleAdsRoutine()
+    }
+    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true })
+    await succeed()
+    expect(mocks.recoveries).toHaveBeenCalledTimes(1)
+    // Nova revisão da mesma venda no mesmo destino.
+    const { _id, google, marketing, ...copy } = (await deliveries())[0]!
+    void _id
+    await MarketingConversion.updateOne({ _id: copy.conversionId }, { $set: { revisao: 2 } })
+    await MarketingConversionDelivery.create({ ...copy, revisao: 2, situacao: 'pendente', concluidaEm: null, google: { ...google, requestId: null, posicao: null }, marketing: { ...marketing, estado: 'pendente', proximaEm: ago(1000) } })
+    await succeed()
+    expect((await deliveries({ revisao: 2 }))[0]).toMatchObject({ situacao: 'processado' })
+    expect(mocks.facts).toHaveBeenCalledTimes(1)
+    expect(mocks.recoveries).toHaveBeenCalledTimes(1)
+    expect(mocks.attempts.mock.calls.map(([result]) => result)).toEqual(['aguardando', 'incerto', 'aceito', 'aceito'])
+    expect(mocks.processings.mock.calls).toEqual([['processado'], ['processado']])
+  })
+
+  it('a mesma venda gera entregas independentes para o CRM, o Google e a Meta', async () => {
+    await seedDestination('transmissao')
+    const metaId = new Types.ObjectId()
+    await MarketingMetaWhatsAppConnection.collection.insertOne({ _id: metaId, companyId, modo: 'simulacao', ativadaEm: null, datasetId: '77', contaAnuncios: '55', whatsappNumberId: new Types.ObjectId(), mapeamentos: [{ eventoMeta: 'Purchase', definitionId: eventoId, desde: ago(DAY), ate: null }] } as never)
+    await seedSale()
+    const all = await MarketingConversionDelivery.find({ companyId }).lean()
+    expect(all).toHaveLength(3)
+    expect(new Set(all.map((item) => item.destino)).size).toBe(3)
+    const google = all.find((item) => item.google)!
+    const meta = all.find((item) => item.conexaoId)!
+    expect(google).toMatchObject({ modo: 'transmissao', google: { acaoId: '9' } })
+    expect(meta).toMatchObject({ modo: 'simulacao', conexaoId: metaId, eventoMeta: 'Purchase' })
+    await runGoogleAdsRoutine()
+    expect(ingests()).toHaveLength(1)
+    expect(await MarketingConversionDelivery.findById(meta._id).lean()).toMatchObject({ situacao: meta.situacao })
   })
 
   it('eliminar os dados do contato apaga as entregas e só desfaz a ligação no lote', async () => {

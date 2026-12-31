@@ -11,10 +11,10 @@ import { marketingAvailability } from "../../conversions/services/availability"
 import { assertMarketing } from "../../services/access"
 import { MAPPING_PROBLEM_LABELS, ORIGIN_KIND_LABELS, type MappingStatus } from "../constants"
 import { callbackUrl, googleApp } from "../oauth"
+import { acceptsContact } from "../resolve"
 import type { GoogleAdsDto, GoogleConnectionDto, GoogleMappingDto } from "../types"
 import { hasFullSendScope } from "./authority"
 import { accountName } from "./connection-service"
-import { acceptsContact } from "./mapping-service"
 
 const UNAVAILABLE = { plano_indisponivel: "O plano da empresa não inclui Marketing: nada é enviado.", marketing_desligado: "O Marketing está desligado: ligue em Geral para enviar conversões." } as const
 

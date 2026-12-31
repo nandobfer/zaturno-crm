@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto/secretBox"
 import { MarketingGoogleConnection, type IMarketingGoogleConnection } from "@/lib/db/models/MarketingGoogleConnection"
 import { MarketingGoogleMapping, type IMarketingGoogleMapping } from "@/lib/db/models/MarketingGoogleMapping"
 import { MarketingGoogleOAuthState, type IMarketingGoogleOAuthState } from "@/lib/db/models/MarketingGoogleOAuthState"
-import { DomainError } from "@/lib/auth/company-route"
+import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import type { AcaoAuditoria } from "@/lib/db/models/AuditLog"
@@ -15,8 +15,8 @@ import { marketingPlanAvailability } from "../../services/settings-service"
 import { GoogleApiError, GoogleUnknownError } from "../client"
 import { GOOGLE_ADS_SCOPES, GOOGLE_PROCESSING } from "../constants"
 import { authorizationUrl, digest, exchangeCode, opaque, requireApp, revokeGrant } from "../oauth"
-import type { AccountsSelectData } from "../schemas"
-import { discover, discoverActions } from "./discovery"
+import type { AccountsSelectData, ActionLocateData } from "../schemas"
+import { discover, discoverActions, findAction } from "./discovery"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
 /** Conexões da empresa com o Google Ads (ZC-98): autorização, contas, ações e desconexão. */
@@ -119,14 +119,19 @@ async function saveDiscovery(ctx: CompanyContext, connection: IMarketingGoogleCo
     const { _id, companyId, versao } = connection
     const saved = await MarketingGoogleConnection.updateOne({ _id, companyId, versao }, { $set: { ...found, atualizadaEm: new Date(), updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { versao: 1 } })
     if (saved.matchedCount === 0) throw conflict()
-    // Os vínculos guardam o retrato da ação; a que sumiu passa a pedir atenção.
-    const mappings = (await MarketingGoogleMapping.find({ companyId, conexaoId: _id }, "contaId acaoId problema").lean()) as Array<Pick<IMarketingGoogleMapping, "_id" | "contaId" | "acaoId" | "problema">>
+    // Os vínculos guardam o retrato da ação; a que sumiu passa a pedir atenção. Mudar o retrato sobe a versão: a
+    // confirmação aberta antes mostrava outra coisa e deixa de valer.
+    const mappings = (await MarketingGoogleMapping.find({ companyId, conexaoId: _id }, "-vigencias").lean()) as Array<Omit<IMarketingGoogleMapping, "vigencias">>
     for (const mapping of mappings) {
         const action = found.acoes.find((item) => item.contaId === mapping.contaId && item.acaoId === mapping.acaoId)
-        const $set = action
-            ? { contaNome: accountName(found.contas, action.contaId), acaoNome: action.nome, janelaDias: action.janelaDias, umaPorClique: action.umaPorClique, primaria: action.primaria, problema: mapping.problema === "autoridade_ausente" ? mapping.problema : null }
-            : { problema: "destino_recusado" as const }
-        await MarketingGoogleMapping.updateOne({ _id: mapping._id, companyId }, { $set })
+        const own = { _id: mapping._id, companyId, contaId: mapping.contaId, acaoId: mapping.acaoId }
+        if (!action) {
+            await MarketingGoogleMapping.updateOne(own, { $set: { problema: "destino_recusado" } })
+            continue
+        }
+        const portrait = { contaNome: accountName(found.contas, action.contaId), acaoNome: action.nome, janelaDias: action.janelaDias, umaPorClique: action.umaPorClique, primaria: action.primaria }
+        const changed = (Object.keys(portrait) as Array<keyof typeof portrait>).some((key) => portrait[key] !== mapping[key])
+        await MarketingGoogleMapping.updateOne(own, { $set: { ...portrait, problema: mapping.problema === "autoridade_ausente" ? mapping.problema : null }, ...(changed ? { $inc: { versao: 1 } } : {}) })
     }
 }
 
@@ -153,6 +158,22 @@ export async function selectAccounts(ctx: CompanyContext, id: string, input: Acc
     const contas = connection.contas.map((item) => ({ ...item, selecionada: chosen.has(String(item._id)) }))
     await saveDiscovery(ctx, connection, await readingGoogle(connection, (token) => discoverActions(token, contas, connection.acoes)))
     await settle(ctx, connection._id, "ATUALIZAR", "escolher_contas", { contas: contas.filter((item) => item.selecionada).map((item) => item.nome) })
+}
+
+/** Localiza uma ação pelo ID do Google Ads, conferido lá na conta dona, e devolve o id interno. */
+export async function locateAction(ctx: CompanyContext, id: string, input: ActionLocateData): Promise<string> {
+    await assertCanConfigureMarketing(ctx)
+    await assertMarketingPlan(ctx.companyId)
+    const connection = await findConnection(ctx.companyId, id)
+    const account = connection.contas.find((item) => String(item._id) === input.contaId && item.selecionada)
+    if (!account) throw fieldDomainError(422, "Escolha uma conta usada nesta conexão", "MARKETING_GOOGLE_ACCOUNT", "contaId")
+    const found = await readingGoogle(connection, (token) => findAction(token, account, input.acaoGoogleId, connection.acoes))
+    if (found === "ausente") throw fieldDomainError(422, "Esta conta não tem uma ação com esse ID. Confira o ID e a conta.", "MARKETING_GOOGLE_ACTION", "acaoGoogleId")
+    if (found === "incompativel") throw fieldDomainError(422, "Esta ação não serve: ela precisa estar ativa e ser do tipo importação de cliques.", "MARKETING_GOOGLE_ACTION", "acaoGoogleId")
+    const others = connection.acoes.filter((item) => String(item._id) !== String(found._id))
+    await saveDiscovery(ctx, connection, { contas: connection.contas, acoes: [...others, found].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) })
+    await settle(ctx, connection._id, "ATUALIZAR", "localizar_acao", { acao: found.nome })
+    return String(found._id)
 }
 
 export interface DisconnectResult {

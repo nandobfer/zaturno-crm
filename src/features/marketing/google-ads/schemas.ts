@@ -10,6 +10,13 @@ export const authorizeSchema = z.strictObject({ conexaoId: id("Conexão inválid
 export const accountsSelectSchema = z.strictObject({ versao, contas: z.array(id("Conta inválida")).max(200, "Escolha no máximo 200 contas").describe("Ids internos das contas usadas, de marketing_google_situacao") })
 export type AccountsSelectData = z.infer<typeof accountsSelectSchema>
 
+/** Busca exata de uma ação pelo número que aparece no Google Ads. */
+export const actionLocateSchema = z.strictObject({
+    contaId: id("Escolha a conta").describe("Id interno de uma conta usada, de marketing_google_situacao"),
+    acaoGoogleId: z.string().trim().regex(/^\d{1,19}$/, "Informe só os números do ID da ação").describe("ID da ação de conversão no Google Ads, só números, informado pela pessoa"),
+})
+export type ActionLocateData = z.infer<typeof actionLocateSchema>
+
 const originSchema = z
     .strictObject({
         tipo: z.enum(ORIGIN_KINDS, { error: "Escolha a origem" }).describe("sites = qualquer site; site = um site; formulario = um formulário"),
@@ -48,6 +55,13 @@ export const deliveryQuerySchema = z.object({
     situacao: z.enum(DELIVERY_STATUSES).optional().describe("Filtra por situação"),
 })
 export type DeliveryQuery = z.output<typeof deliveryQuerySchema>
+
+/** A validação confirma exatamente o vínculo e o destino que a pessoa viu. */
+export const deliveryValidateSchema = z.strictObject({
+    vinculoId: id("Vínculo inválido").describe("validacao.vinculoId do envio, de marketing_google_envio_ler"),
+    configuracao: z.number().int().min(1).describe("validacao.configuracao do envio, a mesma apresentada à pessoa"),
+})
+export type DeliveryValidateData = z.infer<typeof deliveryValidateSchema>
 
 export const deliveryRetrySchema = z.strictObject({ confirmarIncerto: z.boolean().default(false).describe("Obrigatório true quando a situação é incerto: a pessoa conferiu no Google Ads que o acontecimento não chegou") })
 export type DeliveryRetryData = z.output<typeof deliveryRetrySchema>

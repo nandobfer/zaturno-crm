@@ -50,6 +50,18 @@ describe('escolha do sinal', () => {
     expect(choose({ visits })).toEqual({ tipo: 'pronto', clique: { gclid: 'recente' }, comContato: false })
   })
 
+  it('o prazo de importação conta até o envio: marco na janela e tentativa vencida não sai, com clique ou só com o contato', () => {
+    const ocorridaEm = ago(60)
+    const late = (dias: number, extra: Partial<SignalInput> = {}) => choose({ visits: [visit({ em: ago(dias) })], ocorridaEm, ...extra })
+    expect(late(80)).toMatchObject({ tipo: 'pronto' })
+    expect(late(89, { janelaDias: 20 })).toEqual({ tipo: 'impedido', impedimento: 'clique_fora_da_janela' })
+    expect(late(90, { janelaDias: 90 })).toEqual({ tipo: 'impedido', impedimento: 'clique_fora_da_janela' })
+    const ecl = { periodo: period({ ecl: true }) }
+    expect(late(62, { ...ecl, visits: [visit({ em: ago(62), cliques: {} })] })).toMatchObject({ clique: null, comContato: true })
+    expect(late(64, { ...ecl, visits: [visit({ em: ago(64), cliques: {} })] })).toEqual({ tipo: 'impedido', impedimento: 'clique_fora_da_janela' })
+    expect(late(70, ecl)).toMatchObject({ clique: { gclid: 'clique' }, comContato: false })
+  })
+
   it('o contato só acompanha com conversões otimizadas e nunca junto de gbraid ou wbraid', () => {
     const periodo = period({ ecl: true })
     expect(choose({ periodo })).toMatchObject({ clique: { gclid: 'clique' }, comContato: true })

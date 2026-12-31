@@ -9,10 +9,10 @@ import { periodAt } from "../resolve"
 /** Destino lógico: sem a conexão, para reconectar não contar o mesmo marco outra vez. */
 export const googleDestination = (contaId: string, acaoId: string): DestinationRef => ({ canal: GOOGLE_ADS_CHANNEL, conexaoId: null, contaId, acaoId })
 
-export const newGoogleState = (contaId: string, acaoId: string, mapeamentoId: Types.ObjectId | null = null): IGoogleDelivery => ({
+export const newGoogleState = (contaId: string, acaoId: string, extra: Partial<IGoogleDelivery> = {}): IGoogleDelivery => ({
     contaId,
     acaoId,
-    mapeamentoId,
+    mapeamentoId: null,
     configuracao: null,
     requestId: null,
     posicao: null,
@@ -21,7 +21,9 @@ export const newGoogleState = (contaId: string, acaoId: string, mapeamentoId: Ty
     falhas: 0,
     loteMaximo: null,
     ultimaEm: null,
-    medida: false,
+    tentativaEm: null,
+    solicitadoPor: null,
+    ...extra,
 })
 
 export interface RegisteredFact {
