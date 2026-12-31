@@ -7,7 +7,7 @@ import { addDays, type RetentionPolicy } from "../../utils/expiration"
 import { BROWSER_STORAGE_DAYS, TRANSFER_MS } from "../constants"
 import type { TransferInput, TransferRedeemInput } from "../schemas"
 import { hashCredential } from "./signing"
-import { attributionFromProof, lockManifestation, permittedOrigin, proofAddress, type WebAttribution } from "./web-consent"
+import { attributionFromProof, isManifestationRevoked, lockManifestation, permittedOrigin, proofAddress, type WebAttribution } from "./web-consent"
 
 /** Travessia da origem entre os endereços autorizados de um site (ZC-94), sem rastreador na URL. */
 export const storageDays = ({ prazos }: RetentionPolicy) => Math.min(BROWSER_STORAGE_DAYS, prazos.retencaoEvidencias, prazos.validadeAutorizacao)
@@ -70,14 +70,17 @@ export async function redeemTransfer(site: IMarketingSite, { codigo, comprovante
     const data = JSON.parse(decryptSecret(transfer.dados)) as TransferData
     const { textos } = data.origem
     if (choice.textos.atribuicao !== textos.atribuicao || choice.textos.compartilhamento !== textos.compartilhamento) return REFUSED
-    const permitted = await permittedOrigin(companyId, data.origem)
-    if (!permitted) return REFUSED
     // As duas autorizações são conferidas de novo junto da reserva: a revogação disputa os mesmos registros, então ou ela impede a reserva, ou a encontra e apaga.
     const reserved = await inTransaction(async (session) => {
         for (const origin of [choice, data.origem]) if (!(await lockManifestation(site.companyId, origin, policy, now, session))) return null
         return MarketingTransfer.findOneAndUpdate({ ...where, _id: transfer._id, resgatadoPor: { $in: [null, choice.manifestacaoId] } }, { $set: { resgatadoPor: choice.manifestacaoId } }, { session }).lean()
     })
     if (!reserved) return REFUSED
+    const permitted = await permittedOrigin(companyId, data.origem)
+    if (!permitted) return REFUSED
+    // Última leitura antes de responder: as visitas já estão em memória, e apagar a reserva não as alcança.
+    const revoked = await Promise.all([choice, data.origem].map((origin) => isManifestationRevoked(companyId, origin.manifestacaoId)))
+    if (revoked.includes(true)) return REFUSED
     const { manifestacaoId, manifestadaEm, visitas } = permitted
     return { origem: { comprovante: data.comprovante, expiraEm: data.expiraEm, manifestacaoId, manifestadaEm, textos, visitas }, encerrada: true }
 }

@@ -12,7 +12,20 @@ const URI = process.env.MONGODB_TEST_URI
 const DAY = 86_400_000
 const ORIGIN = 'https://www.acme.com.br'
 
-const mocks = vi.hoisted(() => ({ companyId: '', collection: true, ctx: null as unknown, onPlan: null as null | (() => Promise<unknown>) }))
+const mocks = vi.hoisted(() => ({ companyId: '', collection: true, ctx: null as unknown, onPlan: null as null | (() => Promise<unknown>), afterCommit: null as null | (() => Promise<unknown>) }))
+vi.mock('@/lib/db/transaction', async (original) => {
+  const actual = await original<typeof import('@/lib/db/transaction')>()
+  return {
+    ...actual,
+    inTransaction: async (run: Parameters<typeof actual.inTransaction>[0]) => {
+      const hook = mocks.afterCommit
+      mocks.afterCommit = null
+      const result = await actual.inTransaction(run)
+      await hook?.()
+      return result
+    },
+  }
+})
 vi.mock('@/lib/auth/server', async (original) => ({ ...(await original<object>()), findActiveCompanyBySlug: async (slug: string) => (slug === 'acme' ? { id: mocks.companyId, slug } : null), requireCompany: async () => mocks.ctx }))
 vi.mock('@/lib/auth/terms', () => ({ assertTermsAccepted: vi.fn() }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
@@ -115,6 +128,7 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
   beforeEach(async () => {
     mocks.collection = true
     mocks.onPlan = null
+    mocks.afterCommit = null
     for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
     const now = new Date()
     const audit = { versao: 1, createdBy: 'a', updatedBy: 'a', createdAt: now, updatedAt: now }
@@ -526,6 +540,20 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
       }
       expect(await MarketingTransfer.countDocuments({ resgatadoPor: { $ne: null } })).toBe(0)
       expect(await MarketingTransfer.countDocuments()).toBe(side === 'destino' ? 1 : 0)
+    })
+
+    it.each(['destino', 'saída'])('revogação (%s) concluída depois de a reserva ser confirmada: a resposta não traz a origem', async (side) => {
+      const [proof, there] = [await consent(), await consentThere()]
+      await send(proof.comprovante)
+      const reached = vi.fn()
+      mocks.afterCommit = async () => {
+        reached(await MarketingTransfer.countDocuments({ resgatadoPor: { $ne: null } }))
+        const [comprovante, origin] = side === 'destino' ? [there.comprovante, OTHER] : [proof.comprovante, ORIGIN]
+        expect((await call(postRevoke, { comprovante }, { origin })).status).toBe(202)
+      }
+      expect(await redeemWith(there.comprovante)).toEqual({ origem: null, encerrada: true })
+      expect(reached.mock.calls).toEqual([[1]])
+      expect(await MarketingTransfer.countDocuments()).toBe(0)
     })
 
     it('revogação simultânea ao resgate nunca deixa uma reserva gravada', async () => {
