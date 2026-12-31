@@ -82,6 +82,8 @@ export const RESERVED_SLUGS = [
     "agente-garimpeiro",
     // Descoberta por agentes de IA (`/llms.txt`, `/.well-known/ard.json`, ZC-73). Com o ponto, nunca são slug válido.
     "llms.txt",
+    // Script de captura dos sites das empresas (`/marketing/v1.js`, ZC-94).
+    "marketing",
     ".well-known",
 ] as const
 

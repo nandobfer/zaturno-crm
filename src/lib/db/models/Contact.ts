@@ -7,7 +7,7 @@ import { auditPlugin } from "../plugins/audit.plugin"
  * contato não identificado por celular na empresa (o roteamento inbound usa upsert).
  * `telefone`: fixo, sem WhatsApp, como o número real (sem o 9 inserido no celular); só exibição.
  * Contato de cliente tem celular e/ou telefone. `origem: "fonte"` = veio da fonte de dados dona dos
- * clientes (`fonteId`; API de entrada). `arquivadoEm`: contato da fonte "removido" no CRM —
+ * clientes (`fonteId`; API de entrada). `formulario` = criado por um envio de formulário do site (ZC-94). `arquivadoEm`: contato da fonte "removido" no CRM —
  * some da ficha, das campanhas e do painel, e a sincronização não o traz de volta.
  */
 const contactSchema = new Schema(
@@ -17,7 +17,7 @@ const contactSchema = new Schema(
         nome: { type: String, trim: true, required: [true, "Nome é obrigatório"], maxlength: 120 },
         cargo: { type: String, trim: true, default: "", maxlength: 80 },
         filialId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
-        origem: { type: String, enum: ["cadastro", "importacao", "inbound_desconhecido", "fonte"], default: "cadastro" },
+        origem: { type: String, enum: ["cadastro", "importacao", "inbound_desconhecido", "fonte", "formulario"], default: "cadastro" },
         fonteId: { type: Schema.Types.ObjectId, ref: "DataSource", default: null },
         arquivadoEm: { type: Date, default: null },
         celular: { type: String, default: null, match: [/^\d{8,15}$/, "Celular inválido"] },
