@@ -1,6 +1,7 @@
 import { Types } from "mongoose"
 import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { inTransaction } from "@/lib/db/transaction"
 import { recordAudit } from "@/lib/audit/record"
 import { createAuditContext, SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
@@ -76,23 +77,28 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
     const now = new Date()
     let lead: ILead
     try {
-        const doc = new Lead({
-            companyId: new Types.ObjectId(input.companyId),
-            clientId: oid(input.clientId),
-            contactId: oid(input.contactId),
-            filialId: oid(input.filialId),
-            etapa: input.etapa,
-            ordem: topOrder(top?.ordem),
-            responsavelId: oid(input.responsavelId),
-            interesse: input.interesse ?? 0,
-            respondeuEm: input.respondeuEm ?? null,
-            campanhaOrigemId: oid(input.campanhaOrigemId),
-            ...(input.garimpagemRunId ? { garimpagem: { runId: oid(input.garimpagemRunId), em: now, desqualificacao: null } } : {}),
-            ...(input.mensagemOrigemId ? { mensagemOrigemId: oid(input.mensagemOrigemId) } : {}),
-            ultimaMovimentacaoEm: now,
+        // Lead e histórico juntos: parar no meio não deixa oportunidade sem o fato que a criou (ZC-95).
+        lead = await inTransaction(async (session) => {
+            const doc = new Lead({
+                companyId: new Types.ObjectId(input.companyId),
+                clientId: oid(input.clientId),
+                contactId: oid(input.contactId),
+                filialId: oid(input.filialId),
+                etapa: input.etapa,
+                ordem: topOrder(top?.ordem),
+                responsavelId: oid(input.responsavelId),
+                interesse: input.interesse ?? 0,
+                respondeuEm: input.respondeuEm ?? null,
+                campanhaOrigemId: oid(input.campanhaOrigemId),
+                ...(input.garimpagemRunId ? { garimpagem: { runId: oid(input.garimpagemRunId), em: now, desqualificacao: null } } : {}),
+                ...(input.mensagemOrigemId ? { mensagemOrigemId: oid(input.mensagemOrigemId) } : {}),
+                ultimaMovimentacaoEm: now,
+            })
+            doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
+            const saved = (await doc.save({ session })).toObject() as ILead
+            await recordLeadEvent({ companyId: input.companyId, leadId: saved._id, tipo: "criacao", de: null, para: saved.etapa, caminho: input.origem, userId: input.userId, em: now }, session)
+            return saved
         })
-        doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
-        lead = (await doc.save()).toObject() as ILead
     } catch (error) {
         // Corrida: outro processo criou o lead em andamento no mesmo instante.
         if ((error as { code?: number }).code === 11000) {
@@ -102,7 +108,6 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
         throw error
     }
 
-    await recordLeadEvent({ companyId: input.companyId, leadId: lead._id, tipo: "criacao", de: null, para: lead.etapa, caminho: input.origem, userId: input.userId })
     await recordAudit({
         companyId: input.companyId,
         userId: input.userId ?? SYSTEM_USER,

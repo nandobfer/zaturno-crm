@@ -72,7 +72,7 @@ describe('resposta do cliente (onClientReply)', () => {
     mocks.activeLead = lead('col-triagem')
     await onClientReply(COMPANY, CLIENT)
     expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(expect.objectContaining({ etapa: 'col-triagem' }), expect.objectContaining({ $set: expect.objectContaining({ etapa: 'col-negociacao' }) }))
-    expect(mocks.recordLeadEvent).toHaveBeenCalledWith(expect.objectContaining({ de: 'col-triagem', para: 'col-negociacao', caminho: 'automatico' }))
+    expect(mocks.recordLeadEvent).toHaveBeenCalledWith(expect.objectContaining({ de: 'col-triagem', para: 'col-negociacao', caminho: 'automatico' }), undefined)
   })
 
   it('lead fora da coluna de entrada só grava a resposta (não move)', async () => {
@@ -134,6 +134,6 @@ describe('entrada por mensagem (onInboundMessage)', () => {
     mocks.board = { colunas: DEFAULT_FUNNEL_COLUMNS.map((column) => ({ ...column })), ordem: ['prospeccao', 'lead', 'venda_quente', 'convertido'], automacoes: { ...DEFAULT_FUNNEL_AUTOMATIONS } }
     mocks.activeLead = lead('prospeccao')
     await onClientReply(COMPANY, CLIENT)
-    expect(mocks.recordLeadEvent).toHaveBeenCalledWith(expect.objectContaining({ de: 'prospeccao', para: 'lead' }))
+    expect(mocks.recordLeadEvent).toHaveBeenCalledWith(expect.objectContaining({ de: 'prospeccao', para: 'lead' }), undefined)
   })
 })

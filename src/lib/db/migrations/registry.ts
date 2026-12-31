@@ -82,6 +82,7 @@ import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulation-log-indexes"
 import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index"
 import { marketingOriginMigration } from "./marketing-origin"
+import { marketingConversionsMigration } from "./marketing-conversions"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -175,4 +176,6 @@ registerMigrations(
     agentSessionOpeningIndexMigration,
     // ZC-93: unicidade da interação publicitária e da configuração de Marketing antes de receber mensagens.
     marketingOriginMigration,
+    // ZC-95: unicidade das ocorrências, revisões e processamentos antes de a rotina de conversões rodar.
+    marketingConversionsMigration,
 )

@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { auditPlugin } from "../plugins/audit.plugin"
+import { queueMarkerFields, type QueueMarker } from "@/features/marketing/conversions/marker"
 import { APPOINTMENT_STATUSES, type AppointmentStatus } from "@/features/agenda/constants"
 
 /**
@@ -18,6 +19,28 @@ export interface IAppointmentHistoryEntry {
     antes?: string | null
     depois?: string | null
     motivo?: string | null
+}
+
+/**
+ * Fato do compromisso para as conversões do Marketing (ZC-95): retrato de tipo, vínculo e horário logo depois da
+ * mudança. Vários podem se acumular até a rotina passar; nenhum substitui o anterior.
+ */
+export interface IAppointmentFact {
+    _id: Types.ObjectId
+    acao: "agendado" | "alterado" | "reagendado" | "cancelado"
+    em: Date
+    tipo: string
+    leadId: Types.ObjectId | null
+    inicioEm: Date
+}
+
+export interface IAppointmentMarketing extends QueueMarker {
+    /**
+     * Quando o compromisso passou a ter o tipo e o lead atuais: a data do marco. Continua depois que a fila esvazia.
+     * `null` = eliminado, vencido ou sem lead: o marco não pode ser refeito. Ausente = compromisso anterior às conversões.
+     */
+    validoEm?: Date | null
+    fatos: IAppointmentFact[]
 }
 
 export interface IAppointment {
@@ -41,6 +64,7 @@ export interface IAppointment {
     motivoCancelamento: string | null
     criadoPorId: Types.ObjectId
     historico: IAppointmentHistoryEntry[]
+    marketing?: IAppointmentMarketing | null
     createdAt?: Date
     updatedAt?: Date
 }
@@ -60,6 +84,14 @@ const historySchema = new Schema<IAppointmentHistoryEntry>(
     { _id: false },
 )
 
+const factSchema = new Schema<IAppointmentFact>({
+    acao: { type: String, enum: ["agendado", "alterado", "reagendado", "cancelado"], required: true },
+    em: { type: Date, required: true },
+    tipo: { type: String, required: true },
+    leadId: { type: Schema.Types.ObjectId, ref: "Lead", default: null },
+    inicioEm: { type: Date, required: true },
+})
+
 const appointmentSchema = new Schema<IAppointment>(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
@@ -78,6 +110,7 @@ const appointmentSchema = new Schema<IAppointment>(
         motivoCancelamento: { type: String, default: null },
         criadoPorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
         historico: { type: [historySchema], default: [] },
+        marketing: { type: new Schema<IAppointmentMarketing>({ ...queueMarkerFields, validoEm: { type: Date }, fatos: { type: [factSchema], default: [] } }, { _id: false }), default: undefined },
     },
     { collection: "appointments" },
 )
@@ -86,5 +119,9 @@ appointmentSchema.plugin(auditPlugin)
 appointmentSchema.index({ companyId: 1, responsavelId: 1, status: 1, inicioEm: 1 })
 appointmentSchema.index({ companyId: 1, clientId: 1, status: 1, inicioEm: 1 })
 appointmentSchema.index({ companyId: 1, filialId: 1, status: 1, inicioEm: 1 })
+// Fila das conversões do Marketing (ZC-95): a rotina procura as pendências de todas as empresas.
+appointmentSchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
+/** Limpeza do marco pelo prazo da jornada. */
+appointmentSchema.index({ "marketing.validoEm": 1 }, { partialFilterExpression: { "marketing.validoEm": { $type: "date" } } })
 
 export const Appointment: Model<IAppointment> = (mongoose.models.Appointment as Model<IAppointment>) || mongoose.model<IAppointment>("Appointment", appointmentSchema)

@@ -2,6 +2,7 @@ import { Types } from "mongoose"
 import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { Client } from "@/lib/db/models/Client"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { inTransaction } from "@/lib/db/transaction"
 import { recordAudit } from "@/lib/audit/record"
 import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import type { LeadStage } from "../constants"
@@ -30,13 +31,17 @@ export async function autoMove(companyId: string, lead: ILead, to: LeadStage, us
     const check = checkTransition({ from: lead.etapa, to, path }, board ?? (await getFunnelBoard(companyId)))
     if (!check.ok || lead.etapa === to) return null
     const top = await Lead.findOne({ companyId, etapa: to }).sort({ ordem: 1 }).select("ordem").lean()
-    const updated = (await Lead.findOneAndUpdate(
-        { _id: lead._id, companyId, etapa: lead.etapa },
-        { $set: { etapa: to, ordem: topOrder(top?.ordem), ultimaMovimentacaoEm: new Date() }, _auditContext: { userId: userId ?? SYSTEM_USER } },
-        { returnDocument: "after" },
-    ).lean()) as ILead | null
+    const now = new Date()
+    const updated = await inTransaction(async (session) => {
+        const moved = (await Lead.findOneAndUpdate(
+            { _id: lead._id, companyId, etapa: lead.etapa },
+            { $set: { etapa: to, ordem: topOrder(top?.ordem), ultimaMovimentacaoEm: now }, _auditContext: { userId: userId ?? SYSTEM_USER } },
+            { returnDocument: "after", session },
+        ).lean()) as ILead | null
+        if (moved) await recordLeadEvent({ companyId, leadId: lead._id, tipo: "etapa", de: lead.etapa, para: to, caminho: path, userId, em: now }, session)
+        return moved
+    })
     if (!updated) return null
-    await recordLeadEvent({ companyId, leadId: lead._id, tipo: "etapa", de: lead.etapa, para: to, caminho: path, userId })
     await recordAudit({
         companyId,
         userId: userId ?? SYSTEM_USER,

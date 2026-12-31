@@ -16,6 +16,7 @@ import { INTERACTION_KIND_LABELS } from "../../constants"
 import { useLeadJourney, useMarketingRealtime } from "../../hooks/useMarketing"
 import type { MarketingInteractionDto } from "../../types"
 import { ContactMarketingCard } from "../consent/ContactMarketingCard"
+import { ConversionHistorySection } from "../conversions/ConversionHistorySection"
 import { OriginBadge } from "./OriginBadge"
 
 const when = (iso: string) => format(new Date(iso), "dd/MM/yyyy HH:mm", { locale: ptBR })
@@ -33,7 +34,7 @@ interface JourneySectionProps {
 
 /**
  * Origem e jornada (ZC-93), na ficha do cliente e no lead sem cliente: aquisição, primeira e última origens, histórico
- * paginado e a autorização de cada contato. Sem nenhuma permissão de Marketing, a seção não aparece.
+ * paginado, as conversões (ZC-95) e a autorização de cada contato. Sem nenhuma permissão de Marketing, a seção não aparece.
  */
 export function JourneySection({ leadId, contacts }: JourneySectionProps) {
     const { can, canAny } = usePermissions()
@@ -51,6 +52,7 @@ function JourneyContent({ leadId, contacts }: JourneySectionProps) {
                 <Route className="h-4 w-4 text-primary" aria-hidden /> Origem e jornada
             </h2>
             {leadId && <Journey key={leadId} leadId={leadId} />}
+            {leadId && <ConversionHistorySection key={`conversoes-${leadId}`} leadId={leadId} />}
             {contacts.length > 0 && (
                 <ul className="space-y-2" aria-label="Autorização publicitária por contato">
                     {contacts.map((contact) => (

@@ -46,7 +46,7 @@ vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: m
 vi.mock('@/features/unclosed-quotes/services/unclosed-quotes-service', () => ({ loadUnclosedQuotes: mocks.loadUnclosed }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/custom-fields/services/custom-field-service', () => ({ getVisibleCustomFields: vi.fn(async () => mocks.fields) }))
-vi.mock('@/features/funnel/services/lead-quote-rules', () => ({ planQuoteRules: mocks.planQuoteRules, applyQuoteRules: mocks.applyQuoteRules }))
+vi.mock('@/features/funnel/services/lead-quote-rules', () => ({ planQuoteRules: mocks.planQuoteRules, applyQuoteRules: mocks.applyQuoteRules, acceptQuote: async () => null }))
 vi.mock('@/features/funnel/services/lead-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/funnel/services/lead-query')>()
   return {

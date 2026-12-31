@@ -1,5 +1,6 @@
 import { Types, type ClientSession } from "mongoose"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
+import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { Message } from "@/lib/db/models/Message"
@@ -7,6 +8,8 @@ import { CONSENT_PURPOSES } from "../constants"
 import { currentConsent } from "../utils/eligibility"
 import { closeInteractions } from "./consent-effects"
 import { refreshLeadOrigin } from "./journey-query"
+import { closeConversions } from "../conversions/services/conversion-privacy"
+import { mergeConversions } from "../conversions/services/occurrence-merge"
 import { getRetentionPolicy } from "./policy-service"
 
 /**
@@ -24,6 +27,7 @@ export async function mergeJourney(companyId: string, from: Types.ObjectId, to: 
     const company = new Types.ObjectId(companyId)
     await MarketingInteraction.updateMany({ companyId: company, leadId: from }, { $set: { leadId: to.leadId, clientId: to.clientId, natureza: "posterior" } }, { session })
     await Message.updateMany({ companyId: company, "marketing.estado": "pendente", "marketing.leadId": from }, { $set: { "marketing.leadId": to.leadId } }, { session })
+    await mergeConversions(companyId, from, to.leadId, session)
     await refreshLeadOrigin(companyId, to.leadId, { session })
 }
 
@@ -49,9 +53,11 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
             const ids = consents.filter((item) => item.finalidade === finalidade && item.estado === "autorizada").map((item) => item._id)
             await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: company }, { $set: { conflitoEm: now } }, { session })
             await closeInteractions(companyId, ids, now, session)
+            await closeConversions(companyId, ids, "autorizacao_em_conflito", session)
         }
         await MarketingConsent.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to, herdada: true } }, { session })
     }
     await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }

@@ -21,10 +21,10 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## Autorização
 
-- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação; nada é enviado nesta entrega.
+- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`); nada é enviado.
 - A pessoa registra uma manifestação explícita já obtida, com fonte, data, versão do texto e onde está a prova. Clique, mensagem ou aceite de atendimento não autorizam.
 - Vale dali em diante. Revogar bloqueia na hora. Recusa, revogação e eliminação continuam disponíveis com o módulo desligado.
-- **Eliminar** apaga interações, evidências e o contexto do anúncio em todas as mensagens do contato; conversas, leads, cotações e propostas ficam.
+- **Eliminar** apaga interações, evidências, conversões e o contexto do anúncio em todas as mensagens do contato; conversas, leads, cotações e propostas ficam.
 
 ## Prazos globais
 
@@ -61,7 +61,7 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 ## Telas, rotas e ferramentas
 
-- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing.
+- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing › Geral. Eventos e conversões: `marketing-conversions.md`.
 - `/api/{slug}/marketing/{settings,campaigns}`, `/api/{slug}/leads/{id}/marketing`, `/api/{slug}/contacts/{contactId}/marketing/{consents,revoke,privacy}`.
 - Domínio `marketing` do MCP e do Assistente (`src/features/mcp/tools/marketing.ts`).
 

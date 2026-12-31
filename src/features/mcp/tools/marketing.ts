@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { AuthContext } from "@/lib/auth/context"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import { consentRegisterSchema, consentRevokeSchema, journeyQuerySchema, marketingSettingsPatchSchema, policyImpactSchema, policyUpdateSchema } from "@/features/marketing/schemas"
+import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eventUpdateSchema } from "@/features/marketing/conversions/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
@@ -28,7 +29,127 @@ const consentsRoute = () => import("@/app/api/[slug]/contacts/[contactId]/market
 const privacyRoute = () => import("@/app/api/[slug]/contacts/[contactId]/marketing/privacy/route")
 const settingsRoute = () => import("@/app/api/[slug]/marketing/settings/route")
 
+const EVENTS = "/[slug]/marketing/events"
+const CONVERSIONS = "/[slug]/leads/[id]/marketing/conversions"
+const eventId = { eventId: objectIdParam("Id do evento (marketing_eventos_listar)") }
+const leadId = { id: objectIdParam("Id do lead") }
+const eventsRoute = () => import("@/app/api/[slug]/marketing/events/route")
+const eventRoute = () => import("@/app/api/[slug]/marketing/events/[eventId]/route")
+
+/** Eventos comerciais e conversões (ZC-95): só simulação local, nada é enviado a plataformas de anúncios. */
+const conversionTools: McpToolDef[] = [
+    routeTool({
+        name: "marketing_eventos_listar",
+        title: "Eventos de conversão",
+        description: "Eventos comerciais configurados pela empresa, com a regra em texto, a situação, o problema de mapeamento quando houver, a versao usada para alterar e as sugestões. Tela: /{empresa}/configuracoes/marketing/conversoes.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: EVENTS,
+        load: eventsRoute,
+    }),
+    routeTool({
+        name: "marketing_eventos_opcoes",
+        title: "Opções dos eventos de conversão",
+        description: "Colunas do funil e tipos de compromisso que um evento pode usar em referencia, com o motivo das indisponíveis.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: `${EVENTS}/options`,
+        load: () => import("@/app/api/[slug]/marketing/events/options/route"),
+    }),
+    routeTool({
+        name: "marketing_evento_ler",
+        title: "Evento de conversão",
+        description: "Configuração atual de um evento comercial.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object(eventId),
+        method: "GET",
+        path: `${EVENTS}/[eventId]`,
+        load: eventRoute,
+    }),
+    routeTool({
+        name: "marketing_evento_versoes",
+        title: "Versões do evento de conversão",
+        description: "Histórico de configuração do evento: regra, vigência e quem alterou.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object(eventId),
+        method: "GET",
+        path: `${EVENTS}/[eventId]/versions`,
+        load: () => import("@/app/api/[slug]/marketing/events/[eventId]/versions/route"),
+    }),
+    routeTool({
+        name: "marketing_evento_criar",
+        title: "Criar evento de conversão",
+        description: "Cria um evento comercial. Vale para os fatos dali em diante; nada anterior é recuperado. entrada_coluna e compromisso exigem referencia, de marketing_eventos_opcoes. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object(shapeOf(eventCreateSchema)),
+        method: "POST",
+        path: EVENTS,
+        load: eventsRoute,
+    }),
+    routeTool({
+        name: "marketing_evento_alterar",
+        title: "Alterar evento de conversão",
+        description: "Edita, ativa ou desativa um evento comercial, criando uma versão nova. Envie a versao lida em marketing_evento_ler e só os campos que mudam. Desativar bloqueia as conversões ainda não avaliadas. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...eventId, ...shapeOf(eventUpdateSchema) }),
+        method: "PATCH",
+        path: `${EVENTS}/[eventId]`,
+        load: eventRoute,
+    }),
+    routeTool({
+        name: "marketing_conversoes_listar",
+        title: "Conversões do lead",
+        description: "Marcos comerciais reconhecidos na oportunidade, do mais recente para o mais antigo, com a situação e os impedimentos. Simulado = avaliado só no CRM; nada foi enviado a plataformas de anúncios. Valores só para quem vê cotações.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object({ ...leadId, ...shapeOf(conversionQuerySchema) }),
+        method: "GET",
+        path: CONVERSIONS,
+        load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/route"),
+    }),
+    routeTool({
+        name: "marketing_conversao_ler",
+        title: "Diagnóstico da conversão",
+        description: "Uma conversão do lead com a origem publicitária autorizada, as revisões (cancelamento, reabertura e reconversão) e as tentativas.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object({ ...leadId, conversionId: objectIdParam("Id da conversão") }),
+        method: "GET",
+        path: `${CONVERSIONS}/[conversionId]`,
+        load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/[conversionId]/route"),
+    }),
+    routeTool({
+        name: "marketing_conversao_simular",
+        title: "Simular conversão",
+        description: "Avalia agora um evento sobre os registros reais do lead, sem gravar nem enviar nada: diz se o fato aconteceu, se já está no histórico e o que impede.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object({ ...leadId, ...shapeOf(conversionSimulateSchema) }),
+        method: "POST",
+        path: `${CONVERSIONS}/simulate`,
+        load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/simulate/route"),
+    }),
+]
+
 export const marketingTools: McpToolDef[] = [
+    ...conversionTools,
     routeTool({
         name: "marketing_jornada_ler",
         title: "Origem e jornada do lead",

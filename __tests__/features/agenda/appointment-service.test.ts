@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   visitsOn: false,
+  leadExists: null as unknown,
   visits: [] as Array<Record<string, unknown>>,
   syncPlannedVisit: vi.fn(),
 }))
@@ -43,7 +44,7 @@ vi.mock('@/lib/db/models/AppointmentType', async () => {
 })
 vi.mock('@/lib/db/models/Visit', () => ({ Visit: { find: (filter: Record<string, unknown>) => findChain(() => mocks.visits as never, filter) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: (filter: Record<string, unknown>) => findChain(() => mocks.clients, filter) } }))
-vi.mock('@/lib/db/models/Lead', () => ({ Lead: { exists: async () => null } }))
+vi.mock('@/lib/db/models/Lead', () => ({ Lead: { exists: async () => mocks.leadExists } }))
 vi.mock('@/features/visits/services/visit-settings-service', () => ({ getVisitSettings: async () => ({ ativo: mocks.visitsOn }) }))
 vi.mock('@/features/visits/services/visit-agenda-sync', () => ({ syncPlannedVisit: mocks.syncPlannedVisit }))
 vi.mock('@/features/clients/services/client-access', () => ({
@@ -57,7 +58,7 @@ vi.mock('@/features/users/services/company-members', () => ({
   ],
 }))
 
-import { createAppointment, listAppointments, reassignAppointment, rescheduleAppointment, updateAppointment } from '@/features/agenda/services/appointment-service'
+import { cancelAppointment, createAppointment, listAppointments, reassignAppointment, rescheduleAppointment, updateAppointment } from '@/features/agenda/services/appointment-service'
 import { createAppointmentType, listAppointmentTypes, updateAppointmentType } from '@/features/agenda/services/appointment-type-service'
 import { appointmentInputSchema, appointmentQuerySchema } from '@/features/agenda/schemas'
 import { POST as appointmentsPost } from '@/app/api/[slug]/appointments/route'
@@ -79,6 +80,7 @@ beforeEach(() => {
   mocks.appointments = []
   mocks.types = []
   mocks.visitsOn = false
+  mocks.leadExists = null
   mocks.visits = []
   mocks.clients = [{ _id: new Types.ObjectId(CLIENT), companyId: IDS.companyA, filialId: new Types.ObjectId(IDS.branch1), razaoSocial: 'Fazenda Boa Vista' }]
 })
@@ -88,6 +90,28 @@ describe('Compromissos (issue #89)', () => {
     const item = await createAppointment(sellerCtx(), input(), NOW)
     expect(item).toMatchObject({ tipoNome: 'Reunião', cor: 'azul', inicioEm: '2026-10-23T17:00:00.000Z', fimEm: '2026-10-23T18:00:00.000Z', responsavelId: SELLER })
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'appointments-changed' }))
+  })
+
+  it('compromisso com lead leva o fato para as conversões do Marketing; sem lead, não (ZC-95)', async () => {
+    await createAppointment(sellerCtx(), input(), NOW)
+    expect(mocks.appointments[0]!.marketing).toBeUndefined()
+    mocks.leadExists = { _id: 'l' }
+    const leadId = String(new Types.ObjectId())
+    await createAppointment(sellerCtx(), input({ leadId }), NOW)
+    expect(mocks.appointments[1]!.marketing).toMatchObject({ estado: 'pendente', proximaEm: NOW, validoEm: NOW, fatos: [{ acao: 'agendado', em: NOW, tipo: 'reuniao', inicioEm: new Date('2026-10-23T17:00:00Z') }] })
+  })
+
+  it('cancelar com a leitura anterior a um vínculo devolve conflito, e repetir leva o cancelamento ao Marketing (ZC-95)', async () => {
+    const { id } = await createAppointment(sellerCtx(), input(), NOW)
+    const leadId = new Types.ObjectId()
+    // O motivo é lido depois do compromisso e antes da gravação: é quando a outra requisição vincula o lead.
+    const racing = { get motivo() { mocks.appointments[0] = { ...mocks.appointments[0]!, leadId }; return null } }
+    await expect(cancelAppointment(sellerCtx(), id, racing, NOW)).rejects.toMatchObject({ status: 409, code: 'STALE_APPOINTMENT' })
+    const row = mocks.appointments[0]!
+    expect(row.status).toBe('agendado')
+    await cancelAppointment(sellerCtx(), id, { motivo: null }, NOW)
+    expect(row['marketing.fatos']).toMatchObject([{ acao: 'cancelado', leadId }])
+    await expect(cancelAppointment(sellerCtx(), id, { motivo: null }, NOW)).rejects.toMatchObject({ code: 'APPOINTMENT_CANCELLED' })
   })
 
   it('fim antes do início não grava e aponta o campo Fim (critério 5)', async () => {
