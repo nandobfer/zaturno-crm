@@ -745,6 +745,53 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     expect(await receiptOf()).toMatchObject({ leadgenId: null, vinculoContatoId: null, proximaEm: null })
   })
 
+  it.each([
+    ['faltou tempo', 'conclui o vínculo'],
+    ['carteira falhou', 'conclui o vínculo'],
+    ['carteira falhou', 'pede a recuperação antes'],
+  ])('ficha à espera de correção com o vínculo adiado (%s; em seguida: %s): a Meta só é consultada de novo a pedido', async (motivo, depois) => {
+    const { conversation } = await seedLink()
+    const fails = fichaFails()
+    await deliver('1')
+    fails.mockRestore()
+    const answer = (email: string) => submission({ ...ANA, cpf: '529.982.247-25', email })
+    await MarketingMetaReceipt.updateMany({}, { $set: { proximaEm: new Date(1) } })
+    mocks.read.mockReset()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
+    const carteira = () => failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set))
+    // As duas chances do vínculo nesta execução: antes e depois da ficha.
+    const spies = motivo === 'carteira falhou' ? [carteira(), carteira()] : []
+    try {
+      mocks.read.mockImplementation(async () => {
+        if (motivo === 'faltou tempo') vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
+        return answer('sem arroba')
+      })
+      await runLeadAdsQueue()
+      for (const spy of spies.reverse()) spy.mockRestore()
+      const waiting = await receiptOf()
+      expect(waiting).toMatchObject({ camposPendentes: ['E-mail'], leadgenId: expect.anything(), vinculoContatoId: expect.anything(), soVinculo: true, proximaEm: expect.any(Date) })
+      expect(mocks.read).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Math.max(Date.now(), waiting.proximaEm!.getTime()) + 1000)
+      if (depois === 'conclui o vínculo') {
+        // Pelo id, a consulta à Meta é tentada antes do vínculo: a marca é o que a impede.
+        if (motivo === 'carteira falhou') await processReceiptById(waiting._id)
+        for (let i = 0; i < 3; i++) await runLeadAdsQueue()
+        expect(mocks.read).toHaveBeenCalledTimes(1)
+        expect(await receiptOf()).toMatchObject({ camposPendentes: ['E-mail'], leadgenId: expect.anything(), vinculoContatoId: null, soVinculo: false, proximaEm: null, token: null })
+        expect((await Client.findOne().lean())!.vendedorId).toEqual((await Conversation.findById(conversation).lean())!.responsavelId)
+      }
+      mocks.read.mockImplementation(async () => answer('ana@x.co'))
+      await recoverReceipt(ctx, String(waiting._id))
+      await runLeadAdsQueue()
+      expect(mocks.read).toHaveBeenCalledTimes(2)
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+      vi.useRealTimers()
+    }
+    expect(await receiptOf()).toMatchObject({ camposPendentes: [], leadgenId: null, vinculoContatoId: null, proximaEm: null })
+    expect((await Client.findOne().lean())!.email).toBe('ana@x.co')
+  })
+
   it('retomada devolvida por falta de tempo passa na frente do formulário que chegou depois', async () => {
     await seedLink()
     const fails = fichaFails()

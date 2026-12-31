@@ -92,7 +92,7 @@ export async function recoverReceipt(ctx: CompanyContext, id: string, now = new 
     const refused = () => new DomainError(409, "Este recebimento não pode ser processado de novo.", "RECEIPT_NOT_RECOVERABLE")
     const policy = await getRetentionPolicy()
     if (!canRecover(doc) || receiptExpiry(policy, doc) <= now) throw refused()
-    const result = await MarketingMetaReceipt.updateOne({ _id: doc._id, companyId: ctx.companyId, estado: doc.estado, token: null }, { $set: { proximaEm: now, tentativas: 0, ...(doc.leadId ? {} : { estado: "retentativa" }) } })
+    const result = await MarketingMetaReceipt.updateOne({ _id: doc._id, companyId: ctx.companyId, estado: doc.estado, token: null }, { $set: { proximaEm: now, tentativas: 0, soVinculo: false, ...(doc.leadId ? {} : { estado: "retentativa" }) } })
     if (result.matchedCount === 0) throw refused()
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "MarketingMetaRecebimento", entidadeId: id, acao: "EXECUTAR", antes: { estado: doc.estado, motivo: doc.motivo }, depois: { acao: "recuperar" } })
     await publishReceiptsUpdated(ctx.companyId, doc.leadId)

@@ -66,7 +66,7 @@ async function giveBack(receipt: Reserved): Promise<void> {
 }
 
 async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<Reserved | null> {
-    const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null } }
+    const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null }, soVinculo: { $ne: true } }
     const fresh = () => reserve({ ...due, leadId: null }, now, { estado: "processando" })
     const resumed = () => reserve({ ...due, leadId: { $ne: null } }, now)
     const [first, second] = retomadaPrimeiro ? [resumed, fresh] : [fresh, resumed]
@@ -102,12 +102,13 @@ async function settleLink(receipt: IMarketingMetaReceipt, inTime: InTime): Promi
 }
 
 /**
- * O próximo vínculo por concluir de quem não passa mais por `claim`: ficha pronta, prazo encerrado ou dados eliminados.
+ * O próximo vínculo por concluir de quem não passa mais por `claim`: ficha pronta ou à espera de
+ * correção (`soVinculo`), prazo encerrado ou dados eliminados.
  * `atrasado` = o que ficou sem tempo na execução anterior: vai sozinho, mesmo que o recebimento ainda espere a Meta, cuja
  * agenda não muda. Sem isso, uma consulta sempre lenta deixaria a carteira para depois todas as vezes.
  */
 async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"], inTime = semLimite, atrasado = false): Promise<Turn> {
-    const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, vinculoContatoId: { $ne: null }, $or: [{ leadgenId: null }, overdueReceipts(await getRetentionPolicy(), now)] }
+    const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, vinculoContatoId: { $ne: null }, $or: [{ leadgenId: null }, { soVinculo: true }, overdueReceipts(await getRetentionPolicy(), now)] }
     const livre = { _id: id, vinculoContatoId: { $ne: null }, $or: [{ token: null }, { proximaEm: { $lte: now } }] }
     const receipt = await reserve(atrasado ? livre : due, now)
     if (!receipt) return "vazia"
@@ -116,7 +117,7 @@ async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"], inTi
         await giveBack(receipt)
         return "devolvido"
     }
-    await release(receipt, atrasado && receipt.leadgenId ? receipt.antes : { proximaEm: settled === "concluido" ? null : nextAttempt(receipt.tentativas, now) })
+    await release(receipt, atrasado && receipt.leadgenId && !receipt.soVinculo ? receipt.antes : settled === "concluido" ? { soVinculo: false } : { proximaEm: nextAttempt(receipt.tentativas, now) })
     return "feito"
 }
 
@@ -331,7 +332,7 @@ async function processReceipt(claimed: Reserved, now: Date, inTime = semLimite):
         if (receipt.origemPendente) await associateSubmission({ receipt, form: loaded.form, paginaNome: loaded.page.nome, leadgenId: loaded.leadgenId, submission: loaded.submission, manterId }, at())
         // Faltou tempo, e não houve falha: a próxima execução já pode concluir o vínculo.
         const link = settled === "falhou" ? { proximaEm: nextAttempt(receipt.tentativas, now) } : { tentativas: 0, ...(settled === "sem_tempo" ? { proximaEm: now } : {}) }
-        await release(receipt, { ...ficha, ...link, ...(manterId ? {} : { leadgenId: null }) })
+        await release(receipt, { ...ficha, ...link, ...(manterId ? { soVinculo: settled !== "concluido" } : { leadgenId: null }) })
         log.info({ recebimentoId: String(receipt._id), leadId: String(receipt.leadId), criado: receipt.criado }, "[lead-ads] Recebimento concluído")
     } catch (error) {
         if (error instanceof LostReceiptError) return true
