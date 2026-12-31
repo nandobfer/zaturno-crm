@@ -35,18 +35,26 @@ export const DEFINITION_STATUSES = ["ativo", "desativado", "atencao", "indisponi
 export type DefinitionStatus = (typeof DEFINITION_STATUSES)[number]
 export const DEFINITION_STATUS_LABELS: Record<DefinitionStatus, string> = { ativo: "Ativo", desativado: "Desativado", atencao: "Requer atenção", indisponivel: "Indisponível" }
 
-/** Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`: só destinos externos, ainda indisponíveis. */
-export const DELIVERY_STATUSES = ["pendente", "simulado", "validado", "enviado", "aceito", "processado", "atribuido", "bloqueado", "falha", "cancelado", "substituido"] as const
+/**
+ * Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`, `aguardando`, `expirado` e
+ * `incerto` (a plataforma pode ter recebido): só destinos externos.
+ */
+export const DELIVERY_STATUSES = ["pendente", "aguardando", "simulado", "validado", "enviado", "aceito", "processando", "processado", "processado_avisos", "atribuido", "bloqueado", "expirado", "incerto", "falha", "cancelado", "substituido"] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
     pendente: "Pendente",
+    aguardando: "Aguardando",
     simulado: "Simulado",
     validado: "Validado",
     enviado: "Enviado",
     aceito: "Aceito",
+    processando: "Em processamento",
     processado: "Processado",
+    processado_avisos: "Processado com avisos",
     atribuido: "Atribuído",
     bloqueado: "Bloqueado",
+    expirado: "Prazo encerrado",
+    incerto: "Resultado incerto",
     falha: "Falha",
     cancelado: "Cancelado",
     substituido: "Substituído",
@@ -64,6 +72,18 @@ export const IMPEDIMENTS = [
     "autorizacao_em_conflito",
     "autorizacao_encerrada",
     "autorizacao_expirada",
+    // Google Ads (ZC-98).
+    "conexao_indisponivel",
+    "vinculo_pausado",
+    "vinculo_alterado",
+    "autoridade_ausente",
+    "origem_incompativel",
+    "origem_ambigua",
+    "sinais_insuficientes",
+    "contagem_incompativel",
+    "clique_fora_da_janela",
+    "ja_transmitida",
+    "resultado_incerto",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -78,6 +98,17 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     autorizacao_em_conflito: "Há manifestações divergentes do contato: registre uma nova.",
     autorizacao_encerrada: "A autorização do contato foi encerrada.",
     autorizacao_expirada: "A autorização do contato expirou.",
+    conexao_indisponivel: "A conexão com o Google precisa ser refeita em Configurações › Marketing › Google Ads.",
+    vinculo_pausado: "O vínculo deste evento com o Google Ads está pausado.",
+    vinculo_alterado: "O vínculo mudou de conta ou de ação depois deste acontecimento.",
+    autoridade_ausente: "Quem ativou o envio não tem mais permissão para isso. Outra pessoa autorizada precisa ativar de novo.",
+    origem_incompativel: "A oportunidade não veio da origem escolhida neste vínculo.",
+    origem_ambigua: "A oportunidade tem visitas de origens ligadas a contas diferentes. Revise os vínculos deste evento.",
+    sinais_insuficientes: "Não há clique do Google nem dado do contato autorizado e suficiente para o envio.",
+    contagem_incompativel: "A ação conta uma conversão por clique e este tipo de clique exige contar todas. Ajuste a ação no Google Ads.",
+    clique_fora_da_janela: "Passou o prazo do Google para associar este acontecimento ao clique.",
+    ja_transmitida: "Este marco já foi enviado por outra oportunidade que foi unificada com esta.",
+    resultado_incerto: "O Google pode já ter recebido este marco. Confira antes de enviar de novo.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const
@@ -103,6 +134,8 @@ export const CONVERSION_CURRENCY = "BRL"
 export const CONVERSIONS_PAGE_SIZE = 10
 
 export const SIMULATION_NOTICE = "Simulação local: nenhum dado é enviado às plataformas de anúncios."
+/** Onde a avaliação do CRM aparece ao lado dos destinos externos. */
+export const CONVERSIONS_NOTICE = "Situação avaliada pelo CRM. Só vai para as plataformas de anúncios o que a empresa validar ou ativar em Google Ads."
 
 /** Parâmetros da rotina `marketing-conversoes`. */
 export const PROCESSING = {

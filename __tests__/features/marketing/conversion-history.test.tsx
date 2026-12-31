@@ -30,7 +30,7 @@ beforeEach(() => {
   mocks.result = undefined
   mocks.list = loaded({ itens: [conversion], page: 1, limit: 10, total: 1 })
   mocks.detail = loaded({
-    ...conversion, origemPublicitaria: null, proximaTentativaEm: null,
+    ...conversion, origemPublicitaria: null, proximaTentativaEm: null, destinos: [],
     revisoes: [{ numero: 1, tipo: 'registro', motivo: 'fato', ocorridaEm: conversion.ocorridaEm, registradaEm: conversion.ocorridaEm, valor: 1500, moeda: 'BRL', ajusteExterno: 'nenhum' }],
     tentativas: [{ numero: 1, revisao: 1, resultado: 'bloqueado', em: conversion.ocorridaEm }],
   })
@@ -40,7 +40,7 @@ afterEach(() => cleanup())
 describe('Conversões na ficha', () => {
   it('lista o marco com valor e situação e abre o diagnóstico', () => {
     render(<ConversionHistorySection leadId="l1" />)
-    expect(screen.getByText(/nenhum dado é enviado/)).toBeTruthy()
+    expect(screen.getByText(/Situação avaliada pelo CRM/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Venda.*Cotação aceita.*1\.500,00.*Bloqueado/ }))
     expect(screen.getByText('Falta a autorização.')).toBeTruthy()
     expect(screen.getByText('Venda (versão 2)')).toBeTruthy()

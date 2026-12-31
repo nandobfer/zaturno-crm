@@ -6,21 +6,22 @@ import type { ConversionFact, DeliveryStatus, ExternalAdjustment, Impediment } f
  * (E07) e Conversion Leads (E10). Independente de provedor; mudança incompatível sobe `CONTRACT_VERSION`.
  *
  * `delivery-request.ts` monta o pedido e cada destino implementa `DestinationConnector`.
- * Nesta entrega só existe o avaliador local (`LOCAL_CONNECTOR`). `validacao_externa` e `transmissao` estão
- * previstos e NÃO são aceitos por nenhum caminho: conectar uma plataforma no futuro não transmite simulações antigas,
- * porque o modo faz parte da chave do processamento.
+ * A rotina `marketing-conversoes` só executa o avaliador local (`LOCAL_CONNECTOR`); cada plataforma tem a sua (Google Ads:
+ * `src/features/marketing/google-ads`). O modo faz parte da chave do processamento: ativar um destino não transmite as
+ * simulações antigas.
  */
 export const CONTRACT_VERSION = 1
 
 export const DELIVERY_MODES = ["simulacao", "validacao_externa", "transmissao"] as const
 export type DeliveryMode = (typeof DELIVERY_MODES)[number]
+/** Modos do avaliador local. */
 export const AVAILABLE_MODES = ["simulacao"] as const satisfies readonly DeliveryMode[]
 
 /** Resultados positivos de cada modo. Na transmissão: enviado à plataforma, aceito, processado e atribuído a um anúncio. */
 export const MODE_RESULTS = {
     simulacao: ["simulado"],
     validacao_externa: ["validado"],
-    transmissao: ["enviado", "aceito", "processado", "atribuido"],
+    transmissao: ["enviado", "aceito", "processando", "processado", "processado_avisos", "atribuido"],
 } as const satisfies Record<DeliveryMode, readonly DeliveryStatus[]>
 
 export interface DestinationRef {
@@ -147,7 +148,7 @@ export type DestinationOutcome<Mode extends DeliveryMode = DeliveryMode> =
     | { tipo: "falha"; definitiva: boolean; motivo: string }
     | { tipo: "incerto"; motivo: string }
 
-/** Único destino disponível: não chama nenhuma plataforma. */
+/** Avaliador local: não chama nenhuma plataforma. */
 export const LOCAL_CONNECTOR: DestinationConnector<"simulacao", CompletedOutcome<"simulacao">> = {
     destino: LOCAL_DESTINATION,
     modo: "simulacao",

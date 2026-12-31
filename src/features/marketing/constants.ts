@@ -51,7 +51,7 @@ export const CONSENT_PURPOSE_LABELS: Record<ConsentPurpose, string> = {
 }
 export const CONSENT_PURPOSE_HINTS: Record<ConsentPurpose, string> = {
     atribuicao: "Guardar de qual anúncio ou publicação o contato veio, para uso só da empresa.",
-    compartilhamento: "Registra a manifestação para uso futuro. Nenhum dado é enviado a plataformas de anúncios hoje.",
+    compartilhamento: "Permite enviar conversões do contato às plataformas de anúncios que a empresa conectar e ativar.",
 }
 
 /** Estados gravados numa manifestação; `desconhecida` é a ausência dela. */

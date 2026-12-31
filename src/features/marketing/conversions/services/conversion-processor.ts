@@ -12,7 +12,7 @@ import { logger, loggerFor } from "@/lib/logger"
 import { publishLeadOrigin } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { PROCESSING } from "../constants"
-import { AVAILABLE_MODES } from "../destination-contract"
+import { AVAILABLE_MODES, destinationKey, LOCAL_DESTINATION } from "../destination-contract"
 import { processAppointment } from "./appointment-facts"
 import { marketingAvailability } from "./availability"
 import { recordAttempt, simulateDelivery } from "./conversion-simulator"
@@ -136,8 +136,8 @@ async function run(startedAt: Date): Promise<string> {
         return settleFacts(processLeadEvent(event, token, await factsContext(event)))
     })
     const appointments = await drain(Appointment, startedAt, deadline, async (appointment, token) => settleFacts(processAppointment(appointment, token, await factsContext(appointment))))
-    // As ocorrências registradas acima já entram nesta mesma rodada. Só a simulação: outro modo exige o conector dele.
-    const deliveries = await drain(MarketingConversionDelivery, new Date(), deadline, evaluate, evaluationFailed, { modo: { $in: [...AVAILABLE_MODES] } })
+    // As ocorrências registradas acima já entram nesta mesma rodada. Só o avaliador local: cada plataforma tem a própria rotina.
+    const deliveries = await drain(MarketingConversionDelivery, new Date(), deadline, evaluate, evaluationFailed, { destino: destinationKey(LOCAL_DESTINATION), modo: { $in: [...AVAILABLE_MODES] } })
     const falhas = leads.falhas + appointments.falhas + deliveries.falhas
     const total = { fatos: leads.concluidos + appointments.concluidos, avaliadas: deliveries.concluidos, adiadas: leads.adiados + appointments.adiados + deliveries.adiados, falhas }
     if (total.fatos + total.avaliadas + falhas > 0) logger.info(total, "[marketing] Conversões processadas")

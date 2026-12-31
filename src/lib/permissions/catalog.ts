@@ -246,8 +246,8 @@ export const PERMISSION_TREE = [
             {
                 id: "marketing-envios",
                 label: "Envios publicitários",
-                scopes: ["filial"],
-                children: [{ key: "marketing.manage_sends", label: "Gerir os envios a plataformas de anúncios (em desenvolvimento)", sensitive: true }],
+                scopes: ["filial", "carteira"],
+                children: [{ key: "marketing.manage_sends", label: "Validar, ativar, pausar e reprocessar os envios a plataformas de anúncios (ativar exige acesso a todas as filiais e carteiras)", sensitive: true }],
             },
         ],
     },

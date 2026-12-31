@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_formulario" | "ads_formulario_retomada" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -10,6 +10,13 @@ export type OriginAbsence = (typeof ORIGIN_ABSENCES)[number]
 const CONVERSION_RESULTS = ["simulado", "bloqueado", "duplicado", "falha"] as const
 type ConversionResult = (typeof CONVERSION_RESULTS)[number]
 type ConversionOutcome = Exclude<ConversionResult, "duplicado">
+/** Google Ads (ZC-98): categorias fixas, sem conta, ação, id ou empresa. */
+const GOOGLE_RESULTS = ["simulado", "validado", "processado", "processado_avisos", "bloqueado", "expirado", "incerto", "falha"] as const
+export type GoogleResult = (typeof GOOGLE_RESULTS)[number]
+const GOOGLE_CALLS = ["envio", "validacao", "consulta", "descoberta"] as const
+type GoogleCall = (typeof GOOGLE_CALLS)[number]
+const GOOGLE_CALL_RESULTS = ["success", "rejected", "error"] as const
+type GoogleCallResult = (typeof GOOGLE_CALL_RESULTS)[number]
 /** Formulários dos sites (ZC-94): categorias fixas, sem site, campo ou empresa. */
 const FORM_RESULTS = ["nova", "reaproveitada", "pendente", "bloqueada"] as const
 export type FormResult = (typeof FORM_RESULTS)[number]
@@ -52,6 +59,26 @@ export class Metrics {
         DELAY_LIMITS.forEach((limit, i) => {
             if (seconds <= limit) this.conversionDelay.buckets[i]++
         })
+    }
+
+    private readonly googleCounts = new Map<string, number>()
+
+    /** `value` só recebe os valores fixos acima. */
+    countGoogle(group: "fatos" | "tentativas" | "chamadas", value: string): void {
+        const key = `${group}:${value}`
+        this.googleCounts.set(key, (this.googleCounts.get(key) ?? 0) + 1)
+    }
+
+    private renderGoogle(): string[] {
+        const count = (key: string) => this.googleCounts.get(key) ?? 0
+        return [
+            "# TYPE zaturno_ads_google_fatos_total counter",
+            ...GOOGLE_RESULTS.map((value) => `zaturno_ads_google_fatos_total{resultado="${value}"} ${count(`fatos:${value}`)}`),
+            "# TYPE zaturno_ads_google_tentativas_total counter",
+            ...GOOGLE_RESULTS.map((value) => `zaturno_ads_google_tentativas_total{resultado="${value}"} ${count(`tentativas:${value}`)}`),
+            "# TYPE zaturno_ads_google_chamadas_total counter",
+            ...GOOGLE_CALLS.flatMap((call) => GOOGLE_CALL_RESULTS.map((result) => `zaturno_ads_google_chamadas_total{tipo="${call}",resultado="${result}"} ${count(`chamadas:${call}:${result}`)}`)),
+        ]
     }
 
     private readonly formCounts = new Map<string, number>()
@@ -124,7 +151,7 @@ export class Metrics {
         lines.push(`# TYPE ${delay} histogram`)
         DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.conversionDelay.buckets[i]}`))
         lines.push(`${delay}_bucket{le="+Inf"} ${this.conversionDelay.count}`, `${delay}_sum ${this.conversionDelay.sum}`, `${delay}_count ${this.conversionDelay.count}`)
-        lines.push(...this.renderForms())
+        lines.push(...this.renderForms(), ...this.renderGoogle())
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
         for (const [operation, series] of this.series) {
@@ -198,6 +225,25 @@ export function observeConversionAttempt(outcome: ConversionOutcome): void {
 /** Fato comercial repetido (voltar à coluna, por exemplo) que já tinha ocorrência. */
 export function observeDuplicatedFact(): void {
     measured((metrics) => metrics.countConversionFact("duplicado"))
+}
+
+const GOOGLE_OUTCOMES: Record<GoogleResult, Outcome> = { simulado: "success", validado: "success", processado: "success", processado_avisos: "success", bloqueado: "rejected", expirado: "rejected", incerto: "error", falha: "error" }
+
+/** ZC-98: resultado final de um fato num destino do Google Ads, uma vez por fato; o tempo vai do fato ao resultado. */
+export function observeGoogleFact(result: GoogleResult, happenedAt: Date): void {
+    measured((metrics) => {
+        metrics.observe("ads_google", GOOGLE_OUTCOMES[result], secondsSince(happenedAt))
+        metrics.countGoogle("fatos", result)
+    })
+}
+
+export function observeGoogleAttempt(result: GoogleResult): void {
+    measured((metrics) => metrics.countGoogle("tentativas", result))
+}
+
+/** Cada chamada HTTP ao Google, à parte dos fatos. */
+export function observeGoogleCall(call: GoogleCall, result: GoogleCallResult): void {
+    measured((metrics) => metrics.countGoogle("chamadas", `${call}:${result}`))
 }
 
 /** ZC-94: envio único aceito e gravado. Repetição e teste não contam. */

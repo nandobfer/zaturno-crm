@@ -7,6 +7,7 @@ import { LeadEvent } from "@/lib/db/models/LeadEvent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
+import { MarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import { Message } from "@/lib/db/models/Message"
 import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
@@ -55,6 +56,12 @@ export async function countContactConversions(companyId: string, contact: Pick<I
 export async function deleteConversions(ids: readonly Types.ObjectId[], session?: ClientSession): Promise<number> {
     if (ids.length === 0) return 0
     const where = { conversionId: { $in: [...ids] } }
+    const deliveries = (await MarketingConversionDelivery.find({ ...where, "google.requestId": { $type: "objectId" } }, "_id companyId", { session }).lean()) as Array<{ _id: Types.ObjectId; companyId: Types.ObjectId }>
+    if (deliveries.length > 0) {
+        const gone = { $in: deliveries.map((item) => item._id) }
+        // O lote mantém a posição dos demais itens; só a ligação com estes some.
+        await MarketingGoogleRequest.updateMany({ companyId: { $in: deliveries.map((item) => item.companyId) }, "itens.deliveryId": gone }, { $set: { "itens.$[item].deliveryId": null } }, { session, arrayFilters: [{ "item.deliveryId": gone }] })
+    }
     await MarketingConversionAttempt.deleteMany(where, { session })
     await MarketingConversionDelivery.deleteMany(where, { session })
     await MarketingConversionRevision.deleteMany(where, { session })

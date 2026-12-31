@@ -41,7 +41,7 @@ export async function evaluateForDestination(conversion: IMarketingConversion, l
     return { avaliacao: assessForDestination(capacidades, { impedimentos, consentimentos, sinais, ocorridaEm, now }), signals, autorizacoes, attributed }
 }
 
-function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<DestinationConnector, "destino">, { attributed, signals }: DeliveryEvaluation): ConversionEnvelope {
+export function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<DestinationConnector, "destino">, { attributed, signals }: DeliveryEvaluation): ConversionEnvelope {
     const { revisao } = conversion
     return {
         versaoContrato: CONTRACT_VERSION,

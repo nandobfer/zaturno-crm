@@ -11,6 +11,7 @@ const CONTACT = '/[slug]/contacts/[contactId]/marketing'
 const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
 const SITES = '/[slug]/marketing/sites'
+const GOOGLE = '/[slug]/marketing/google-ads'
 const EXPECTED = [
   ['marketing_eventos_listar', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}`],
   ['marketing_eventos_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${EVENTS}/options`],
@@ -33,6 +34,18 @@ const EXPECTED = [
   ['marketing_pendencias_listar', 'read', 'marketing.view,marketing.configure', 'GET /[slug]/marketing/submissions'],
   ['marketing_pendencia_reprocessar', 'destructive', 'marketing.configure,funnel.create', 'POST /[slug]/marketing/submissions/[submissionId]/reprocess'],
   ['marketing_link_gerar', 'read', 'marketing.view,marketing.configure', 'POST /[slug]/marketing/links'],
+  ['marketing_google_situacao', 'read', 'marketing.view,marketing.configure,marketing.manage_sends', `GET ${GOOGLE}`],
+  ['marketing_google_contas_atualizar', 'write', 'marketing.configure', `POST ${GOOGLE}/connections/[connectionId]/accounts`],
+  ['marketing_google_contas_escolher', 'destructive', 'marketing.configure', `PUT ${GOOGLE}/connections/[connectionId]/accounts`],
+  ['marketing_google_desconectar', 'destructive', 'marketing.configure', `DELETE ${GOOGLE}/connections/[connectionId]`],
+  ['marketing_google_vinculo_criar', 'destructive', 'marketing.configure', `POST ${GOOGLE}/mappings`],
+  ['marketing_google_vinculo_alterar', 'destructive', 'marketing.configure', `PATCH ${GOOGLE}/mappings/[mappingId]`],
+  ['marketing_google_vinculo_ativar', 'destructive', 'marketing.manage_sends', `POST ${GOOGLE}/mappings/[mappingId]/activate`],
+  ['marketing_google_vinculo_pausar', 'destructive', 'marketing.manage_sends,marketing.configure', `POST ${GOOGLE}/mappings/[mappingId]/pause`],
+  ['marketing_google_envios_listar', 'read', 'marketing.view,marketing.manage_sends', `GET ${GOOGLE}/deliveries`],
+  ['marketing_google_envio_ler', 'read', 'marketing.view,marketing.manage_sends', `GET ${GOOGLE}/deliveries/[deliveryId]`],
+  ['marketing_google_envio_validar', 'destructive', 'marketing.manage_sends', `POST ${GOOGLE}/deliveries/[deliveryId]/validate`],
+  ['marketing_google_envio_repetir', 'destructive', 'marketing.manage_sends', `POST ${GOOGLE}/deliveries/[deliveryId]/retry`],
   ['marketing_jornada_ler', 'read', 'marketing.view', 'GET /[slug]/leads/[id]/marketing'],
   ['marketing_campanhas_listar', 'read', 'marketing.view', 'GET /[slug]/marketing/campaigns'],
   ['marketing_config_ler', 'read', '', 'GET /[slug]/marketing/settings'],
@@ -67,6 +80,11 @@ describe('ferramentas de Marketing', () => {
     const paths = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route').map((item) => item.path)
     expect(paths.filter((path) => path.startsWith(SITES) && path.includes('credential'))).toEqual([])
     expect(paths.filter((path) => /marketing\/submissions\/\[submissionId\](\/resolve)?$/.test(path))).toEqual([])
+  })
+
+  it('nenhuma ferramenta conecta uma conta Google: isso cria acesso e só acontece na tela (ZC-98)', () => {
+    const paths = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route').map((item) => item.path)
+    expect(paths.filter((path) => /google-ads\/(connections\/authorize|callback)/.test(path))).toEqual([])
   })
 
   it('os prazos globais exigem a permissão da integração, também na execução', async () => {

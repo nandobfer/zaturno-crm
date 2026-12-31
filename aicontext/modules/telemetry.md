@@ -46,4 +46,6 @@ Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falh
 
 `ads_conversao` (ZC-95) conta cada conversão avaliada pela rotina, depois de gravada (simulado = `success`, bloqueado = `rejected`, falha = `error`). `zaturno_ads_conversao_fatos_total{resultado}` separa simulado, bloqueado, duplicado e falha; `zaturno_ads_conversao_tentativas_total{modo,resultado}` conta também as repetições; `zaturno_ads_conversao_atraso_seconds` mede do fato à avaliação. Ver `marketing-conversions.md`.
 
+`ads_google` (ZC-98) conta cada fato uma vez por destino do Google Ads, do fato ao primeiro resultado final. `zaturno_ads_google_fatos_total{resultado}` separa os fatos; `zaturno_ads_google_tentativas_total{resultado}` conta também as repetições; `zaturno_ads_google_chamadas_total{tipo,resultado}` conta as chamadas HTTP (envio, validação, consulta e descoberta). Sem conta, ação, empresa ou id. Ver `marketing-google-ads.md`.
+
 `ads_formulario` (ZC-94) mede do recebimento do formulário ao primeiro resultado comercial gravado (nova ou reaproveitada = `success`, pendente ou bloqueada = `rejected`); `ads_formulario_retomada` conta as retomadas. `zaturno_ads_formulario_{recebidos,instalacoes,resultados,rejeicoes,pendencias}_total` usam categorias fixas. Ver `marketing-sites.md`.

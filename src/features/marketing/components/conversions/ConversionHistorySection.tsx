@@ -10,7 +10,7 @@ import { Button } from "@/components/zaturno/button"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { apiErrorMessage } from "@/lib/api"
 import { guideTarget } from "@/features/guides/catalog/targets"
-import { SIMULATION_NOTICE } from "../../conversions/constants"
+import { CONVERSIONS_NOTICE } from "../../conversions/constants"
 import { useLeadConversions } from "../../hooks/useMarketingConversions"
 import { ConversionDetailsDialog } from "./ConversionDetailsDialog"
 import { ConversionHistoryItem } from "./ConversionHistoryItem"
@@ -29,7 +29,7 @@ export function ConversionHistorySection({ leadId }: { leadId: string }) {
                     <h3 id="conversoes-title" className="text-sm font-semibold">
                         Conversões
                     </h3>
-                    <p className="text-xs text-muted-foreground">{SIMULATION_NOTICE}</p>
+                    <p className="text-xs text-muted-foreground">{CONVERSIONS_NOTICE}</p>
                 </div>
                 <Button type="button" size="sm" iconBefore={FlaskConical} onClick={() => setSimulating(true)}>
                     Simular

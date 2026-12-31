@@ -15,8 +15,10 @@ import { ORIGIN_LABELS } from "../../constants"
 import { assertMarketing } from "../../services/access"
 import { visibleInteractions } from "../../services/journey-query"
 import { ATTEMPT_PATHS, CONVERSION_PATHS, getRetentionPolicy } from "../../services/policy-service"
+import { googleDeliveriesOf } from "../../google-ads/services/delivery-service"
 import { activeConditions, isExpired, type RetentionPolicy } from "../../utils/expiration"
 import { IMPEDIMENT_LABELS, type Impediment } from "../constants"
+import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
 import type { ConversionAttemptDto, ConversionDetailDto, ConversionDto, ConversionListDto, ConversionRevisionDto } from "../types"
 import { factOrigin } from "../utils/rule-summary"
 
@@ -119,11 +121,15 @@ export async function getLeadConversion(ctx: CompanyContext, leadId: string, con
     const doc = (await MarketingConversion.findOne({ ...(await visibleConversions(ctx, lead, access, policy, now)), _id: new Types.ObjectId(conversionId) }).lean()) as IMarketingConversion | null
     if (!doc) throw notFound()
     const own = { companyId: doc.companyId, conversionId: doc._id }
-    const [revisoes, tentativas, delivery, origemPublicitaria] = await Promise.all([
+    const local = destinationKey(LOCAL_DESTINATION)
+    const localIds = await MarketingConversionDelivery.distinct("_id", { ...own, destino: local })
+    const canManage = ctx.can("marketing.manage_sends") && (await findScopedLead(ctx, leadId, "marketing.manage_sends").then(() => true, () => false))
+    const [revisoes, tentativas, delivery, origemPublicitaria, destinos] = await Promise.all([
         MarketingConversionRevision.find(own).sort({ numero: -1 }).lean() as Promise<IMarketingConversionRevision[]>,
-        MarketingConversionAttempt.find({ ...own, $and: activeConditions(policy, "retencaoEvidencias", ATTEMPT_PATHS, now) }).sort({ em: -1, _id: -1 }).limit(MAX_ATTEMPTS).lean() as Promise<IMarketingConversionAttempt[]>,
-        MarketingConversionDelivery.findOne({ ...own, revisao: doc.revisao, "marketing.estado": "pendente" }).lean() as Promise<IMarketingConversionDelivery | null>,
+        MarketingConversionAttempt.find({ ...own, deliveryId: { $in: localIds }, $and: activeConditions(policy, "retencaoEvidencias", ATTEMPT_PATHS, now) }).sort({ em: -1, _id: -1 }).limit(MAX_ATTEMPTS).lean() as Promise<IMarketingConversionAttempt[]>,
+        MarketingConversionDelivery.findOne({ ...own, destino: local, revisao: doc.revisao, "marketing.estado": "pendente" }).lean() as Promise<IMarketingConversionDelivery | null>,
         advertisingOrigin(doc, policy, now),
+        googleDeliveriesOf(ctx, doc, policy, now, canManage),
     ])
     return {
         ...toDto(doc, access, policy, now),
@@ -131,5 +137,6 @@ export async function getLeadConversion(ctx: CompanyContext, leadId: string, con
         revisoes: revisoes.map((item) => revisionDto(item, access)),
         tentativas: tentativas.map(attemptDto),
         proximaTentativaEm: delivery?.marketing.proximaEm.toISOString() ?? null,
+        destinos,
     }
 }

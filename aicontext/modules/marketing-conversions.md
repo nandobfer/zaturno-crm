@@ -2,7 +2,7 @@
 
 Eventos comerciais configuráveis e histórico de conversões (ZC-95, E04 do épico Marketing). Código em `src/features/marketing/conversions`; telas em `src/features/marketing/components/{settings,conversions}`. Origem, autorização e prazos: `marketing.md`.
 
-**Só simulação local: nenhum dado é enviado a plataformas de anúncios.** Google Ads (E05), Meta (E06, E07) e Conversion Leads (E10) usam o contrato de `destination-contract.ts`.
+A avaliação deste módulo é local e não envia dados. O envio ao Google Ads (E05) está em `marketing-google-ads.md`; Meta (E06, E07) e Conversion Leads (E10) usam o mesmo contrato de `destination-contract.ts`.
 
 ## Eventos
 
@@ -49,7 +49,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 ## Permissões
 
-`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` segue reservada.
+`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` comanda os envios (`marketing-google-ads.md`).
 
 ## Telas, rotas e ferramentas
 
@@ -68,9 +68,9 @@ Cada destino implementa `DestinationConnector` (destino, modo, capacidades e `pr
 - `execucao`: modo, situação, número da tentativa e histórico da revisão no destino, por modo.
 - `revalidar()`: relê tudo e devolve `envelope` e `avaliacao` novos; obrigatório logo antes de cada transmissão, que usa só esse envelope. `null` = a revisão deixou de valer.
 
-Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina desta entrega só pega processamentos em simulação.
+Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina `marketing-conversoes` só pega processamentos da simulação local; os do Google Ads têm rotina própria.
 
-Destino (canal, conexão, conta e ação) e modo fazem parte da chave do processamento: conectar uma plataforma depois não transmite as simulações antigas. `validacao_externa` e `transmissao` estão previstos e nenhum caminho os aceita. Resultado `incerto` precisa ser conferido na plataforma antes de repetir.
+Destino (canal, conexão, conta e ação) e modo fazem parte da chave do processamento: conectar uma plataforma depois não transmite as simulações antigas. `validacao_externa` e `transmissao` só existem nos destinos do Google Ads. Resultado `incerto` precisa ser conferido na plataforma antes de repetir.
 
 ## Testes
 

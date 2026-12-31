@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
+import { SEND_REASON_CODES, type SendReason } from "@/features/marketing/google-ads/constants"
 import { DELIVERY_STATUSES, type DeliveryStatus } from "@/features/marketing/conversions/constants"
 
 /** Tentativa de um processamento (`marketing_conversion_attempts`, ZC-95): evidência técnica, sem conteúdo nem erro bruto. */
@@ -10,6 +11,8 @@ export interface IMarketingConversionAttempt {
     revisao: number
     numero: number
     resultado: DeliveryStatus
+    /** Só destinos externos. */
+    motivo?: SendReason | null
     em: Date
     politicaVersao: number
     venceEm: Date
@@ -23,6 +26,7 @@ const attemptSchema = new Schema<IMarketingConversionAttempt>(
         revisao: { type: Number, required: true },
         numero: { type: Number, required: true },
         resultado: { type: String, enum: DELIVERY_STATUSES, required: true },
+        motivo: { type: String, enum: [...SEND_REASON_CODES, null] },
         em: { type: Date, required: true },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },

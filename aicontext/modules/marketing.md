@@ -21,7 +21,7 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## Autorização
 
-- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`); nada é enviado.
+- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento libera a avaliação das conversões (`marketing-conversions.md`) e, nos vínculos que a empresa ativou, o envio ao Google Ads (`marketing-google-ads.md`).
 - A pessoa registra uma manifestação explícita já obtida, com fonte, data, versão do texto e onde está a prova. Clique, mensagem ou aceite de atendimento não autorizam.
 - A autorização dada num formulário de site vale só para aquele envio e não muda a situação do contato (`marketing-sites.md`).
 - Vale dali em diante. Revogar bloqueia na hora. Recusa, revogação e eliminação continuam disponíveis com o módulo desligado.

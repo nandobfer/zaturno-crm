@@ -1,0 +1,266 @@
+import { randomBytes } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import mongoose, { Types } from 'mongoose'
+
+/**
+ * Google Ads (ZC-98) contra um MongoDB REAL, com o Google simulado no `fetch`: reserva, envio único, resultado incerto,
+ * revogação e eliminação dependem do banco. Só roda com `MONGODB_TEST_URI` (replica set); usa um banco descartável.
+ */
+
+const URI = process.env.MONGODB_TEST_URI
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const ago = (ms: number) => new Date(Date.now() - ms)
+
+const mocks = vi.hoisted(() => ({ authority: true }))
+vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
+vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
+vi.mock('@/features/marketing/google-ads/services/authority', async (original) => ({ ...(await original<object>()), keepsAuthority: async () => mocks.authority }))
+
+import { encryptSecret } from '@/lib/crypto/secretBox'
+import { Contact } from '@/lib/db/models/Contact'
+import { Lead } from '@/lib/db/models/Lead'
+import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
+import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
+import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
+import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
+import { MarketingGoogleConnection } from '@/lib/db/models/MarketingGoogleConnection'
+import { MarketingGoogleMapping } from '@/lib/db/models/MarketingGoogleMapping'
+import { MarketingGoogleRequest } from '@/lib/db/models/MarketingGoogleRequest'
+import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
+import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { MarketingSite } from '@/lib/db/models/MarketingSite'
+import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
+import { marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
+import { googleAdsIndexPlan, marketingGoogleAdsMigration } from '@/lib/db/migrations/marketing-google-ads'
+import type { CompanyContext } from '@/lib/auth/context'
+import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
+import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
+import { runGoogleAdsRoutine } from '@/features/marketing/google-ads/services/processor'
+import { retryDelivery, validateDelivery } from '@/features/marketing/google-ads/services/delivery-service'
+import { activateMapping, updateMapping } from '@/features/marketing/google-ads/services/mapping-service'
+import { getGoogleAds } from '@/features/marketing/google-ads/services/overview'
+import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
+
+const companyId = new Types.ObjectId()
+const siteId = new Types.ObjectId()
+const formId = new Types.ObjectId()
+const eventoId = new Types.ObjectId()
+const GCLID = 'clique-secreto'
+
+const ctx = () =>
+  ({
+    companyId: String(companyId), company: { slug: 'acme' }, auth: { userId: String(new Types.ObjectId()), authId: 'a', user: { nome: 'Ana' } }, can: () => true,
+    scopedFilter: async () => ({ companyId }), scope: async () => ({ allowed: true, dimensions: {} }),
+  }) as unknown as CompanyContext
+
+type Call = { url: string; body: { validateOnly: boolean; events: Array<{ transactionId: string; adIdentifiers?: { gclid: string } }> } | null }
+let calls: Call[] = []
+let answer: (call: Call) => Response | Promise<Response>
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const ingests = () => calls.filter((call) => call.url.endsWith('events:ingest'))
+
+async function seedDestination(modo: 'simulacao' | 'transmissao' = 'transmissao') {
+  const acao = { _id: new Types.ObjectId(), acaoId: '9', contaId: '1', loginId: '7', nome: 'Venda', janelaDias: 30, umaPorClique: false, primaria: false }
+  const connection = await MarketingGoogleConnection.create({
+    companyId, rotulo: 'Conta Google', situacao: 'ativa', titularHash: 't', refreshToken: encryptSecret('refresh'), accessToken: encryptSecret('acesso'), accessVenceEm: new Date(Date.now() + HOUR), contas: [], acoes: [acao],
+    versao: 1, createdBy: 'a', createdAt: ago(DAY), updatedBy: 'a', updatedAt: ago(DAY),
+  })
+  const target = { eventoId, origem: { tipo: 'sites', siteId: null, formId: null }, conexaoId: connection._id, contaId: '1', loginId: '7', acaoId: '9', ecl: false }
+  const mapping = await MarketingGoogleMapping.create({
+    companyId, ...target, contaNome: 'Loja', acaoNome: 'Venda', janelaDias: 30, modo, configuracao: 1, ativadoPor: 'a', versao: 1, vigencias: [{ ...target, configuracao: 1, modo, ativo: true, inicio: ago(DAY), fim: null }],
+    createdBy: 'a', createdAt: ago(DAY), updatedBy: 'a', updatedAt: ago(DAY),
+  })
+  return { connection, mapping, acaoInterna: String(acao._id) }
+}
+
+/** Lead vindo do site com clique autorizado e uma venda recém-registrada. */
+async function seedSale({ consentSubmission }: { consentSubmission?: Types.ObjectId } = {}) {
+  const [contactId, leadId, submissaoId, interactionId] = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()]
+  await Contact.collection.insertOne({ _id: contactId, companyId, nome: 'Ana', celular: `55419${String(leadId).replace(/\D/g, '').padEnd(8, '1').slice(-8)}`, whatsappValido: true, clientId: null } as never)
+  const consents = await MarketingConsent.create(
+    ['atribuicao', 'compartilhamento'].map((finalidade) => ({
+      companyId, contactId, finalidade, estado: 'autorizada', fonte: 'whatsapp', textoVersao: 1, evidenciaRef: 'conversa', manifestadaEm: ago(20 * HOUR), registradaEm: ago(20 * HOUR), registradaPor: 'a', politicaVersao: 0,
+      validaAte: new Date(Date.now() + 300 * DAY), ...(consentSubmission ? { submissaoId: consentSubmission } : {}),
+    })),
+  )
+  const visita = ago(10 * HOUR)
+  const venceEm = new Date(Date.now() + 300 * DAY)
+  await Lead.collection.insertOne({ _id: leadId, companyId, codigo: String(leadId), etapa: 'lead', emAndamento: true, contactId, clientId: null } as never)
+  await MarketingSubmission.collection.insertOne({ _id: submissaoId, companyId, siteId, formId, identificador: String(submissaoId), leadId, contactId } as never)
+  await MarketingInteraction.create({
+    _id: interactionId, companyId, chave: String(interactionId), leadId, contactId, canal: 'site', fonte: 'google', web: { siteId, siteNome: 'Loja', submissaoId, visitaId: 'v' }, classificacao: 'campanha_site', natureza: 'aquisicao', ocorridaEm: visita, recebidaEm: visita, processadaEm: visita,
+    politicaVersao: 0, venceEm, consentId: consents[0]!._id, autorizacao: { manifestadaEm: ago(20 * HOUR), validaAte: venceEm, politicaVersao: 0 },
+  } as never)
+  await MarketingEvidence.create({ companyId, interactionId, contactId, consentId: consents[0]!._id, dados: encryptSecret(JSON.stringify({ gclid: GCLID })), ocorridaEm: visita, politicaVersao: 0, venceEm })
+  await recordLeadEvent({ companyId: String(companyId), leadId, tipo: 'etapa', de: 'lead', para: 'convertido', caminho: 'arrastar', userId: null, em: ago(60_000), venda: { quoteId: new Types.ObjectId(), valor: 100, moeda: 'BRL' } } as LeadEventInput)
+  await runConversionsRoutine()
+  return { contactId, leadId, consents }
+}
+
+const deliveries = (filter: Record<string, unknown> = {}) => MarketingConversionDelivery.find({ companyId, 'google.acaoId': '9', ...filter }).sort({ _id: 1 }).lean()
+const dueNow = () => MarketingGoogleRequest.updateMany({}, { $set: { proximaEm: ago(1000) } })
+
+describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
+  beforeAll(async () => {
+    process.env.INTEGRATIONS_ENCRYPTION_KEY = randomBytes(32).toString('base64')
+    await mongoose.connect(URI!, { dbName: `zc98_google_${Date.now()}_${process.pid}`, autoIndex: false })
+    await marketingConversionsMigration.run()
+    await marketingGoogleAdsMigration.run()
+  })
+  afterAll(async () => {
+    vi.unstubAllGlobals()
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+    await mongoose.disconnect()
+  })
+  beforeEach(async () => {
+    for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
+    mocks.authority = true
+    calls = []
+    answer = () => json({ requestId: 'lote-1' })
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const call: Call = { url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null }
+      calls.push(call)
+      return answer(call)
+    })
+    await MarketingSettings.create({ companyId, ativo: true, ativadoEm: ago(30 * DAY), finalidades: ['atribuicao', 'compartilhamento'], textos: [], versao: 1 })
+    await MarketingEventVersion.create({ companyId, definitionId: eventoId, versao: 1, nome: 'Venda', acontecimento: 'venda', referencia: null, ativo: true, inicio: ago(DAY), fim: null, autor: 'a' })
+  })
+
+  it('a migração cria os índices e repete sem erro', async () => {
+    await marketingGoogleAdsMigration.run()
+    for (const { model, specs } of googleAdsIndexPlan()) {
+      const keys = (await model.collection.listIndexes().toArray()).map((index) => JSON.stringify(index.key))
+      for (const spec of specs) expect(keys).toContain(JSON.stringify(spec.key))
+    }
+  })
+
+  it('em simulação nada sai do CRM', async () => {
+    await seedDestination('simulacao')
+    await seedSale()
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[0]).toMatchObject({ modo: 'simulacao', situacao: 'simulado', impedimentos: [] })
+    expect(calls).toEqual([])
+  })
+
+  it('envia uma vez, acompanha o lote e guarda o resultado sem o clique nem o protocolo abertos', async () => {
+    await seedDestination()
+    await seedSale()
+    await Promise.all([runGoogleAdsRoutine(), runGoogleAdsRoutine()])
+    await runGoogleAdsRoutine()
+    expect(ingests()).toHaveLength(1)
+    expect(ingests()[0]!.body).toMatchObject({ validateOnly: false, events: [{ adIdentifiers: { gclid: GCLID }, conversionValue: 100, currency: 'BRL' }] })
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'aceito' })
+    answer = () => json({ requestStatusPerDestination: [{ requestStatus: 'SUCCESS' }] })
+    await dueNow()
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'processado' })
+    const stored = JSON.stringify([await deliveries(), await MarketingGoogleRequest.find().lean()])
+    expect(stored).not.toContain(GCLID)
+    expect(stored).not.toContain('lote-1')
+  })
+
+  it('sem confirmação do Google o envio fica incerto e só repete com a conferência da pessoa, com a mesma identidade', async () => {
+    await seedDestination()
+    await seedSale()
+    answer = () => Promise.reject(new Error('timeout'))
+    await runGoogleAdsRoutine()
+    await runGoogleAdsRoutine()
+    const [delivery] = await deliveries()
+    expect(delivery).toMatchObject({ situacao: 'incerto', google: { motivo: 'sem_confirmacao' } })
+    expect(ingests()).toHaveLength(1)
+    await expect(retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: false })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_UNCERTAIN' })
+    answer = () => json({ requestId: 'lote-2' })
+    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true })
+    await runGoogleAdsRoutine()
+    const [first, second] = ingests()
+    expect(second!.body!.events[0]!.transactionId).toBe(first!.body!.events[0]!.transactionId)
+  })
+
+  it('processo parado depois da chamada vira incerto, nunca um segundo envio', async () => {
+    await seedDestination()
+    await seedSale()
+    await runGoogleAdsRoutine()
+    await MarketingGoogleRequest.updateMany({}, { $set: { estado: 'transmitindo', protocolo: null, proximaEm: ago(1000) } })
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'incerto' })
+    expect(ingests()).toHaveLength(1)
+  })
+
+  it('lote recusado por um item isola o culpado e envia os demais', async () => {
+    await seedDestination()
+    await seedSale()
+    await seedSale()
+    answer = ({ body }) => (body!.events.length > 1 ? json({ error: { status: 'INVALID_ARGUMENT', details: [{ fieldViolations: [{ field: 'events[0].event_timestamp' }] }] } }, 400) : json({ requestId: 'lote' }))
+    await runGoogleAdsRoutine()
+    await runGoogleAdsRoutine()
+    expect((await deliveries()).map((item) => item.situacao).sort()).toEqual(['aceito', 'falha'])
+  })
+
+  it('autorização dada em outro formulário não libera o clique', async () => {
+    await seedDestination()
+    await seedSale({ consentSubmission: new Types.ObjectId() })
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'bloqueado' })
+    expect(calls).toEqual([])
+  })
+
+  it('autorização encerrada ou quem ativou sem permissão: nada é enviado', async () => {
+    const { mapping } = await seedDestination()
+    const { consents } = await seedSale()
+    await MarketingConsent.updateMany({ _id: { $in: consents.map((item) => item._id) } }, { $set: { estado: 'revogada' } })
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'bloqueado' })
+    mocks.authority = false
+    await seedSale()
+    await runGoogleAdsRoutine()
+    expect((await deliveries())[1]).toMatchObject({ situacao: 'bloqueado', impedimentos: ['autoridade_ausente'] })
+    expect(await MarketingGoogleMapping.findById(mapping._id).lean()).toMatchObject({ problema: 'autoridade_ausente' })
+    expect(calls).toEqual([])
+  })
+
+  it('validar não registra lote, libera a ativação, e mudar o destino volta à simulação', async () => {
+    const { mapping, connection, acaoInterna } = await seedDestination('simulacao')
+    await seedSale()
+    await runGoogleAdsRoutine()
+    const id = String(mapping._id)
+    await expect(activateMapping(ctx(), id, { versao: 1, configuracao: 1 })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_NOT_VALIDATED' })
+    answer = () => json({})
+    const { id: validation } = await validateDelivery(ctx(), String((await deliveries())[0]!._id))
+    await runGoogleAdsRoutine()
+    expect(ingests().map((call) => call.body!.validateOnly)).toEqual([true])
+    expect(await MarketingConversionDelivery.findById(validation).lean()).toMatchObject({ modo: 'validacao_externa', situacao: 'validado' })
+    expect(await MarketingGoogleRequest.countDocuments()).toBe(0)
+    await activateMapping(ctx(), id, { versao: 1, configuracao: 1 })
+    expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ modo: 'transmissao', versao: 2 })
+    // O que aconteceu antes da ativação continua simulado.
+    await runGoogleAdsRoutine()
+    expect(ingests()).toHaveLength(1)
+    const target = { conexaoId: String(connection._id), acaoId: acaoInterna, ecl: false }
+    await updateMapping(ctx(), id, { versao: 2, origem: { tipo: 'sites', siteId: null, formId: null }, ...target })
+    expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ modo: 'transmissao', versao: 2 })
+    await MarketingSite.collection.insertOne({ _id: siteId, companyId, nome: 'Loja' } as never)
+    await updateMapping(ctx(), id, { versao: 2, origem: { tipo: 'site', siteId: String(siteId), formId: null }, ...target })
+    expect(await MarketingGoogleMapping.findById(id).lean()).toMatchObject({ modo: 'simulacao', configuracao: 2, validada: null, ativadoPor: null })
+  })
+
+  it('eliminar os dados do contato apaga as entregas e só desfaz a ligação no lote', async () => {
+    await seedDestination()
+    const { contactId } = await seedSale()
+    await runGoogleAdsRoutine()
+    await eraseContactMarketing(ctx(), String(contactId))
+    expect(await deliveries()).toEqual([])
+    expect((await MarketingGoogleRequest.findOne().lean())!.itens).toEqual([{ posicao: 0, deliveryId: null }])
+  })
+
+  it('a leitura da tela não devolve token nem identificador do Google', async () => {
+    const { connection } = await seedDestination()
+    await MarketingGoogleConnection.updateOne({ _id: connection._id }, { $set: { 'acoes.0.contaId': '1234567890' } })
+    const dto = JSON.stringify(await getGoogleAds(ctx()))
+    for (const secret of ['1234567890', 'refreshToken', 'accessToken', 'titularHash']) expect(dto).not.toContain(secret)
+  })
+})
