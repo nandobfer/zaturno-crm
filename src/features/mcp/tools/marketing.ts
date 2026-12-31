@@ -454,7 +454,7 @@ export const marketingTools: McpToolDef[] = [
         name: "marketing_jornada_ler",
         title: "Origem e jornada do lead",
         description:
-            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios, publicações e links de campanha do site (com site, meio, termo e conteúdo), da mais recente para a mais antiga (page e limit). Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
+            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios, publicações e links de campanha do site (com site, meio, termo e conteúdo), da mais recente para a mais antiga (page e limit). vinculoSite = conversa do WhatsApp confirmada pela referência do site; nulo = sem evidência de vínculo. Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],

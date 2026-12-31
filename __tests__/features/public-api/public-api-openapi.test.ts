@@ -41,7 +41,7 @@ describe('buildPublicApiSpec', () => {
       'POST /api/entrada/v1/{slug}/clientes',
       'POST /api/entrada/v1/{slug}/estoque',
       'POST /api/entrada/v1/{slug}/historico-compras',
-      ...['consentimento', 'consentimento/revogar', 'diagnostico', 'formularios/{formId}/captura', 'formularios/{formId}/submissoes', 'transferencia', 'transferencia/resgatar'].map((path) => `POST /api/entrada/v1/{slug}/marketing/sites/{siteId}/${path}`),
+      ...['consentimento', 'consentimento/revogar', 'diagnostico', 'formularios/{formId}/captura', 'formularios/{formId}/submissoes', 'transferencia', 'transferencia/resgatar', 'whatsapp/referencias'].map((path) => `POST /api/entrada/v1/{slug}/marketing/sites/{siteId}/${path}`),
       'POST /api/entrada/v1/{slug}/ofertas',
       'POST /api/entrada/v1/{slug}/produtos',
       'POST /api/mcp',
@@ -103,6 +103,19 @@ describe('buildPublicApiSpec', () => {
     expect(raw.paths[`${site}/formularios/{formId}/captura`]!.post!.security).toEqual([])
     expect(Object.keys(raw.components.schemas.MarketingSubmissao!.properties!).sort()).toEqual(['atribuicao', 'campos', 'consentimento', 'submissaoId', 'visitas'])
     expect(raw.components.schemas.MarketingSubmissao!.additionalProperties).toBe(false)
+  })
+
+  it('referência do WhatsApp (ZC-97): rota do navegador, sem aceitar número nem contato', () => {
+    const raw = buildPublicApiSpec() as {
+      paths: Record<string, Record<string, { security?: unknown; responses: object }>>
+      components: { schemas: Record<string, { properties?: Record<string, unknown>; additionalProperties?: unknown }> }
+    }
+    const route = raw.paths['/api/entrada/v1/{slug}/marketing/sites/{siteId}/whatsapp/referencias']!
+    expect(Object.keys(route)).toEqual(['post'])
+    expect(route.post!.security).toEqual([])
+    const schema = raw.components.schemas.MarketingReferenciaWhatsApp!
+    expect(Object.keys(schema.properties!).sort()).toEqual(['atribuicao', 'botao', 'outrosComprovantes', 'sessao', 'solicitacao'])
+    expect(schema.additionalProperties).toBe(false)
   })
 
   it('toda rota pública do middleware está documentada ou explicitamente fora da especificação', () => {

@@ -6,11 +6,12 @@ import { Lozenge, type StatusAppearance } from "@/components/zaturno/lozenge"
 import { formatDateTime } from "@/features/funnel/utils/lead-table-columns"
 import { SITE_STATUS_HINTS, SITE_STATUS_LABELS, type SiteStatus } from "../../sites/constants"
 import type { MarketingFormDto, MarketingSiteDto } from "../../sites/types"
+import { WhatsAppButtonList, type WhatsAppButtonActions } from "./WhatsAppButtonList"
 
-const APPEARANCE: Record<SiteStatus, StatusAppearance> = { aguardando_instalacao: "neutral", script_detectado: "information", aguardando_formulario: "information", recebendo: "success", atencao: "warning", pausado: "neutral" }
+const APPEARANCE: Record<SiteStatus, StatusAppearance> = { aguardando_instalacao: "neutral", script_detectado: "information", aguardando_formulario: "information", recebendo: "success", whatsapp: "success", atencao: "warning", pausado: "neutral" }
 const when = (value: string | null) => (value ? formatDateTime(value) : "Nunca")
 
-export interface SiteCardActions {
+export interface SiteCardActions extends WhatsAppButtonActions {
     onEdit: () => void
     onToggle: () => void
     onInstall: () => void
@@ -51,7 +52,7 @@ function FormRow({ form, canConfigure, actions }: { form: MarketingFormDto; canC
     )
 }
 
-/** Um site: situação, diagnóstico, formulários e ações. */
+/** Um site: situação, diagnóstico, formulários, botões de WhatsApp e ações. */
 export function SiteCard({ site, canConfigure, actions }: { site: MarketingSiteDto; canConfigure: boolean; actions: SiteCardActions }) {
     return (
         <article className="space-y-4 rounded-xl border p-4" aria-label={site.nome}>
@@ -127,6 +128,7 @@ export function SiteCard({ site, canConfigure, actions }: { site: MarketingSiteD
                     </ul>
                 )}
             </section>
+            <WhatsAppButtonList site={site} canConfigure={canConfigure} actions={actions} />
         </article>
     )
 }

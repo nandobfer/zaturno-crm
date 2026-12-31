@@ -43,6 +43,7 @@ vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage:
 // ZC-93: Marketing desligado por padrão; a leitura que falha não pode segurar o atendimento.
 vi.mock('@/features/marketing/services/settings-service', () => ({ isCollectionEnabled: mocks.collection }))
 vi.mock('@/features/marketing/services/attribution-service', async (original) => ({ ...(await original<object>()), associateOrigin: vi.fn(async () => null) }))
+vi.mock('@/features/marketing/sites/services/rate-limit', () => ({ consumeSiteRate: vi.fn(async () => true) }))
 vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn(async () => undefined) }))
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
 vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
@@ -119,6 +120,22 @@ describe('processInboundEvent', () => {
     const saved = vi.mocked(Message.create).mock.calls[0]![0] as unknown as { marketing: { evidencia: unknown } }
     expect(saved.marketing.evidencia).toBeNull()
     expect(JSON.stringify(saved)).not.toContain('CLIQUE-SECRETO')
+  })
+
+  it('ZC-97: a referência do site sai do texto e fica na mensagem só pela impressão', async () => {
+    vi.stubEnv('INTEGRATIONS_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'))
+    mocks.companies = [{ _id: B }]
+    mocks.collection.mockResolvedValueOnce(true)
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    vi.mocked(handleInboundForAgent).mockResolvedValueOnce('ignorada')
+    const text = { id: 'wamid.97', from: '5541999999999', type: 'text', text: { body: 'Oi\n\nRef: ZT-A7K2M9PX4Q' } }
+    expect(await processInboundEvent({ ...event, message: text })).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
+    vi.unstubAllEnvs()
+    const { Message } = await import('@/lib/db/models/Message')
+    const saved = vi.mocked(Message.create).mock.calls[0]![0] as unknown as { conteudo: { texto: string }; marketing: { referencia: { hash: string } } }
+    expect(saved.conteudo.texto).toBe('Oi')
+    expect(saved.marketing.referencia.hash).toEqual(expect.any(String))
+    expect(JSON.stringify(saved)).not.toContain('A7K2M9PX4Q')
   })
 
   it('número não cadastrado em nenhuma empresa → descartada, sem roteamento', async () => {

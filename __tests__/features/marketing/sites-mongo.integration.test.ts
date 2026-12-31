@@ -156,6 +156,7 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
     const interactions = await MarketingInteraction.find({ companyId }).sort({ ocorridaEm: 1 }).lean()
     expect(interactions.map((item) => [item.classificacao, item.natureza, item.campanha?.nome, item.campanha?.id])).toEqual([['campanha_site', 'aquisicao', 'verao', 'ID-verao'], ['campanha_site', 'aquisicao', 'outono', 'ID-outono']])
     expect(String(lead?.origemMarketing?.ultima?.interacaoId)).toBe(String(interactions[1]!._id))
+    expect(interactions.map((item) => [item.canal, String(item.web?.submissaoId), item.vinculo ?? null])).toEqual(Array(2).fill(['site', String(submission?._id), null]))
     expect(JSON.stringify([interactions, await MarketingEvidence.find({ companyId }).lean()])).not.toContain('clique-')
   })
 

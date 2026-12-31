@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_referencia" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -35,6 +35,11 @@ const FORM_REJECTIONS = ["validacao", "configuracao", "credencial", "abuso"] as 
 export type FormRejection = (typeof FORM_REJECTIONS)[number]
 const FORM_PENDING_REASONS = ["sem_celular", "telefone_fixo", "numero_em_varios_cadastros", "contato_arquivado", "filial_invalida", "etapa_invalida", "falha_processamento"] as const
 export type FormPendingReason = (typeof FORM_PENDING_REASONS)[number]
+/** Referência do site no WhatsApp (ZC-97): categorias fixas. As quatro últimas são recusas da rota de emissão. */
+const REFERENCE_REJECTIONS = ["invalida", "ambigua", "vencida", "utilizada", "bloqueada", "destino_divergente", "inelegivel", ...FORM_REJECTIONS] as const
+export type ReferenceRejection = (typeof REFERENCE_REJECTIONS)[number]
+const REFERENCE_ATTEMPTS = ["vinculada", "repetida", "sem_vinculo", "falha"] as const
+type ReferenceAttempt = (typeof REFERENCE_ATTEMPTS)[number]
 const DELAY_LIMITS = [30, 60, 120, 300, 900, 3600, 21_600, 86_400]
 const LIMITS = [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]
 
@@ -180,6 +185,43 @@ export class Metrics {
         ]
     }
 
+    private readonly referenceCounts = new Map<string, number>()
+    private readonly referenceDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    /** `referencia` só recebe os valores fixos acima. */
+    countReference(group: "emitida" | "resgatada" | "rejeicao" | "tentativa", value = ""): void {
+        const key = `${group}:${value}`
+        this.referenceCounts.set(key, (this.referenceCounts.get(key) ?? 0) + 1)
+    }
+
+    observeReferenceDelay(seconds: number): void {
+        this.referenceDelay.count++
+        this.referenceDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.referenceDelay.buckets[i]++
+        })
+    }
+
+    private renderReferences(): string[] {
+        const count = (key: string) => this.referenceCounts.get(key) ?? 0
+        const delay = "zaturno_ads_referencia_atraso_seconds"
+        return [
+            "# TYPE zaturno_ads_referencia_emitidas_total counter",
+            `zaturno_ads_referencia_emitidas_total ${count("emitida:")}`,
+            "# TYPE zaturno_ads_referencia_resgatadas_total counter",
+            `zaturno_ads_referencia_resgatadas_total ${count("resgatada:")}`,
+            "# TYPE zaturno_ads_referencia_rejeicoes_total counter",
+            ...REFERENCE_REJECTIONS.map((value) => `zaturno_ads_referencia_rejeicoes_total{motivo="${value}"} ${count(`rejeicao:${value}`)}`),
+            "# TYPE zaturno_ads_referencia_tentativas_total counter",
+            ...REFERENCE_ATTEMPTS.map((value) => `zaturno_ads_referencia_tentativas_total{resultado="${value}"} ${count(`tentativa:${value}`)}`),
+            `# TYPE ${delay} histogram`,
+            ...DELAY_LIMITS.map((limit, i) => `${delay}_bucket{le="${limit}"} ${this.referenceDelay.buckets[i]}`),
+            `${delay}_bucket{le="+Inf"} ${this.referenceDelay.count}`,
+            `${delay}_sum ${this.referenceDelay.sum}`,
+            `${delay}_count ${this.referenceDelay.count}`,
+        ]
+    }
+
     countOriginAbsence(reason: OriginAbsence): void {
         this.originAbsences.set(reason, (this.originAbsences.get(reason) ?? 0) + 1)
     }
@@ -231,6 +273,7 @@ export class Metrics {
         }
         lines.push(...this.renderMeta(), ...this.renderGoogle())
         lines.push(...this.renderForms())
+        lines.push(...this.renderReferences())
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
         for (const [operation, series] of this.series) {
@@ -438,4 +481,29 @@ export function observeFormResult(result: FormResult, receivedAt: Date | null, r
 /** Cada retomada da rotina, à parte do fato comercial. */
 export function observeFormRecovery(outcome: "success" | "error"): void {
     measured((metrics) => metrics.observe("ads_formulario_retomada", outcome, 0))
+}
+
+/** ZC-97: referência criada. Repetir a mesma solicitação não conta de novo. */
+export function observeReferenceIssued(): void {
+    measured((metrics) => metrics.countReference("emitida"))
+}
+
+/** Cada execução da associação, inclusive as que falham e se repetem. */
+export function observeReferenceAttempt(result: ReferenceAttempt, seconds: number): void {
+    measured((metrics) => {
+        metrics.countReference("tentativa", result)
+        metrics.observe("ads_referencia", result === "falha" ? "error" : result === "sem_vinculo" ? "rejected" : "success", seconds)
+    })
+}
+
+/** Vínculo confirmado, uma vez por referência; o atraso vai da emissão à chegada da mensagem. */
+export function observeReferenceLinked(issuedAt: Date, arrivedAt: Date): void {
+    measured((metrics) => {
+        metrics.countReference("resgatada")
+        metrics.observeReferenceDelay(Math.max(0, (arrivedAt.getTime() - issuedAt.getTime()) / 1000))
+    })
+}
+
+export function observeReferenceRejection(reason: ReferenceRejection): void {
+    measured((metrics) => metrics.countReference("rejeicao", reason))
 }

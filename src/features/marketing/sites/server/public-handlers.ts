@@ -1,13 +1,39 @@
 import { ok } from "@/lib/api/responses"
 import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingForm"
+import type { IMarketingSite } from "@/lib/db/models/MarketingSite"
+import { MarketingWhatsAppButton, type IMarketingWhatsAppButton } from "@/lib/db/models/MarketingWhatsAppButton"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
+import { loggerFor } from "@/lib/logger"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { currentText, isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
-import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "../schemas"
+import { captureSchema, consentProofSchema, diagnosticSchema, referenceSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "../schemas"
 import { completeSubmission, issueCompletion, receiveSubmission, type ReceiveInput } from "../services/ingestion-service"
+import { trafficKey } from "../services/rate-limit"
 import { createTransfer, redeemTransfer, storageDays } from "../services/transfer-service"
 import { attributionFromProof, attributionFromServer, isManifestationRevoked, issueConsentProof, manifestationOf, revokeFromSite, serverManifestation } from "../services/web-consent"
+import { loadDestinationsOf } from "../services/whatsapp-destination"
+import { markButtonsFound } from "../services/whatsapp-diagnostics"
+import { issueReference } from "../services/whatsapp-reference-service"
 import { assertSession, issueSession, markCommunication, neutralReceipt, parsePublicBody, PublicError, publicSiteRoute, receivingForm, reportProblem, submissionConflict } from "./public-http"
+
+/** Botões de WhatsApp que podem emitir agora (ZC-97); os demais ficam com o link original do site. */
+async function publicButtons(site: IMarketingSite, coleta: boolean) {
+    if (!site.ativo || !coleta) return []
+    const buttons = (await MarketingWhatsAppButton.find({ companyId: site.companyId, siteId: site._id, ativo: true }).lean()) as IMarketingWhatsAppButton[]
+    if (buttons.length === 0) return []
+    const destinations = await loadDestinationsOf(String(site.companyId), buttons.map((button) => String(button.whatsappNumberId)))
+    return buttons.flatMap(({ identificador, seletor, mensagem, whatsappNumberId, detectadoEm }) => {
+        const destination = destinations.get(String(whatsappNumberId))
+        return destination?.situacao === "disponivel" && destination.telefone ? [{ id: identificador, seletor, telefone: destination.telefone, mensagem, detectado: Boolean(detectadoEm) }] : []
+    })
+}
+
+/** Falha nos botões ou nos números não derruba os formulários: sem eles, os links seguem como o site escreveu. */
+const availableButtons = (site: IMarketingSite, coleta: boolean) =>
+    publicButtons(site, coleta).catch((error: unknown) => {
+        loggerFor({ companyId: String(site.companyId), module: "marketing" }).warn({ err: error }, "[marketing] Botões de WhatsApp fora da configuração do site")
+        return []
+    })
 
 /** Configuração lida pelo script; também confirma a instalação. */
 export const configRoute = publicSiteRoute({
@@ -37,6 +63,7 @@ export const configRoute = publicSiteRoute({
             armazenamentoDias: storageDays(policy),
             manifestacaoRevogada: revogada,
             formularios: forms.map(({ identificador, seletor, confirmacao, confirmacaoValor, mapeamento }) => ({ id: identificador, seletor, confirmacao, confirmacaoValor, mapeamento })),
+            whatsapp: await availableButtons(site, coleta),
         })
     },
 })
@@ -47,7 +74,8 @@ export const diagnosticRoute = publicSiteRoute({
         const body = await parsePublicBody(req, diagnosticSchema)
         assertSession(site, caller, body.sessao)
         const form = body.formulario ? ((await MarketingForm.findOne({ companyId: site.companyId, siteId: site._id, identificador: body.formulario }).lean()) as IMarketingForm | null) : null
-        await reportProblem(site, body.problemas[0]!, form)
+        if (body.problemas[0]) await reportProblem(site, body.problemas[0], form)
+        await markButtonsFound(site, body.botoes)
         return neutralReceipt()
     },
 })
@@ -58,6 +86,17 @@ export const consentRoute = publicSiteRoute({
         const body = await parsePublicBody(req, consentProofSchema)
         assertSession(site, caller, body.sessao)
         return ok(await issueConsentProof(site, body, caller.tipo === "navegador" ? caller.origem : ""))
+    },
+})
+
+/** Referência que o script põe na mensagem do WhatsApp (ZC-97). `referencia: null` = o link segue como está. */
+export const referenceRoute = publicSiteRoute({
+    canal: "navegador",
+    metrica: "referencia",
+    handler: async ({ req, site, caller }) => {
+        const body = await parsePublicBody(req, referenceSchema)
+        assertSession(site, caller, body.sessao)
+        return ok(await issueReference(site, body, { endereco: caller.tipo === "navegador" ? caller.origem : "", trafego: trafficKey(req.headers, String(site.companyId)) }))
     },
 })
 

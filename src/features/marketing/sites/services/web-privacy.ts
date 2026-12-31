@@ -3,6 +3,9 @@ import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { MarketingTransfer } from "@/lib/db/models/MarketingTransfer"
+import { MarketingWhatsAppReference } from "@/lib/db/models/MarketingWhatsAppReference"
+import { Conversation } from "@/lib/db/models/Conversation"
+import { Message } from "@/lib/db/models/Message"
 import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import { addDays } from "../../utils/expiration"
 import { RETENTION_MAX_DAYS } from "../../constants"
@@ -14,6 +17,7 @@ export async function blockManifestations(companyId: string, ids: readonly strin
     for (const manifestacaoId of new Set(ids)) {
         await MarketingWebManifestation.updateOne({ companyId: company, manifestacaoId }, { $set: { revogadaEm: em, expiraEm: addDays(em, RETENTION_MAX_DAYS) } }, { upsert: true, session })
         await MarketingTransfer.deleteMany({ companyId: company, $or: [{ manifestacaoId }, { resgatadoPor: manifestacaoId }] }, { session })
+        await MarketingWhatsAppReference.updateMany({ companyId: company, manifestacoes: manifestacaoId, estado: "pendente" }, { $set: { estado: "revogada", dados: null } }, { session })
     }
 }
 
@@ -32,8 +36,21 @@ export async function discardWebOrigins(input: { companyId: string; contactId: T
     const where = { companyId: company, recebidaEm: { $lte: ate }, ...owner }
     const pending = await MarketingSubmission.distinct("atribuicao.manifestacaoId", { ...where, "atribuicao.manifestacaoId": { $type: "string" } }, { session })
     const used = await MarketingConsent.distinct("manifestacaoId", { companyId: company, contactId, manifestacaoId: { $type: "string" }, manifestadaEm: { $lte: ate } }, { session })
+    const crossed = await MarketingConsent.distinct("manifestacoes", { companyId: company, contactId, referenciaId: { $type: "objectId" }, manifestadaEm: { $lte: ate } }, { session })
+    const waiting = await discardCandidates(company, contactId, ate, session)
     await MarketingSubmission.updateMany(where, { $set: DISCARDED }, { session })
-    await blockManifestations(companyId, [...pending, ...used].filter((id): id is string => typeof id === "string"), em, session)
+    await blockManifestations(companyId, [...pending, ...used, ...crossed, ...waiting].filter((id): id is string => typeof id === "string"), em, session)
+}
+
+/** Referências que chegaram em mensagens do contato e ainda não foram associadas (ZC-97). Devolve as manifestações delas. */
+async function discardCandidates(company: Types.ObjectId, contactId: Types.ObjectId, ate: Date, session?: ClientSession): Promise<string[]> {
+    const conversations = (await Conversation.find({ companyId: company, contactId }, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
+    if (conversations.length === 0) return []
+    const where = { companyId: company, conversationId: { $in: conversations.map((item) => item._id) }, "marketing.estado": "pendente", enviadaEm: { $lte: ate } }
+    const hashes = (await Message.distinct("marketing.referencia.hash", { ...where, "marketing.referencia.hash": { $type: "string" } }, { session })) as string[]
+    if (hashes.length === 0) return []
+    await Message.updateMany(where, { $set: { "marketing.referencia": null } }, { session })
+    return (await MarketingWhatsAppReference.distinct("manifestacoes", { companyId: company, codigoHash: { $in: hashes }, estado: "pendente" }, { session })) as string[]
 }
 
 /** Descarta a origem dos envios de um comprovante. */

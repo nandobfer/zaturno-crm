@@ -27,7 +27,7 @@ export interface EligibilityInput {
     eventoAtivo: boolean
     contactId: Types.ObjectId | null
     consents: readonly IMarketingConsent[]
-    /** Envios de formulário do lead (ZC-94): a autorização dada neles vale para ele. */
+    /** Envios de formulário e referências do lead (ZC-94/97): a autorização dada neles vale para ele. */
     submissoes: ReadonlySet<string>
     policy: RetentionPolicy
     ocorridaEm: Date
@@ -90,6 +90,8 @@ export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "c
     const conversation = message ? ((await Conversation.findOne({ _id: message.conversationId, companyId }, "contactId", { session }).lean()) as { contactId: Types.ObjectId } | null) : null
     const interacao = (await MarketingInteraction.findOne({ companyId, leadId: lead._id, natureza: "aquisicao", $and: visibleInteractions(policy, now) }, null, { session, sort: { ocorridaEm: 1 } }).lean()) as IMarketingInteraction | null
     const forms = [lead.submissaoOrigemId, ...(lead.submissoesAbsorvidas ?? []), ...(await MarketingInteraction.distinct("web.submissaoId", { companyId, leadId: lead._id, "web.submissaoId": { $type: "objectId" } }, { session }))]
+    // A referência do WhatsApp (ZC-97) só autoriza a origem que ela trouxe: ao lado de outra aquisição, não vale para o lead.
+    const references = await MarketingInteraction.distinct("web.referenciaId", { companyId, leadId: lead._id, natureza: "aquisicao", "web.referenciaId": { $type: "objectId" } }, { session })
     // Lead aberto por um formulário da Meta (ZC-96): não há mensagem, a associação pendente fica no recebimento.
     const formularioPendente = Boolean(await MarketingMetaReceipt.exists({ companyId, leadId: lead._id, criado: true, origemPendente: true }).session(session ?? null))
     // Fontes que divergem não são resolvidas por escolha: o contato fica sem identificação.
@@ -98,7 +100,7 @@ export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "c
     return {
         contactId,
         consents: contactId ? await loadConsents(String(companyId), contactId, undefined, session) : [],
-        submissoes: new Set(forms.filter(Boolean).map(String)),
+        submissoes: new Set([...forms, ...(references ?? [])].filter(Boolean).map(String)),
         interacao: contactId ? interacao : null,
         origemPendente: message?.marketing?.estado === "pendente" || formularioPendente || (await isFormOriginPending(lead, session)),
     }

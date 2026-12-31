@@ -5,6 +5,8 @@ import { observeOrigin, observeOriginRecovery, type OriginAbsence } from "@/lib/
 import { loggerFor } from "@/lib/logger"
 import { applyInboundReply, onInboundMessage, type ClaimReusedLead } from "@/features/funnel/services/lead-automation"
 import { IDENTIFIED_ORIGIN_CLASSES, type OriginClass } from "../constants"
+import { redeemReference } from "../sites/services/whatsapp-reference-redemption"
+import { isKnownOrigin } from "../utils/origin"
 import { associateOrigin } from "./attribution-service"
 
 /**
@@ -16,7 +18,7 @@ export const MAX_ORIGIN_ATTEMPTS = 20
 const PENDING_MIN_AGE_MS = 60_000
 const BATCH = 100
 /** Encerrada, a mensagem não guarda cópia da origem: o que podia ficar está na jornada, com prazo próprio. */
-const DONE = { "marketing.estado": "feito", "marketing.origem": null, "marketing.evidencia": null }
+const DONE = { "marketing.estado": "feito", "marketing.origem": null, "marketing.evidencia": null, "marketing.referencia": null }
 
 type InboundMessage = Pick<IMessage, "_id" | "companyId" | "enviadaEm" | "marketing">
 
@@ -67,7 +69,10 @@ export async function settleOrigin(messageId: Types.ObjectId, companyId: Types.O
     try {
         const message = (await Message.findOne(where).lean()) as IMessage | null
         if (!message?.marketing) return true
-        const classe = await associateOrigin({ ...message, marketing: message.marketing }, now)
+        const nativa = await associateOrigin({ ...message, marketing: message.marketing }, now)
+        // A referência do site (ZC-97) vem depois: a origem confirmada pela Meta continua sendo a aquisição.
+        const vinculada = message.marketing.referencia && message.marketing.leadId ? await redeemReference(message, nativa, now) : false
+        const classe: OriginClass | null = vinculada && !(nativa && isKnownOrigin(nativa)) ? "campanha_site" : nativa
         const result = await Message.updateOne(where, { $set: DONE })
         if (result?.modifiedCount) {
             if (message.marketing.criado) observeOrigin(absenceReason(message.marketing, classe), message.recebidaEm ?? message.enviadaEm)

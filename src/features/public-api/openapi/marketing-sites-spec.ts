@@ -1,4 +1,4 @@
-import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "@/features/marketing/sites/schemas"
+import { captureSchema, consentProofSchema, diagnosticSchema, referenceSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "@/features/marketing/sites/schemas"
 import { SUBMISSION_RETENTION } from "@/features/marketing/sites/constants"
 import type { z } from "zod"
 
@@ -50,14 +50,14 @@ const browser = (summary: string, description: string) => ({ tags: [TAG], summar
 export const marketingSitePaths: Record<string, JsonObject> = {
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/config": {
         get: {
-            ...browser("Configuração do script", "Formulários ativos, textos vigentes, se a origem pode ser guardada e a sessão temporária das demais chamadas."),
+            ...browser("Configuração do script", "Formulários ativos, botões de WhatsApp que podem identificar a conversa (`whatsapp`), textos vigentes, se a origem pode ser guardada e a sessão temporária das demais chamadas."),
             parameters: [...parameters(false), { name: "manifestacao", in: "query", required: false, description: "Manifestação guardada no navegador; a resposta diz se foi revogada.", schema: { type: "string" } }, { name: "renovacao", in: "query", required: false, description: "Presente quando o script só renova a sessão: não conta como nova comunicação do site.", schema: { type: "string" } }],
             responses: { "200": { description: "Configuração", content: json({ type: "object", properties: { success: { const: true }, data: { type: "object" } } }) }, "403": ORIGIN, "404": NOT_FOUND, "429": RATE_LIMITED },
         },
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/diagnostico": {
         post: {
-            ...browser("Problema de instalação", "Categorias fixas, sem dado do visitante. Informe `formulario` quando o problema é de um formulário."),
+            ...browser("Problema de instalação", "Categorias fixas, sem dado do visitante. Informe `formulario` quando o problema é de um formulário. `botoes` avisa quais botões de WhatsApp o script encontrou."),
             parameters: parameters(false),
             requestBody: body("MarketingDiagnostico", { sessao: "sessao-devolvida-por-config", problemas: ["campo_nao_encontrado"], formulario: "contato" }),
             responses: { "202": RECEIPT, "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "429": RATE_LIMITED },
@@ -104,6 +104,17 @@ export const marketingSitePaths: Record<string, JsonObject> = {
             },
         },
     },
+    "/api/entrada/v1/{slug}/marketing/sites/{siteId}/whatsapp/referencias": {
+        post: {
+            ...browser("Referência para a mensagem do WhatsApp", "Emite o código que o script acrescenta à mensagem inicial (`Ref: ZT-XXXXXXXXXX`, sozinha na linha) para ligar a conversa à visita autorizada. Vale até 24 horas, para uma mensagem, no número do botão. Exige autorização de atribuição dada no endereço que chama e ao menos uma visita de campanha; `outrosComprovantes` só cobre visitas trazidas por uma travessia concluída neste endereço, com as mesmas finalidades; sem ela, contam só as visitas posteriores à autorização daqui. Sem isso, com o botão pausado ou com o número indisponível, `referencia` vem nula e o link deve seguir como está. Repetir a `solicitacao` devolve a mesma referência. Não há rota para consultar ou usar um código."),
+            parameters: parameters(false),
+            requestBody: body("MarketingReferenciaWhatsApp", { sessao: "sessao-devolvida-por-config", botao: "orcamento", solicitacao: "0d9f2f0e4d6b4f0f9a51", atribuicao: { comprovante: "comprovante-assinado", visitas: [VISIT] } }),
+            responses: {
+                "200": { description: "Referência, ou nulo quando não há o que identificar", content: json(ref("MarketingReferenciaEmitida"), { success: true, data: { referencia: "A7K2M9PX4Q", expiraEm: "2026-12-21T13:06:00.000Z" } }) },
+                "400": INVALID, "401": SESSION, "403": ORIGIN, "404": failure("Empresa, site ou botão não encontrado", "Botão não encontrado neste site", "BUTTON_NOT_FOUND"), "409": failure("`solicitacao` já usada com outro botão ou outra visita", "Este identificador já foi usado em outra solicitação", "REFERENCE_CONFLICT"), "413": TOO_LARGE, "429": RATE_LIMITED, "500": UNAVAILABLE,
+            },
+        },
+    },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/captura": {
         post: {
             ...browser("Envio confirmado pelo navegador", "Use só depois de o site aceitar o formulário. Aceita apenas os campos suportados. Para acrescentar a origem a um envio já aceito, em até 30 minutos, repita o `submissaoId` com o `complemento` recebido no lugar de `campos`."),
@@ -136,6 +147,12 @@ export const marketingSiteSchemas = (fromZod: (schema: z.ZodType) => JsonObject)
     MarketingRevogacao: fromZod(webRevokeSchema),
     MarketingTransferencia: fromZod(transferSchema),
     MarketingTransferenciaResgate: fromZod(transferRedeemSchema),
+    MarketingReferenciaWhatsApp: fromZod(referenceSchema),
+    MarketingReferenciaEmitida: {
+        type: "object",
+        properties: { success: { const: true }, data: { type: "object", properties: { referencia: { type: ["string", "null"] }, expiraEm: { type: ["string", "null"], format: "date-time" } }, required: ["referencia", "expiraEm"] } },
+        required: ["success", "data"],
+    },
     MarketingCaptura: fromZod(captureSchema),
     MarketingSubmissao: fromZod(serverSubmissionSchema),
     MarketingRecibo: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { recebido: { const: true }, complemento: { type: "string", description: "Só no envio pelo navegador: recibo para acrescentar a origem depois" } }, required: ["recebido"] } }, required: ["success", "data"] },

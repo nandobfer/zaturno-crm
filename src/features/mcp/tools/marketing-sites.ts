@@ -1,16 +1,18 @@
 import { z } from "zod"
 import { linkSchema } from "@/features/marketing/links/schemas"
-import { formCreateSchema, formTestSchema, formUpdateSchema, pendingQuerySchema, siteCreateSchema, siteUpdateSchema } from "@/features/marketing/sites/schemas"
+import { buttonCreateSchema, buttonTestSchema, buttonUpdateSchema, formCreateSchema, formTestSchema, formUpdateSchema, pendingQuerySchema, siteCreateSchema, siteUpdateSchema } from "@/features/marketing/sites/schemas"
 import { objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
 
 /**
  * Sites, formulários e links do Marketing (ZC-94). Nenhuma ferramenta emite, mostra, troca ou revoga a credencial
- * privada, nem mostra os dados enviados num formulário: isso fica só na tela.
+ * privada, nem mostra os dados enviados num formulário: isso fica só na tela. Também não há ferramenta que emita, consulte ou
+ * use uma referência do WhatsApp (ZC-97).
  */
 const SITES = "/[slug]/marketing/sites"
 const SCREEN = "Tela: /{empresa}/configuracoes/marketing/sites."
 const siteId = { siteId: objectIdParam("Id do site, de marketing_sites_listar") }
 const formId = { ...siteId, formId: objectIdParam("Id do formulário, de marketing_sites_listar") }
+const buttonId = { ...siteId, buttonId: objectIdParam("Id do botão, de marketing_sites_listar") }
 const read = { dominio: "marketing", risco: "read", permissoes: ["marketing.view", "marketing.configure"] } as const
 const configure = { dominio: "marketing", risco: "destructive", permissoes: ["marketing.configure"] } as const
 
@@ -19,12 +21,15 @@ const siteRoute = () => import("@/app/api/[slug]/marketing/sites/[siteId]/route"
 
 const { ativo: siteActive, ...siteEdit } = shapeOf(siteUpdateSchema)
 const { versao } = siteEdit
+const { ativo: buttonActive, ...buttonEdit } = shapeOf(buttonUpdateSchema)
+const BUTTONS = `${SITES}/[siteId]/whatsapp-buttons`
+const buttonRoute = () => import("@/app/api/[slug]/marketing/sites/[siteId]/whatsapp-buttons/[buttonId]/route")
 
 export const marketingSiteTools: McpToolDef[] = [
     routeTool({
         name: "marketing_sites_listar",
         title: "Sites e formulários",
-        description: `Sites que enviam formulários ao CRM, com a situação da instalação, os formulários (mapeamento, filial, coluna, pendências) e o endereço do script. ${SCREEN}`,
+        description: `Sites que enviam formulários e conversas de WhatsApp ao CRM, com a situação da instalação, os formulários (mapeamento, filial, coluna, pendências), os botões de WhatsApp (número, mensagem, situação e conversas confirmadas) e o endereço do script. ${SCREEN}`,
         ...read,
         input: z.object({}),
         method: "GET",
@@ -34,7 +39,7 @@ export const marketingSiteTools: McpToolDef[] = [
     routeTool({
         name: "marketing_site_diagnostico",
         title: "Diagnóstico do site",
-        description: "Um site com a situação, o último problema relatado com a orientação de correção, a última comunicação do script e o último envio. Aguardando instalação = o script nunca falou com o CRM; aguardando formulário = o script funciona, mas nenhum envio foi confirmado.",
+        description: "Um site com a situação, o último problema relatado com a orientação de correção, a última comunicação do script e o último envio. Aguardando instalação = o script nunca falou com o CRM; aguardando formulário = o script funciona, mas nenhum envio foi confirmado. Cada botão de WhatsApp traz a própria situação; referência emitida sem conversa é normal, não é falha.",
         ...read,
         input: z.object(siteId),
         method: "GET",
@@ -43,8 +48,8 @@ export const marketingSiteTools: McpToolDef[] = [
     }),
     routeTool({
         name: "marketing_site_opcoes",
-        title: "Destinos dos formulários",
-        description: "Filiais e colunas do funil que um formulário pode usar como destino.",
+        title: "Destinos dos formulários e botões",
+        description: "Filiais e colunas do funil que um formulário pode usar como destino, e os números de WhatsApp dos botões, com o motivo de um número não poder ser usado.",
         ...read,
         input: z.object({}),
         method: "GET",
@@ -112,6 +117,48 @@ export const marketingSiteTools: McpToolDef[] = [
         method: "POST",
         path: `${SITES}/[siteId]/forms/[formId]/test`,
         load: () => import("@/app/api/[slug]/marketing/sites/[siteId]/forms/[formId]/test/route"),
+    }),
+    routeTool({
+        name: "marketing_whatsapp_botao_criar",
+        title: "Cadastrar botão de WhatsApp",
+        description: "Cadastra um link de WhatsApp do site, pausado, com o número de destino (de marketing_site_opcoes) e a mensagem inicial. Liga a conversa à campanha que trouxe o visitante autorizado. O número precisa ser o mesmo do link do site.",
+        ...configure,
+        input: z.object({ ...siteId, ...shapeOf(buttonCreateSchema) }),
+        method: "POST",
+        path: BUTTONS,
+        load: () => import("@/app/api/[slug]/marketing/sites/[siteId]/whatsapp-buttons/route"),
+    }),
+    routeTool({
+        name: "marketing_whatsapp_botao_configurar",
+        title: "Alterar botão de WhatsApp",
+        description: "Altera o nome, o seletor, o número de destino ou a mensagem inicial de um botão. Envie a versao lida e só os campos que mudam. Trocar o número invalida as referências já emitidas para o anterior.",
+        ...configure,
+        input: z.object({ ...buttonId, ...buttonEdit }),
+        method: "PATCH",
+        path: `${BUTTONS}/[buttonId]`,
+        load: buttonRoute,
+    }),
+    routeTool({
+        name: "marketing_whatsapp_botao_ativar",
+        title: "Ativar ou pausar botão de WhatsApp",
+        description: "Ativa ou pausa a identificação das conversas de um botão. Pausado, o link do site continua funcionando, sem a origem. Ativar exige o Marketing no plano e o número disponível.",
+        ...configure,
+        input: z.object({ ...buttonId, versao: versao!, ativo: buttonActive! }),
+        method: "PATCH",
+        path: `${BUTTONS}/[buttonId]`,
+        load: buttonRoute,
+    }),
+    routeTool({
+        name: "marketing_whatsapp_botao_testar",
+        title: "Testar botão de WhatsApp",
+        description: "Monta a mensagem e o link com uma referência de exemplo, sem validade, e confere a configuração. Não grava, não envia e não abre o WhatsApp.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...buttonId, ...shapeOf(buttonTestSchema) }),
+        method: "POST",
+        path: `${BUTTONS}/[buttonId]/test`,
+        load: () => import("@/app/api/[slug]/marketing/sites/[siteId]/whatsapp-buttons/[buttonId]/test/route"),
     }),
     routeTool({
         name: "marketing_pendencias_listar",

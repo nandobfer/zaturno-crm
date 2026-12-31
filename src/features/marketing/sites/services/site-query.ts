@@ -1,6 +1,7 @@
 import type { Types } from "mongoose"
 import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingForm"
 import { MarketingSite, type IMarketingSite } from "@/lib/db/models/MarketingSite"
+import { MarketingWhatsAppButton, type IMarketingWhatsAppButton } from "@/lib/db/models/MarketingWhatsAppButton"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -13,6 +14,9 @@ import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto, SiteOptions
 import { openProblem, siteStatus } from "../utils/status"
 import { destinationIssue, loadDestinations, stageName, type Destinations } from "./form-destination"
 import { siteScopeFilter } from "./site-access"
+import { loadDestinationsOf, toDestination, type WhatsAppDestination } from "./whatsapp-destination"
+import { buttonDto } from "./whatsapp-diagnostics"
+import { listSendingNumbers } from "@/features/whatsapp/numbers/directory"
 
 const iso = (date: Date | null | undefined) => date?.toISOString() ?? null
 const latest = (dates: Array<Date | null>) => dates.reduce<Date | null>((max, date) => (date && (!max || date > max) ? date : max), null)
@@ -43,11 +47,27 @@ function formDto(form: IMarketingForm, destinations: Destinations, pendencias: n
     }
 }
 
-function siteDto(site: IMarketingSite, forms: IMarketingForm[], destinations: Destinations, pending: Map<string, number>, now: Date): MarketingSiteDto {
+interface SiteButtons {
+    itens: IMarketingWhatsAppButton[]
+    destinos: Map<string, WhatsAppDestination>
+    totais: boolean
+}
+
+/** As contagens dos botões são da empresa inteira: só para quem vê a origem sem recorte de filial ou carteira. */
+async function seesButtonTotals(ctx: CompanyContext): Promise<boolean> {
+    if (!ctx.can("marketing.view")) return false
+    const scope = await ctx.scope("marketing.view")
+    if (!scope.allowed) return false
+    const { filial, carteira } = scope.dimensions
+    return (!filial || filial.kind === "global") && (!carteira || carteira.kind === "global")
+}
+
+function siteDto(site: IMarketingSite, forms: IMarketingForm[], destinations: Destinations, pending: Map<string, number>, buttons: SiteButtons, now: Date): MarketingSiteDto {
     const formularios = forms.map((form) => formDto(form, destinations, pending.get(String(form._id)) ?? 0, now))
     const pendencias = formularios.reduce((sum, form) => sum + form.pendencias, 0)
     // Só dos formulários que a pessoa alcança: a data do site inteiro revelaria o movimento de outras filiais.
     const ultimaSubmissaoEm = latest(forms.map((form) => form.ultimaSubmissaoEm))
+    const botoes = buttons.itens.map((button) => buttonDto(button, site, buttons.destinos.get(String(button.whatsappNumberId)), buttons.totais))
     const problema = openProblem(site.problema, ultimaSubmissaoEm, now)
     return {
         id: String(site._id),
@@ -55,13 +75,14 @@ function siteDto(site: IMarketingSite, forms: IMarketingForm[], destinations: De
         publicId: site.publicId,
         origens: site.origens,
         ativo: site.ativo,
-        situacao: siteStatus({ ativo: site.ativo, detectadoEm: site.detectadoEm, ultimaSubmissaoEm, problema, pendencias, formularios }, now),
+        situacao: siteStatus({ ativo: site.ativo, detectadoEm: site.detectadoEm, ultimaSubmissaoEm, problema, pendencias, formularios, botoes }, now),
         problema: problema ? { categoria: problema.categoria, ...SITE_PROBLEM_LABELS[problema.categoria], em: problema.em.toISOString() } : null,
         ultimaComunicacaoEm: iso(site.detectadoEm && site.ultimaComunicacaoEm),
         ultimaSubmissaoEm: iso(ultimaSubmissaoEm),
         pendencias,
         credencial: site.credencial ? { prefixo: site.credencial.prefixo, criadaEm: site.credencial.criadaEm.toISOString() } : null,
         formularios,
+        botoes,
         versao: site.versao,
     }
 }
@@ -69,14 +90,17 @@ function siteDto(site: IMarketingSite, forms: IMarketingForm[], destinations: De
 async function loadSites(ctx: CompanyContext, now: Date, siteId?: string): Promise<MarketingSiteDto[]> {
     await dbConnect()
     const scope = await siteScopeFilter(ctx)
-    const [sites, forms, counts, destinations] = await Promise.all([
+    const [sites, forms, counts, destinations, buttons, totais] = await Promise.all([
         MarketingSite.find({ companyId: ctx.companyId, ...(siteId ? { _id: siteId } : {}) }).sort({ createdAt: 1 }).lean() as Promise<IMarketingSite[]>,
         MarketingForm.find({ ...scope, ...(siteId ? { siteId } : {}) }).sort({ createdAt: 1 }).lean() as Promise<IMarketingForm[]>,
         MarketingSubmission.aggregate<{ _id: Types.ObjectId; total: number }>([{ $match: { ...scope, estado: "pendente", dadosVencemEm: { $gt: now } } }, { $group: { _id: "$formId", total: { $sum: 1 } } }]),
         loadDestinations(ctx.companyId),
+        MarketingWhatsAppButton.find({ companyId: ctx.companyId, ...(siteId ? { siteId } : {}) }).sort({ createdAt: 1 }).lean() as Promise<IMarketingWhatsAppButton[]>,
+        seesButtonTotals(ctx),
     ])
+    const destinos = await loadDestinationsOf(ctx.companyId, buttons.map((button) => String(button.whatsappNumberId)))
     const pending = new Map(counts.map((row) => [String(row._id), row.total]))
-    return sites.map((site) => siteDto(site, forms.filter((form) => String(form.siteId) === String(site._id)), destinations, pending, now))
+    return sites.map((site) => siteDto(site, forms.filter((form) => String(form.siteId) === String(site._id)), destinations, pending, { itens: buttons.filter((button) => String(button.siteId) === String(site._id)), destinos, totais }, now))
 }
 
 export async function listSites(ctx: CompanyContext, baseUrl: string, now = new Date()): Promise<MarketingSitesDto> {
@@ -101,9 +125,9 @@ export async function getSite(ctx: CompanyContext, siteId: string, now = new Dat
 export async function getSiteOptions(ctx: CompanyContext): Promise<SiteOptionsDto> {
     assertCanReadSettings(ctx)
     await dbConnect()
-    const { filiais, board } = await loadDestinations(ctx.companyId)
+    const [{ filiais, board }, numbers] = await Promise.all([loadDestinations(ctx.companyId), listSendingNumbers(ctx.companyId)])
     const scope = await ctx.scope(ctx.can("marketing.view") ? "marketing.view" : "marketing.configure")
     const branch = scope.allowed ? scope.dimensions.filial : undefined
     const reach = branch?.kind === "values" ? new Set(branch.values.map(String)) : null
-    return { filiais: reach ? filiais.filter((item) => reach.has(item.id)) : filiais, etapas: creatableColumns(board).map((column) => ({ id: column.key, nome: column.nome })) }
+    return { filiais: reach ? filiais.filter((item) => reach.has(item.id)) : filiais, etapas: creatableColumns(board).map((column) => ({ id: column.key, nome: column.nome })), numeros: numbers.map(toDestination).map(({ id, titulo, canal, telefone, motivo }) => ({ id, titulo, canal, telefone, motivo })) }
 }

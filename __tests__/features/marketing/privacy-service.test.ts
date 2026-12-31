@@ -9,6 +9,7 @@ vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: () => ({ 
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: {} }))
 vi.mock('@/lib/db/models/MarketingEvidence', () => ({ MarketingEvidence: { deleteMany: async () => ({ deletedCount: 1 }) } }))
 vi.mock('@/lib/db/models/MarketingInteraction', () => ({ MarketingInteraction: { distinct: async () => [], deleteMany: async () => ({ deletedCount: 2 }) } }))
+vi.mock('@/lib/db/models/MarketingWhatsAppReference', () => ({ MarketingWhatsAppReference: { deleteMany: async () => ({ deletedCount: 0 }) } }))
 vi.mock('@/lib/db/models/MarketingMetaReceipt', () => ({ MarketingMetaReceipt: { updateMany: mocks.receiptUpdate } }))
 vi.mock('@/lib/db/models/Contact', () => ({ Contact: { updateOne: mocks.contactUpdate } }))
 vi.mock('@/lib/db/models/Message', () => ({ Message: { updateMany: mocks.messageUpdate } }))
@@ -33,7 +34,7 @@ describe('eraseContactMarketing', () => {
     expect(await eraseContactMarketing(ctx, 'c')).toEqual({ interacoes: 2, evidencias: 1, conversoes: 3 })
     const [filter, update] = mocks.messageUpdate.mock.calls.find(([, change]) => '$set' in (change as object))!
     expect(filter).toMatchObject({ companyId: new Types.ObjectId(COMPANY), conversationId: { $in: [CONVERSATION] }, 'marketing.estado': { $exists: true } })
-    expect(update).toEqual({ $set: { 'marketing.origem': null, 'marketing.evidencia': null } })
+    expect(update).toEqual({ $set: { 'marketing.origem': null, 'marketing.evidencia': null, 'marketing.referencia': null } })
   })
 
   it('encerra a associação pendente dos formulários e marca a eliminação no contato (ZC-96)', async () => {

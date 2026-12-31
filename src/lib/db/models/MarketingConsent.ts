@@ -29,7 +29,11 @@ export interface IMarketingConsent {
      * do contato, porque o número foi digitado por quem preencheu.
      */
     submissaoId?: Types.ObjectId | null
+    /** Manifestação feita no site e trazida por uma referência do WhatsApp (ZC-97): vale só para aquela origem. */
+    referenciaId?: Types.ObjectId | null
     manifestacaoId?: string | null
+    /** Todas as manifestações que cobrem a origem, quando ela atravessou endereços do site: revogar qualquer uma encerra. */
+    manifestacoes?: string[]
     /** Sobe a cada origem gravada: põe a gravação em disputa com a revogação e a eliminação na transação. */
     usos: number
 }
@@ -55,7 +59,9 @@ const consentSchema = new Schema<IMarketingConsent>(
         herdada: { type: Boolean, default: false },
         conflitoEm: { type: Date, default: null },
         submissaoId: { type: Schema.Types.ObjectId, ref: "MarketingSubmission" },
+        referenciaId: { type: Schema.Types.ObjectId, ref: "MarketingWhatsAppReference" },
         manifestacaoId: { type: String },
+        manifestacoes: { type: [String], default: undefined },
         usos: { type: Number, default: 0 },
     },
     { collection: "marketing_consents" },
@@ -63,6 +69,8 @@ const consentSchema = new Schema<IMarketingConsent>(
 consentSchema.index({ companyId: 1, contactId: 1, finalidade: 1, manifestadaEm: -1 })
 consentSchema.index({ companyId: 1, submissaoId: 1, finalidade: 1 }, { unique: true, partialFilterExpression: { submissaoId: { $type: "objectId" } } })
 consentSchema.index({ companyId: 1, manifestacaoId: 1 }, { partialFilterExpression: { manifestacaoId: { $type: "string" } } })
+consentSchema.index({ companyId: 1, referenciaId: 1, finalidade: 1 }, { unique: true, partialFilterExpression: { referenciaId: { $type: "objectId" } } })
+consentSchema.index({ companyId: 1, manifestacoes: 1 }, { partialFilterExpression: { manifestacoes: { $type: "string" } } })
 consentSchema.index({ estado: 1, validaAte: 1 })
 consentSchema.index({ "encerramento.venceEm": 1 }, { partialFilterExpression: { "encerramento.venceEm": { $type: "date" } } })
 
