@@ -24,6 +24,8 @@ export interface IMarketingConsent {
     encerramento: { em: Date; por: string | null; politicaVersao: number; venceEm: Date } | null
     herdada: boolean
     conflitoEm: Date | null
+    /** Sobe a cada origem gravada: põe a gravação em disputa com a revogação e a eliminação na transação. */
+    usos: number
 }
 
 const consentSchema = new Schema<IMarketingConsent>(
@@ -46,6 +48,7 @@ const consentSchema = new Schema<IMarketingConsent>(
         },
         herdada: { type: Boolean, default: false },
         conflitoEm: { type: Date, default: null },
+        usos: { type: Number, default: 0 },
     },
     { collection: "marketing_consents" },
 )

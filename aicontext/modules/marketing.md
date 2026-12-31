@@ -49,8 +49,8 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 ## Falhas e rotina
 
-- `settleOpportunity` grava na mensagem o lead resolvido antes de o encaminhamento avançar. `Lead.mensagemOrigemId` é único por empresa: a retomada volta ao mesmo lead, mesmo encerrado ou mesclado.
-- `settleOrigin` associa a origem. Falha aqui não atrapalha o atendimento.
+- `settleOpportunity` grava na mensagem o lead resolvido antes de o encaminhamento avançar. `Lead.mensagemOrigemId` é único por empresa: a retomada volta ao mesmo lead, mesmo encerrado ou mesclado. O lead reutilizado é gravado em `marketing.leadId` da mensagem antes de receber a resposta, com a mesma garantia.
+- `settleOrigin` associa a origem numa transação que também escreve na autorização (`usos`), o registro que a revogação e a eliminação encerram: as duas disputam o mesmo documento, e o dado eliminado não volta. Falha aqui não atrapalha o atendimento.
 - A rotina `marketing-retencao` (Crons) aplica reduções, expira, elimina, retoma associações pendentes (até 20 tentativas) e limpa mensagens antigas em lotes.
 - A migração `marketing-origin` cria os índices no boot e aceita equivalentes com outro nome.
 

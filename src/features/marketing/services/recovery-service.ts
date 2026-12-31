@@ -3,7 +3,7 @@ import type { IContact } from "@/lib/db/models/Contact"
 import { Message, type IMessage, type MessageMarketing } from "@/lib/db/models/Message"
 import { observeOrigin, observeOriginRecovery, type OriginAbsence } from "@/lib/analytics/metrics"
 import { loggerFor } from "@/lib/logger"
-import { onInboundMessage } from "@/features/funnel/services/lead-automation"
+import { applyInboundReply, onInboundMessage, type ClaimReusedLead } from "@/features/funnel/services/lead-automation"
 import { IDENTIFIED_ORIGIN_CLASSES, type OriginClass } from "../constants"
 import { associateOrigin } from "./attribution-service"
 
@@ -20,7 +20,10 @@ const DONE = { "marketing.estado": "feito", "marketing.origem": null, "marketing
 
 type InboundMessage = Pick<IMessage, "_id" | "companyId" | "enviadaEm" | "marketing">
 
-/** Resolve a oportunidade uma vez só; `skip` = a mensagem não cria lead (descadastro). */
+/**
+ * Resolve a oportunidade uma vez só. O lead reutilizado é gravado na mensagem antes de receber a resposta: se o processo
+ * cair no meio, a retomada continua nele, mesmo encerrado e com outro em andamento. `skip` = a mensagem não cria lead (descadastro).
+ */
 export async function settleOpportunity(message: InboundMessage, contact: Pick<IContact, "_id" | "clientId" | "filialId" | "optOutEm"> | null, options: { skip: boolean }): Promise<void> {
     const { marketing } = message
     if (!marketing || marketing.estado === "feito" || marketing.resolvida) return
@@ -29,8 +32,23 @@ export async function settleOpportunity(message: InboundMessage, contact: Pick<I
         await Message.updateOne(where, { $set: { ...DONE, "marketing.resolvida": true } })
         return
     }
-    const { lead, created } = await onInboundMessage(String(message.companyId), contact, message.enviadaEm, message._id)
-    await Message.updateOne(where, { $set: { "marketing.resolvida": true, "marketing.leadId": lead?._id ?? null, "marketing.criado": created } })
+    const companyId = String(message.companyId)
+    if (marketing.leadId) {
+        await applyInboundReply(companyId, marketing.leadId, message.enviadaEm)
+        await Message.updateOne(where, { $set: { "marketing.resolvida": true } })
+        return
+    }
+    let reused = false
+    const claimReused: ClaimReusedLead = async (lead) => {
+        const claimed = await Message.updateOne({ ...where, "marketing.resolvida": false, "marketing.leadId": null }, { $set: { "marketing.leadId": lead._id } })
+        reused = true
+        if (claimed.modifiedCount > 0) return lead._id
+        const current = (await Message.findOne(where).select("marketing").lean()) as Pick<IMessage, "marketing"> | null
+        return current?.marketing?.leadId ?? lead._id
+    }
+    const { lead, created } = await onInboundMessage(companyId, contact, message.enviadaEm, message._id, claimReused)
+    // O reutilizado já está gravado (e uma mescla pode tê-lo trocado desde então): aqui só conclui.
+    await Message.updateOne(where, { $set: { "marketing.resolvida": true, ...(reused ? {} : { "marketing.leadId": lead?._id ?? null, "marketing.criado": created }) } })
 }
 
 /** Por que a oportunidade ficou sem origem identificada (`null` = identificada). */
