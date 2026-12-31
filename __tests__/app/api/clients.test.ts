@@ -29,6 +29,9 @@ function modelCtor(bucket: { save: ReturnType<typeof vi.fn>; last?: Record<strin
     bucket.last = this
   }
   Model.prototype.set = vi.fn()
+  Model.prototype.toObject = function () {
+    return { ...this }
+  }
   Model.prototype.save = function () {
     return bucket.save(this)
   }

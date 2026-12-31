@@ -13,7 +13,7 @@ import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { findScopedClient } from "@/features/clients/services/client-access"
-import { createClient } from "@/features/clients/services/client-service"
+import { registerClient } from "@/features/clients/services/client-service"
 import { applyOptOut } from "@/features/whatsapp/services/opt-out-service"
 import { onOptOut } from "@/features/funnel/services/lead-automation"
 import { attachContactLeadToClient } from "@/features/funnel/services/lead-link-service"
@@ -201,8 +201,8 @@ export async function linkContact(
     }
 
     // Cadastro rápido: cliente e vínculo são gravados juntos, para o vínculo recusado não deixar o cliente para trás.
-    const novo = "novoCliente" in input ? await createClient(ctx, { ...input.novoCliente, contatos: [] }, { juntoCom: (created, session) => claimContact(created, true, session) }) : null
-    const client: IClient = await findScopedClient(ctx, novo ? novo.id : (input as { clientId: string }).clientId)
+    const novo = "novoCliente" in input ? await registerClient(ctx, { ...input.novoCliente, contatos: [] }, { juntoCom: (created, session) => claimContact(created, true, session) }) : null
+    const client: IClient = novo ?? (await findScopedClient(ctx, (input as { clientId: string }).clientId))
 
     const existing = !novo && contact.celular
         ? ((await Contact.findOne({ companyId: ctx.companyId, clientId: client._id, celular: contact.celular }).lean()) as IContact | null)

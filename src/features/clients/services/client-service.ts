@@ -316,17 +316,24 @@ const isDuplicateKey = (error: unknown) => typeof error === "object" && error !=
 // Erro no campo do documento (aba Geral), não só no toast (#137).
 const duplicateDocument = () => fieldDomainError(409, "Já existe um cliente com este documento nesta empresa", "DOCUMENT_TAKEN", "documento")
 
-export async function createClient(
-    ctx: CompanyContext,
-    input: ClientData,
+interface RegisterClientOptions {
     /** Agente Garimpeiro (ZC-50): cliente sem filial quando o endereço não decide; marca de cliente garimpado. */
-    options: {
-        allowNoBranch?: boolean
-        garimpagem?: { runId: string; em: Date }
-        /** Gravação que só vale junto com o cliente, na mesma transação: se lançar, o cliente não fica gravado. */
-        juntoCom?: (client: Pick<IClient, "_id" | "filialId">, session: ClientSession | undefined) => Promise<void>
-    } = {},
-): Promise<ClientDetailDto> {
+    allowNoBranch?: boolean
+    garimpagem?: { runId: string; em: Date }
+    /** Gravação que só vale junto com o cliente, na mesma transação: se lançar, o cliente não fica gravado. */
+    juntoCom?: (client: Pick<IClient, "_id" | "filialId">, session: ClientSession | undefined) => Promise<void>
+}
+
+/** Cadastra o cliente e devolve a ficha completa. */
+export async function createClient(ctx: CompanyContext, input: ClientData, options: Omit<RegisterClientOptions, "juntoCom"> = {}): Promise<ClientDetailDto> {
+    return getClient(ctx, String((await registerClient(ctx, input, options))._id))
+}
+
+/**
+ * Cadastra o cliente e devolve o que foi gravado, sem ler mais nada depois: quem continua o trabalho (vínculo do
+ * contato) não para no meio porque a leitura da ficha falhou.
+ */
+export async function registerClient(ctx: CompanyContext, input: ClientData, options: RegisterClientOptions = {}): Promise<IClient> {
     await dbConnect()
     await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId }, { allowNoBranch: options.allowNoBranch })
     // Sem documento não há o que colidir: vários clientes sem CNPJ/CPF convivem na empresa (ZC-43).
@@ -404,7 +411,7 @@ export async function createClient(
     notifyTotalChanged(String(ctx.companyId), "clientes")
     // Cliente novo com campo personalizado: o público de campanha que filtra por ele recalcula (ZC-87).
     if (campos && Object.keys(campos.depois).length) await publishClientUpdated(ctx, { clientId: String(client._id), filialId: input.filialId })
-    return getClient(ctx, String(client._id))
+    return client.toObject() as IClient
 }
 
 export async function updateClient(ctx: CompanyContext, clientId: string, update: ClientUpdate): Promise<ClientDetailDto> {

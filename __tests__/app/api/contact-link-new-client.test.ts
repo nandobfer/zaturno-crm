@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   afterSave: null as null | (() => void),
   /** Vezes em que o banco manda refazer a transação. */
   retries: 0,
+  conversation: {} as Record<string, unknown>,
+  /** Depois do cadastro, toda leitura do cliente e da ficha falha. */
+  readsFail: false,
 }))
 
 const chain = (read: () => unknown) => {
@@ -52,6 +55,9 @@ vi.mock('@/lib/db/models/Client', () => {
       write(options, () => mocks.clients.push({ ...this }))
       mocks.afterSave?.()
     }
+    toObject() {
+      return { ...this }
+    }
     static exists = async () => null
     static updateOne = vi.fn()
     static findOne = (filter: Doc) => chain(() => mocks.clients.find((item) => item._id === filter._id) ?? null)
@@ -70,8 +76,21 @@ vi.mock('@/lib/db/models/Contact', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: () => chain(() => []) } }))
-vi.mock('@/lib/db/models/ClientMemory', () => ({ ClientMemory: { find: () => chain(() => []) } }))
+vi.mock('@/lib/db/models/Conversation', () => ({
+  Conversation: {
+    find: () => chain(() => [{ ...mocks.conversation }]),
+    findOne: () => chain(() => ({ ...mocks.conversation })),
+    findById: () => chain(() => ({ ...mocks.conversation })),
+    updateOne: async (_filter: Doc, update: { $set: Doc }) => Object.assign(mocks.conversation, update.$set),
+  },
+}))
+vi.mock('@/features/conversations/services/conversation-access', () => ({ findScopedConversation: async () => mocks.conversation }))
+vi.mock('@/features/conversations/services/conversation-events', () => ({ publishConversationUpdated: vi.fn(), publishConversationOwnership: vi.fn(), recordConversationEvent: vi.fn() }))
+vi.mock('@/features/conversations/services/portfolio-effects', () => ({ setClientSeller: vi.fn(), reassignOpenLeads: vi.fn() }))
+const failingRead = () => {
+  if (mocks.readsFail) throw new Error('leitura indisponível')
+}
+vi.mock('@/lib/db/models/ClientMemory', () => ({ ClientMemory: { find: () => chain(() => (failingRead(), [])) } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { exists: async () => ({ _id: 'b' }), find: () => chain(() => []) } }))
 vi.mock('@/lib/auth/server', () => ({ requireCompany: mocks.requireCompany }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -80,7 +99,7 @@ vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/company-plan/services/plan-limits', async () => ({ ...(await planLimitsMock()), notifyTotalChanged: mocks.notifyTotal }))
 vi.mock('@/features/clients/services/client-access', async (original) => {
   const { Client } = await import('@/lib/db/models/Client')
-  return { ...(await original<object>()), assertClientPlacement: vi.fn(), findScopedClient: async (_ctx: unknown, id: string) => Client.findOne({ _id: id }).lean() }
+  return { ...(await original<object>()), assertClientPlacement: vi.fn(), findScopedClient: async (_ctx: unknown, id: string) => (failingRead(), Client).findOne({ _id: id }).lean() }
 })
 vi.mock('@/features/users/services/company-members', () => ({ memberNames: async () => new Map(), isCompanyMember: async () => true }))
 vi.mock('@/features/users/services/user-display-names', () => ({ userDisplayNames: async () => new Map() }))
@@ -106,7 +125,7 @@ const link = () => POST(new NextRequest('http://x', { method: 'POST', body: JSON
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(mocks, { clients: [], saves: 0, afterSave: null, retries: 0, contact: { _id: CONTACT, companyId: IDS.companyA, clientId: null, celular: '5541999990000' } })
+  Object.assign(mocks, { clients: [], saves: 0, afterSave: null, retries: 0, readsFail: false, conversation: { _id: 'conv-1', contactId: CONTACT, clientId: null, responsavelId: IDS.user }, contact: { _id: CONTACT, companyId: IDS.companyA, clientId: null, celular: '5541999990000' } })
   mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
   mocks.attachLead.mockResolvedValue({ leadId: null, mesclado: false })
 })
@@ -132,6 +151,17 @@ describe('vincular contato com cadastro rápido', () => {
     expect(mocks.recordAudit).not.toHaveBeenCalled()
     expect(mocks.notifyTotal).not.toHaveBeenCalled()
     expect(mocks.attachLead).not.toHaveBeenCalled()
+  })
+
+  it('leitura da ficha falha depois de gravar → contato, conversa e lead ficam com o cliente', async () => {
+    mocks.afterSave = () => { mocks.readsFail = true }
+    const res = await link()
+    expect(res.status).toBe(200)
+    const clientId = mocks.clients[0]!._id
+    expect(mocks.contact.clientId).toBe(clientId)
+    expect(mocks.conversation).toMatchObject({ clientId, filialId: IDS.branch1 })
+    expect(mocks.attachLead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ contactId: CONTACT, client: expect.objectContaining({ _id: clientId, filialId: IDS.branch1 }) }))
+    expect(await res.json()).toMatchObject({ data: { clientId, conversationId: 'conv-1' } })
   })
 
   it('transação refeita pelo banco: um cliente só, o da tentativa que valeu', async () => {
