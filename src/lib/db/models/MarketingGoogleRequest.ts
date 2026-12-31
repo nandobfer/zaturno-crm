@@ -18,6 +18,10 @@ export interface IMarketingGoogleRequest {
     itens: Array<{ posicao: number; deliveryId: Types.ObjectId | null }>
     estado: RequestState
     protocolo: EncryptedSecret | null
+    /** Quando o Google aceitou: com o protocolo, permite retomar o aceite dos itens que faltaram. */
+    aceitoEm: Date | null
+    /** O aceite trouxe um aviso sem dizer de qual item. */
+    avisoDoLote: boolean
     em: Date
     consultas: number
     /** `transmitindo`: quando dar o lote por incerto. `processando`: próxima consulta. */
@@ -37,6 +41,8 @@ const requestSchema = new Schema<IMarketingGoogleRequest>(
         itens: { type: [new Schema({ posicao: { type: Number, required: true }, deliveryId: { type: Schema.Types.ObjectId, ref: "MarketingConversionDelivery", default: null } }, { _id: false })], required: true },
         estado: { type: String, enum: REQUEST_STATES, required: true },
         protocolo: { type: Schema.Types.Mixed, default: null },
+        aceitoEm: { type: Date, default: null },
+        avisoDoLote: { type: Boolean, default: false },
         em: { type: Date, required: true },
         consultas: { type: Number, default: 0 },
         proximaEm: { type: Date, required: true },

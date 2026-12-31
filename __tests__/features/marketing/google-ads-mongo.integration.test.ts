@@ -442,42 +442,38 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
     expect(calls).toEqual([])
   })
 
-  it('aceite interrompido na gravação do segundo item: nada fica pela metade e a retomada não vira duração de envio', async () => {
+  it.each([1, 2])('aceite interrompido na gravação do item %i: a rotina recupera o resultado pelo protocolo original, sem reenviar', async (failing) => {
     await seedDestination()
     await seedSale()
     await seedSale()
     answer = () => {
       const create = MarketingConversionAttempt.create.bind(MarketingConversionAttempt)
       let writes = 0
-      vi.spyOn(MarketingConversionAttempt, 'create').mockImplementation(((...args: Parameters<typeof create>) => (++writes === 2 ? Promise.reject(new Error('processo parado')) : create(...args))) as never)
-      return json({ requestId: 'lote' })
+      vi.spyOn(MarketingConversionAttempt, 'create').mockImplementation(((...args: Parameters<typeof create>) => (++writes === failing ? Promise.reject(new Error('processo parado')) : create(...args))) as never)
+      return json({ requestId: 'protocolo-original', fieldWarnings: [{}] })
     }
     await runGoogleAdsRoutine()
     vi.restoreAllMocks()
-    expect((await deliveries()).map((item) => item.situacao)).toEqual(['enviado', 'enviado'])
-    expect(await MarketingGoogleRequest.findOne().lean()).toMatchObject({ estado: 'transmitindo', protocolo: null })
-    expect(mocks.attempts).not.toHaveBeenCalled()
-    // Quarenta minutos depois.
-    await MarketingGoogleRequest.updateMany({}, { $set: { em: ago(40 * 60_000), proximaEm: ago(1000) } })
-    await MarketingConversionDelivery.updateMany({ companyId }, { $set: { 'google.tentativaEm': ago(40 * 60_000 + 5000) } })
-    await runGoogleAdsRoutine()
-    expect(ingests()).toHaveLength(1)
-    expect(mocks.attempts.mock.calls.map(([result]) => result)).toEqual(['incerto', 'incerto'])
-    for (const [, seconds] of mocks.attempts.mock.calls) expect(seconds).toBeLessThanOrEqual(26)
-    expect(mocks.processings).not.toHaveBeenCalled()
-  })
-
-  it('o resultado consultado depois do aceite conta como processamento, seja qual for a situação gravada no item', async () => {
-    await seedDestination()
-    await seedSale()
-    await seedSale()
-    await runGoogleAdsRoutine()
-    expect(mocks.attempts.mock.calls.map(([result]) => result)).toEqual(['aceito', 'aceito'])
-    await MarketingConversionDelivery.updateOne({ _id: (await deliveries())[1]!._id }, { $set: { situacao: 'enviado' } })
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(failing === 1 ? ['enviado', 'enviado'] : ['aceito', 'enviado'])
+    expect(await MarketingGoogleRequest.findOne().lean()).toMatchObject({ estado: 'processando', protocolo: expect.anything(), aceitoEm: expect.any(Date) })
+    // Quarenta minutos depois: a duração do envio continua terminando no aceite.
+    const back = 40 * 60_000
+    await MarketingGoogleRequest.updateMany({}, { $set: { em: ago(back + 1000), aceitoEm: ago(back), proximaEm: ago(1000) } })
+    await MarketingConversionDelivery.updateMany({ companyId }, { $set: { 'google.tentativaEm': ago(back + 5000) } })
+    calls = []
     answer = () => json({ requestStatusPerDestination: [{ requestStatus: 'SUCCESS' }] })
-    await dueNow()
     await runGoogleAdsRoutine()
-    expect(mocks.attempts).toHaveBeenCalledTimes(2)
+    await runGoogleAdsRoutine()
+    expect(calls.map(({ url }) => url)).toEqual([expect.stringContaining('requestId=protocolo-original')])
+    const done = await deliveries()
+    expect(done.map((item) => item.situacao)).toEqual(['processado', 'processado'])
+    for (const { _id, google } of done) {
+      expect(google!.avisos).toContain('aviso_do_lote')
+      expect((await MarketingConversionAttempt.find({ deliveryId: _id }).sort({ numero: 1 }).lean()).map((item) => item.resultado)).toEqual(['aceito', 'processado'])
+    }
+    expect(await MarketingGoogleRequest.findOne().lean()).toMatchObject({ estado: 'concluida' })
+    expect(mocks.attempts.mock.calls.map(([result]) => result)).toEqual(['aceito', 'aceito'])
+    for (const [, seconds] of mocks.attempts.mock.calls) expect(seconds).toBeLessThan(10)
     expect(mocks.processings.mock.calls).toEqual([['processado'], ['processado']])
   })
 

@@ -12,7 +12,7 @@ import { readStatus, type ItemResult } from "../reasons"
 import { googleContext } from "./context"
 import { markUncertain, transmit, validateExternally, type ReservedDelivery } from "./dispatch"
 import { evaluateGoogle, type GoogleContext } from "./evaluate"
-import { failure, flagMapping, inRequest, publishDeliveries, settle, type Settlement } from "./outcomes"
+import { acceptItems, failure, flagMapping, inRequest, publishDeliveries, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, TokenBusy } from "./tokens"
 
@@ -143,6 +143,8 @@ async function checkRequest(request: IMarketingGoogleRequest): Promise<void> {
         await publishDeliveries(companyId, await markUncertain(request, { policy }, "sem_confirmacao"))
         return
     }
+    // O aceite foi gravado, mas o processo pode ter parado antes de chegar a todos os itens.
+    await acceptItems(request, policy)
     if (request.limiteEm <= now) {
         await publishDeliveries(companyId, await markUncertain(request, { policy }, "processamento_sem_retorno"))
         return

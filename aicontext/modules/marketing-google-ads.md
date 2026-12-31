@@ -46,7 +46,8 @@ A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta 
 A cada minuto (Integrações › Crons), até 40 s: primeiro consulta os lotes aceitos, depois avalia e envia, um lote de até 100 por empresa a cada volta e até três por rodada.
 
 - O lote (`marketing_google_requests`) é gravado antes da chamada. Se o processo parar ou o Google não confirmar, os itens ficam **incertos** e nunca são repetidos sozinhos: uma pessoa confere no Google Ads e confirma.
-- A resposta do lote (aceite, recusa ou incerteza) e os resultados dos itens são gravados na mesma transação. Uma parada no meio deixa tudo como estava, e a rotina recupera o lote inteiro.
+- No aceite, o protocolo cifrado e o horário (`aceitoEm`) são gravados primeiro; depois, cada item vira "aceito" numa transação própria. Se faltar algum, a rotina o retoma antes de consultar o resultado pelo mesmo protocolo, sem reenviar.
+- Na recusa e na incerteza, o lote e os resultados dos itens fecham na mesma transação. Uma parada no meio deixa tudo como estava, e a rotina recupera o lote inteiro.
 - Lote recusado não registrou nada: o item citado é separado, ou o lote é dividido, e os demais voltam à fila.
 - Clique com menos de 6 h espera. Instabilidade repete com espera crescente, até 10 falhas. As cotas do aplicativo (300 por minuto e 100.000 por dia, no horário do Pacífico) são somadas entre as empresas em `marketing_google_quotas`.
 - Situação do lote: primeira consulta em 30 min, depois até a cada 60 min, por 24 h. Resultado parcial vale por item; erro sem posição deixa o item incerto.

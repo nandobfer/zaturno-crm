@@ -85,12 +85,12 @@ export async function settle(delivery: IMarketingConversionDelivery, held: Recor
 }
 
 /**
- * Grava a resposta do lote (aceite ou encerramento) com o resultado de cada item na mesma transação: se o processo parar no meio, nada foi gravado e o lote
+ * Encerra o lote com o resultado de cada item na mesma transação: se o processo parar no meio, nada foi gravado e o lote
  * continua na recuperação. Vale uma vez.
  */
-export async function answerRequest(
+export async function closeRequest(
     request: IMarketingGoogleRequest,
-    answer: { estado: "rejeitada" | "incerta" } | Pick<IMarketingGoogleRequest, "estado" | "protocolo" | "proximaEm">,
+    estado: "rejeitada" | "incerta",
     items: ReadonlyArray<{ delivery: IMarketingConversionDelivery; result: Settlement }>,
     policy: RetentionPolicy,
     now: Date,
@@ -99,7 +99,7 @@ export async function answerRequest(
     const { _id, companyId } = request
     const saved = await inTransaction(async (session) => {
         const done: Array<{ before: IMarketingConversionDelivery; situacao: DeliveryStatus }> = []
-        const closed = await MarketingGoogleRequest.updateOne({ _id, companyId, estado: { $in: ["transmitindo", "processando"] } }, { $set: answer }, { session })
+        const closed = await MarketingGoogleRequest.updateOne({ _id, companyId, estado: { $in: ["transmitindo", "processando"] } }, { $set: { estado } }, { session })
         if (closed.matchedCount === 0) return done
         for (const { delivery, result } of items) {
             const before = await write(delivery, inRequest(request), result, policy, now, session)
@@ -110,6 +110,22 @@ export async function answerRequest(
     // Lote recuperado depois de uma parada: a chamada não pode ter passado do tempo limite dela.
     const endedAt = new Date(Math.min(now.getTime(), request.em.getTime() + GOOGLE_PROCESSING.timeoutMs))
     for (const { before, situacao } of saved) await measure(before, situacao, endedAt, phase)
+}
+
+/**
+ * Marca como aceitos os itens de um lote que o Google já aceitou, um por transação. O protocolo foi gravado antes: o item que
+ * falhar aqui é retomado antes da consulta, com o horário do aceite, sem novo envio.
+ */
+export async function acceptItems(request: Pick<IMarketingGoogleRequest, "_id" | "companyId" | "aceitoEm" | "avisoDoLote">, policy: RetentionPolicy): Promise<void> {
+    const { _id, companyId, aceitoEm, avisoDoLote } = request
+    if (!aceitoEm) return
+    const held = { "google.requestId": _id, situacao: "enviado" }
+    const pending = (await MarketingConversionDelivery.find({ companyId, ...held }).sort({ "google.posicao": 1 }).lean()) as IMarketingConversionDelivery[]
+    for (const delivery of pending) {
+        const avisos: SendWarning[] = [...(delivery.google?.avisos ?? []), ...(avisoDoLote ? (["aviso_do_lote"] as const) : [])]
+        const before = await inTransaction((session) => write(delivery, held, { situacao: "aceito", avisos }, policy, aceitoEm, session))
+        if (before) await measure(before, "aceito", aceitoEm, "envio")
+    }
 }
 
 const isFact = (result: GoogleResult): result is GoogleFactResult => !["simulado", "validado", "aceito", "aguardando"].includes(result)

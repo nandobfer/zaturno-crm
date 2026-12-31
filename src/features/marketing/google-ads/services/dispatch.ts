@@ -11,12 +11,12 @@ import { loggerFor } from "@/lib/logger"
 import type { Impediment } from "../../conversions/constants"
 import { newExpiry } from "../../utils/expiration"
 import { GoogleApiError, GoogleUnknownError, ingestEvents } from "../client"
-import { GOOGLE_PROCESSING, SEND_REASONS, type SendWarning } from "../constants"
+import { GOOGLE_PROCESSING, SEND_REASONS } from "../constants"
 import { buildIngestBody, type GoogleEvent } from "../payload"
 import { rejectionReason, type GoogleRejection } from "../reasons"
 import { googleContext } from "./context"
 import { evaluateGoogle, type GoogleContext, type ReadyDelivery } from "./evaluate"
-import { answerRequest, claimedAt, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
+import { acceptItems, claimedAt, closeRequest, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
@@ -62,7 +62,6 @@ async function lockSharing(companyId: Types.ObjectId, records: ReadyDelivery["au
 interface OpenedBatch {
     request: IMarketingGoogleRequest
     eventos: GoogleEvent[]
-    avisos: Map<string, SendWarning[]>
     enviados: ReservedDelivery[]
 }
 
@@ -97,6 +96,8 @@ function openBatch(items: readonly ReservedDelivery[]): Promise<OpenedBatch | nu
             itens: enviados.map((item, posicao) => ({ posicao, deliveryId: item.delivery._id })),
             estado: "transmitindo",
             protocolo: null,
+            aceitoEm: null,
+            avisoDoLote: false,
             em: now,
             consultas: 0,
             proximaEm: new Date(now.getTime() + GOOGLE_PROCESSING.reservaMs),
@@ -128,7 +129,7 @@ function openBatch(items: readonly ReservedDelivery[]): Promise<OpenedBatch | nu
                 { session },
             )
         }
-        return { request, eventos: enviados.map((item) => item.ready.evento), avisos: new Map(enviados.map((item) => [String(item.delivery._id), item.ready.avisos])), enviados }
+        return { request, eventos: enviados.map((item) => item.ready.evento), enviados }
     })
 }
 
@@ -151,7 +152,7 @@ async function rejectBatch({ request, enviados }: OpenedBatch, rejection: Google
         else result = { situacao: "aguardando", motivo: null, proximaEm: now, google: { loteMaximo: guilty.size > 0 ? null : Math.max(1, Math.floor(enviados.length / 2)) } }
         return { delivery: item.delivery, result, mappingId: item.ready.mapping._id }
     })
-    await answerRequest(request, { estado: "rejeitada" }, items, policy, now)
+    await closeRequest(request, "rejeitada", items, policy, now)
     if (SEND_REASONS[motivo].classe === "vinculo") for (const { result, mappingId } of items) if (result.situacao === "falha") await flagMapping(companyId, mappingId, motivo)
 }
 
@@ -161,7 +162,7 @@ export async function markUncertain(request: IMarketingGoogleRequest, context: P
     const { companyId } = request
     const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: request.itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : [])) }, ...inRequest(request) }).lean()) as IMarketingConversionDelivery[]
     const items = deliveries.map((delivery) => ({ delivery, result: failure(delivery, motivo, now, { avisos: delivery.google?.avisos }) }))
-    await answerRequest(request, { estado: "incerta" }, items, context.policy, now, motivo === "sem_confirmacao" ? "envio" : "processamento")
+    await closeRequest(request, "incerta", items, context.policy, now, motivo === "sem_confirmacao" ? "envio" : "processamento")
     return deliveries.map((item) => item.conversionId)
 }
 
@@ -176,7 +177,7 @@ export async function transmit(items: readonly ReservedDelivery[], context: Goog
         if (!sent.has(String(item.delivery._id))) await MarketingConversionDelivery.updateOne({ _id: item.delivery._id, companyId, ...heldBy(item.token) }, { $set: { "marketing.token": null, "marketing.reservadaAte": null } })
     }
     if (!batch) return
-    const { request, eventos, avisos } = batch
+    const { request, eventos } = batch
     const log = loggerFor({ companyId: String(companyId), module: "marketing" })
     let answer: Awaited<ReturnType<typeof ingestEvents>>
     try {
@@ -196,9 +197,13 @@ export async function transmit(items: readonly ReservedDelivery[], context: Goog
         return
     }
     const now = new Date()
-    const extra: SendWarning[] = answer.fieldWarnings?.length ? ["aviso_do_lote"] : []
-    const accepted = batch.enviados.map(({ delivery }) => ({ delivery, result: { situacao: "aceito" as const, avisos: [...(avisos.get(String(delivery._id)) ?? []), ...extra] } }))
-    await answerRequest(request, { estado: "processando", protocolo: encryptSecret(answer.requestId), proximaEm: new Date(now.getTime() + jitter(GOOGLE_PROCESSING.primeiraConsultaMs)) }, accepted, context.policy, now)
+    // Primeiro o protocolo: sem ele, um envio que o Google confirmou viraria incerto.
+    const accepted = { aceitoEm: now, avisoDoLote: Boolean(answer.fieldWarnings?.length) }
+    const saved = await MarketingGoogleRequest.updateOne(
+        { _id: request._id, companyId, estado: "transmitindo" },
+        { $set: { ...accepted, estado: "processando", protocolo: encryptSecret(answer.requestId), proximaEm: new Date(now.getTime() + jitter(GOOGLE_PROCESSING.primeiraConsultaMs)) } },
+    )
+    if (saved.matchedCount > 0) await acceptItems({ ...request, ...accepted }, context.policy)
 }
 
 /** `validateOnly`: o Google confere e não registra nada; por isso não gera lote nem consulta. */
