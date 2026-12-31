@@ -3,6 +3,8 @@ import type { Model } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/lib/db/models/MarketingPolicy"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
+import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
+import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
@@ -26,8 +28,14 @@ import { publishMarketingUpdated } from "./events"
 
 const POLICY_AUDIT_ENTITY = "MarketingPolitica"
 
+export interface RetentionTarget {
+    model: Model<never>
+    paths: ExpiryPaths
+    where: Record<string, unknown>
+}
+
 /** Onde cada prazo mora: a coleção, os caminhos do vencimento e o filtro dos registros sujeitos a ele. */
-export const RETENTION_TARGETS: Record<RetentionField, { model: Model<never>; paths: ExpiryPaths; where: Record<string, unknown> }> = {
+export const RETENTION_TARGETS: Record<RetentionField, RetentionTarget> = {
     validadeAutorizacao: { model: MarketingConsent as unknown as Model<never>, paths: { marco: "manifestadaEm", venceEm: "validaAte", versao: "politicaVersao" }, where: { estado: "autorizada" } },
     retencaoEvidencias: { model: MarketingEvidence as unknown as Model<never>, paths: { marco: "ocorridaEm", venceEm: "venceEm", versao: "politicaVersao" }, where: {} },
     retencaoJornada: { model: MarketingInteraction as unknown as Model<never>, paths: { marco: "ocorridaEm", venceEm: "venceEm", versao: "politicaVersao" }, where: {} },
@@ -36,6 +44,21 @@ export const RETENTION_TARGETS: Record<RetentionField, { model: Model<never>; pa
         paths: { marco: "encerramento.em", venceEm: "encerramento.venceEm", versao: "encerramento.politicaVersao" },
         where: { "encerramento.em": { $type: "date" } },
     },
+}
+
+export const CONVERSION_PATHS: ExpiryPaths = { marco: "ocorridaEm", venceEm: "venceEm", versao: "politicaVersao" }
+export const ATTEMPT_PATHS: ExpiryPaths = { marco: "em", venceEm: "venceEm", versao: "politicaVersao" }
+
+/** Conversões (ZC-95): seguem o prazo da jornada; as tentativas, o das evidências. */
+const CONVERSION_TARGETS: Partial<Record<RetentionField, RetentionTarget>> = {
+    retencaoJornada: { model: MarketingConversion as unknown as Model<never>, paths: CONVERSION_PATHS, where: {} },
+    retencaoEvidencias: { model: MarketingConversionAttempt as unknown as Model<never>, paths: ATTEMPT_PATHS, where: {} },
+}
+
+/** Todas as coleções sujeitas a um prazo. */
+export function retentionTargets(field: RetentionField): RetentionTarget[] {
+    const extra = CONVERSION_TARGETS[field]
+    return [RETENTION_TARGETS[field], ...(extra ? [extra] : [])]
 }
 
 async function readPolicy(): Promise<IMarketingPolicy | null> {
@@ -77,16 +100,19 @@ export async function previewPolicy(versao: number, prazos: RetentionTerms, now 
             const base = { campo, de: policy.prazos[campo], para: prazos[campo], reducao: reduced.includes(campo) }
             if (!base.reducao) return { ...base, afetados: 0, vencidos: 0 }
             try {
-                const { model, paths, where } = RETENTION_TARGETS[campo]
-                const active = { $and: [where, ...activeConditions(policy, campo, paths, now)] }
                 const days = prazos[campo]
-                // Afetado = o vencimento constituído passa do novo prazo contado do marco original.
-                const sooner = { $expr: { $gt: [`$${paths.venceEm}`, { $add: [`$${paths.marco}`, days * 86_400_000] }] } }
-                const [afetados, vencidos] = await Promise.all([
-                    model.countDocuments({ $and: [active, sooner] } as never),
-                    model.countDocuments({ $and: [active, { [paths.marco]: { $lte: addDays(now, -days) } }] } as never),
-                ])
-                return { ...base, afetados, vencidos }
+                const counts = await Promise.all(
+                    retentionTargets(campo).map(async ({ model, paths, where }) => {
+                        const active = { $and: [where, ...activeConditions(policy, campo, paths, now)] }
+                        // Afetado = o vencimento constituído passa do novo prazo contado do marco original.
+                        const sooner = { $expr: { $gt: [`$${paths.venceEm}`, { $add: [`$${paths.marco}`, days * 86_400_000] }] } }
+                        return Promise.all([
+                            model.countDocuments({ $and: [active, sooner] } as never),
+                            model.countDocuments({ $and: [active, { [paths.marco]: { $lte: addDays(now, -days) } }] } as never),
+                        ])
+                    }),
+                )
+                return { ...base, afetados: counts.reduce((sum, [affected]) => sum + affected, 0), vencidos: counts.reduce((sum, [, expired]) => sum + expired, 0) }
             } catch (error) {
                 logger.warn({ err: error, campo }, "[marketing] Falha ao estimar o impacto da redução de prazo")
                 return { ...base, afetados: null, vencidos: null }

@@ -1,11 +1,16 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
 export type OriginAbsence = (typeof ORIGIN_ABSENCES)[number]
+/** Conversões do Marketing (ZC-95): categorias fixas, sem nome de evento, id ou empresa. */
+const CONVERSION_RESULTS = ["simulado", "bloqueado", "duplicado", "falha"] as const
+type ConversionResult = (typeof CONVERSION_RESULTS)[number]
+type ConversionOutcome = Exclude<ConversionResult, "duplicado">
+const DELAY_LIMITS = [30, 60, 120, 300, 900, 3600, 21_600, 86_400]
 const LIMITS = [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]
 
 function newSeries() {
@@ -21,6 +26,26 @@ function newSeries() {
 export class Metrics {
     private readonly series = new Map<Operation, ReturnType<typeof newSeries>>()
     private readonly originAbsences = new Map<OriginAbsence, number>()
+
+    private readonly conversionFacts = new Map<ConversionResult, number>()
+    private readonly conversionAttempts = new Map<ConversionOutcome, number>()
+    private readonly conversionDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    countConversionFact(result: ConversionResult): void {
+        this.conversionFacts.set(result, (this.conversionFacts.get(result) ?? 0) + 1)
+    }
+
+    countConversionAttempt(result: ConversionOutcome): void {
+        this.conversionAttempts.set(result, (this.conversionAttempts.get(result) ?? 0) + 1)
+    }
+
+    observeConversionDelay(seconds: number): void {
+        this.conversionDelay.count++
+        this.conversionDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.conversionDelay.buckets[i]++
+        })
+    }
 
     countOriginAbsence(reason: OriginAbsence): void {
         this.originAbsences.set(reason, (this.originAbsences.get(reason) ?? 0) + 1)
@@ -60,6 +85,14 @@ export class Metrics {
         }
         lines.push("# TYPE zaturno_ads_origem_ausente_total counter")
         for (const reason of ORIGIN_ABSENCES) lines.push(`zaturno_ads_origem_ausente_total{motivo="${reason}"} ${this.originAbsences.get(reason) ?? 0}`)
+        lines.push("# TYPE zaturno_ads_conversao_fatos_total counter")
+        for (const result of CONVERSION_RESULTS) lines.push(`zaturno_ads_conversao_fatos_total{resultado="${result}"} ${this.conversionFacts.get(result) ?? 0}`)
+        lines.push("# TYPE zaturno_ads_conversao_tentativas_total counter")
+        for (const result of CONVERSION_RESULTS) if (result !== "duplicado") lines.push(`zaturno_ads_conversao_tentativas_total{modo="simulacao",resultado="${result}"} ${this.conversionAttempts.get(result) ?? 0}`)
+        const delay = "zaturno_ads_conversao_atraso_seconds"
+        lines.push(`# TYPE ${delay} histogram`)
+        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.conversionDelay.buckets[i]}`))
+        lines.push(`${delay}_bucket{le="+Inf"} ${this.conversionDelay.count}`, `${delay}_sum ${this.conversionDelay.sum}`, `${delay}_count ${this.conversionDelay.count}`)
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
         for (const [operation, series] of this.series) {
@@ -103,4 +136,34 @@ export function observeOrigin(absence: OriginAbsence | null, arrivedAt: Date): v
 /** Tentativas da rotina de retomar uma associação parada: medidas à parte do fato comercial. */
 export function observeOriginRecovery(outcome: "success" | "error", arrivedAt: Date): void {
     runtime.zaturnoMetrics?.observe("ads_origem_retomada", outcome, secondsSince(arrivedAt))
+}
+
+/** A medição nunca interrompe a rotina: o fato já está gravado. */
+function measured(run: (metrics: Metrics) => void): void {
+    try {
+        if (runtime.zaturnoMetrics) run(runtime.zaturnoMetrics)
+    } catch {
+        // Sem a métrica, o processamento segue.
+    }
+}
+
+const CONVERSION_OUTCOMES: Record<ConversionOutcome, Outcome> = { simulado: "success", bloqueado: "rejected", falha: "error" }
+
+/** ZC-95: uma observação por ocorrência avaliada (ou esgotada), depois de gravar. Retentativa não conta o fato de novo. */
+export function observeConversion(outcome: ConversionOutcome, seconds: number, happenedAt: Date): void {
+    measured((metrics) => {
+        metrics.observe("ads_conversao", CONVERSION_OUTCOMES[outcome], seconds)
+        metrics.countConversionFact(outcome)
+        metrics.observeConversionDelay(secondsSince(happenedAt))
+    })
+}
+
+/** Cada execução do avaliador, inclusive as que falham e se repetem. */
+export function observeConversionAttempt(outcome: ConversionOutcome): void {
+    measured((metrics) => metrics.countConversionAttempt(outcome))
+}
+
+/** Fato comercial repetido (voltar à coluna, por exemplo) que já tinha ocorrência. */
+export function observeDuplicatedFact(): void {
+    measured((metrics) => metrics.countConversionFact("duplicado"))
 }

@@ -3,6 +3,7 @@ import { OPEN_LEAD_FILTER } from "@/features/funnel/constants"
 import { dbConnect } from "@/lib/db"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { Quote } from "@/lib/db/models/Quote"
+import { inTransaction } from "@/lib/db/transaction"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
@@ -17,7 +18,7 @@ import { clampInterest } from "../utils/interest"
 import { orderBetween, rebalance, topOrder } from "../utils/ordering"
 import { findScopedLead, leadScopeFilter, publishLeadAssigned, publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { getLeadCard } from "./lead-query"
-import { applyQuoteRules, planQuoteRules, type QuoteRulesPlan } from "./lead-quote-rules"
+import { acceptQuote, applyQuoteRules, planQuoteRules, type QuoteRulesPlan } from "./lead-quote-rules"
 import { runAfterResponse } from "@/lib/after-response"
 import { SALE_STAGE, type FunnelBoardDto } from "../board"
 import { assertStage, getFunnelBoard } from "./funnel-board-service"
@@ -103,17 +104,24 @@ export async function moveScopedLead(
         $set.ultimaMovimentacaoEm = now
         $set.motivoPerda = input.etapa === "perdido" ? input.motivoPerda!.trim() : null
     }
-    const updated = (await Lead.findOneAndUpdate(
-        { _id: lead._id, companyId: ctx.companyId, etapa: lead.etapa },
-        { $set, _auditContext: createAuditContext(ctx.auth.authId) },
-        { returnDocument: "after" },
-    ).lean()) as ILead | null
-    if (!updated) throw new DomainError(409, "O lead foi alterado por outra pessoa. Atualize e tente novamente.", "STALE_LEAD")
+    // Etapa, cotação aceita e histórico juntos: não existe lead na Venda sem a aceitação gravada (ZC-95).
+    const updated = await inTransaction(async (session) => {
+        const moved = (await Lead.findOneAndUpdate(
+            { _id: lead._id, companyId: ctx.companyId, etapa: lead.etapa },
+            { $set, _auditContext: createAuditContext(ctx.auth.authId) },
+            { returnDocument: "after", session },
+        ).lean()) as ILead | null
+        if (!moved) throw new DomainError(409, "O lead foi alterado por outra pessoa. Atualize e tente novamente.", "STALE_LEAD")
+        if (changedStage) {
+            const venda = await acceptQuote(ctx, quoteRules, now, session)
+            await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: result.eventType, de: lead.etapa, para: input.etapa, caminho: input.caminho, userId: ctx.auth.userId, justificativa, em: now, venda }, session)
+        }
+        return moved
+    })
 
     if (changedStage) {
         await applyQuoteRules(ctx, lead, quoteRules, now)
         syncConversionPurchases(ctx.companyId, lead, quoteRules, input.etapa, now)
-        await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: result.eventType, de: lead.etapa, para: input.etapa, caminho: input.caminho, userId: ctx.auth.userId, justificativa })
         await recordAudit({
             companyId: ctx.companyId,
             userId: ctx.auth.userId,

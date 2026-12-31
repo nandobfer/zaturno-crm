@@ -1,6 +1,6 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
-import { Appointment, type IAppointment, type IAppointmentHistoryEntry } from "@/lib/db/models/Appointment"
+import { Appointment, type IAppointment, type IAppointmentFact, type IAppointmentHistoryEntry } from "@/lib/db/models/Appointment"
 import { Client } from "@/lib/db/models/Client"
 import { Visit } from "@/lib/db/models/Visit"
 import { recordAudit } from "@/lib/audit/record"
@@ -10,6 +10,7 @@ import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { loggerFor } from "@/lib/logger"
 import { publishCompanyEvent, userChannel } from "@/lib/pusher/channels"
 import { findScopedClient } from "@/features/clients/services/client-access"
+import { newMarker } from "@/features/marketing/conversions/marker"
 import { syncPlannedVisit } from "@/features/visits/services/visit-agenda-sync"
 import { APPOINTMENTS_EVENT } from "../constants"
 import type { AppointmentCancelData, AppointmentData, AppointmentQuery, AppointmentRescheduleData, AppointmentUpdateData } from "../schemas"
@@ -167,6 +168,7 @@ export async function createAppointment(ctx: CompanyContext, input: AppointmentD
         status: "agendado",
         criadoPorId: new Types.ObjectId(ctx.auth.userId),
         historico,
+        ...(leadId ? { marketing: { ...newMarker(now), fatos: [factOf("agendado", now, { tipo: input.tipo, leadId, inicioEm: brasiliaInstant(input.data, input.inicio) })] } } : {}),
     })
     item.set("_auditContext", createAuditContext(ctx.auth.authId))
     await item.save()
@@ -178,10 +180,25 @@ export async function createAppointment(ctx: CompanyContext, input: AppointmentD
     return (await toDtos(ctx, [saved]))[0]!
 }
 
+/** Retrato do compromisso para as conversões do Marketing (ZC-95). */
+const factOf = (acao: IAppointmentFact["acao"], em: Date, item: Pick<IAppointment, "tipo" | "leadId" | "inicioEm">) => ({ acao, em, tipo: item.tipo, leadId: item.leadId ?? null, inicioEm: item.inicioEm })
+
+/** Fato gravado junto com a mudança; `null` = ela não interessa às conversões (sem lead, ou só responsável e observações). */
+function factOfChange(current: IAppointment, $set: Record<string, unknown>, em: Date) {
+    const next = { tipo: current.tipo, leadId: current.leadId, inicioEm: current.inicioEm, ...$set } as Pick<IAppointment, "tipo" | "leadId" | "inicioEm">
+    if (!current.leadId && !next.leadId) return null
+    if ($set.status === "cancelado") return factOf("cancelado", em, next)
+    if ("tipo" in $set || "leadId" in $set) return factOf("alterado", em, next)
+    return "inicioEm" in $set ? factOf("reagendado", em, next) : null
+}
+
 async function applyChange(ctx: CompanyContext, current: IAppointment, $set: Record<string, unknown>, entry: IAppointmentHistoryEntry): Promise<IAppointment> {
+    const fact = factOfChange(current, $set, entry.em)
+    // O fato entra na fila sem tirar os anteriores; quem estava processando perde a reserva e relê tudo.
+    const marker = fact ? Object.fromEntries(Object.entries(newMarker(entry.em)).map(([key, value]) => [`marketing.${key}`, value])) : {}
     const updated = (await Appointment.findOneAndUpdate(
         { _id: current._id, companyId: ctx.companyId, status: "agendado" },
-        { $set, $push: { historico: entry }, _auditContext: createAuditContext(ctx.auth.authId) },
+        { $set: { ...$set, ...marker }, $push: { historico: entry, ...(fact ? { "marketing.fatos": fact } : {}) }, _auditContext: createAuditContext(ctx.auth.authId) },
         { returnDocument: "after" },
     ).lean()) as IAppointment | null
     if (!updated) throw cancelled()

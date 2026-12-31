@@ -8,6 +8,7 @@ import { Proposal } from "@/lib/db/models/Proposal"
 import { Quote, type IQuote, type IQuoteItem } from "@/lib/db/models/Quote"
 import { isAcceptedItem } from "../utils/quote-items"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
+import { inTransaction } from "@/lib/db/transaction"
 import { recordAudit } from "@/lib/audit/record"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -298,15 +299,19 @@ export async function createQuote(ctx: CompanyContext, leadId: string, input: Qu
     let codigo: string
     try {
         codigo = await nextQuoteCode(ctx.companyId)
-        quote = new Quote({ companyId: ctx.companyId, leadId: lead._id, clientId: lead.clientId, codigo, filialVenda: saleBranchDoc(branch), itens, total: quoteTotal(itens), status: "aberta", itensAlteradosEm: now, origem: byAgent ? "agente" : null })
-        quote.set("_auditContext", createAuditContext(ctx.auth.authId))
-        await quote.save()
+        // Cotação e histórico juntos: a primeira cotação nunca fica sem o fato que a registra (ZC-95).
+        quote = await inTransaction(async (session) => {
+            const doc = new Quote({ companyId: ctx.companyId, leadId: lead._id, clientId: lead.clientId, codigo, filialVenda: saleBranchDoc(branch), itens, total: quoteTotal(itens), status: "aberta", itensAlteradosEm: now, origem: byAgent ? "agente" : null })
+            doc.set("_auditContext", createAuditContext(ctx.auth.authId))
+            await doc.save({ session })
+            await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: "cotacao", de: null, para: String(doc._id), caminho: byAgent ? "automatico" : "card", userId: eventUserId, em: now }, session)
+            return doc
+        })
     } catch (error) {
         await releaseQuota(reservation)
         throw error
     }
 
-    await recordLeadEvent({ companyId: ctx.companyId, leadId: lead._id, tipo: "cotacao", de: null, para: String(quote._id), caminho: byAgent ? "automatico" : "card", userId: eventUserId })
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,

@@ -12,6 +12,7 @@ vi.mock('@/lib/db/models/MarketingInteraction', () => ({ MarketingInteraction: {
 vi.mock('@/lib/db/models/Message', () => ({ Message: { updateMany: mocks.messageUpdate } }))
 vi.mock('@/features/marketing/services/access', () => ({ assertMarketing: vi.fn(), findMarketingContact: mocks.contact }))
 vi.mock('@/features/marketing/services/consent-service', () => ({ endAuthorizations: vi.fn(), publishContactLeads: vi.fn() }))
+vi.mock('@/features/marketing/conversions/services/conversion-privacy', () => ({ countContactConversions: vi.fn(), eraseConversions: async () => 3 }))
 vi.mock('@/features/marketing/services/journey-query', () => ({ refreshLeadOrigin: vi.fn(), toInteractionDto: vi.fn(), visibleInteractions: vi.fn() }))
 vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: vi.fn() }))
 
@@ -27,7 +28,7 @@ beforeEach(() => {
 
 describe('eraseContactMarketing', () => {
   it('limpa título, classificação e evidência também das mensagens já concluídas, só na empresa', async () => {
-    expect(await eraseContactMarketing(ctx, 'c')).toEqual({ interacoes: 2, evidencias: 1 })
+    expect(await eraseContactMarketing(ctx, 'c')).toEqual({ interacoes: 2, evidencias: 1, conversoes: 3 })
     const [filter, update] = mocks.messageUpdate.mock.calls.find(([, change]) => '$set' in (change as object))!
     expect(filter).toMatchObject({ companyId: new Types.ObjectId(COMPANY), conversationId: { $in: [CONVERSATION] }, 'marketing.estado': { $exists: true } })
     expect(update).toEqual({ $set: { 'marketing.origem': null, 'marketing.evidencia': null } })

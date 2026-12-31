@@ -75,6 +75,13 @@ export const CLASSIFICADOR_SETTINGS_TABS: readonly ScreenTab<ClassificadorTab>[]
 /** Sub-abas do Agente Garimpeiro (ZC-50). */
 export const GARIMPEIRO_SETTINGS_SCREEN_TABS: readonly ScreenTab<GarimpeiroSettingsTab>[] = GARIMPEIRO_SETTINGS_TABS.map((id) => ({ id, label: GARIMPEIRO_SETTINGS_TAB_LABELS[id] }))
 
+/** Sub-abas do Marketing (ZC-95). */
+export const MARKETING_SETTINGS_TABS = [
+    { id: "geral", label: "Geral" },
+    { id: "conversoes", label: "Conversões" },
+] as const satisfies readonly ScreenTab[]
+export type MarketingSettingsSubTab = (typeof MARKETING_SETTINGS_TABS)[number]["id"]
+
 /** Abas de Configurações que têm sub-abas no caminho. */
 export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]>> = {
     whatsapp: WHATSAPP_SETTINGS_TABS,
@@ -82,6 +89,7 @@ export const SETTINGS_SUB_TABS: Partial<Record<SettingsTab, readonly ScreenTab[]
     produtos: PRODUCT_SETTINGS_TABS,
     agente: SALES_AGENT_SETTINGS_TABS,
     classificador: CLASSIFICADOR_SETTINGS_TABS,
+    marketing: MARKETING_SETTINGS_TABS,
     garimpeiro: GARIMPEIRO_SETTINGS_SCREEN_TABS,
 }
 

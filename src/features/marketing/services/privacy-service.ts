@@ -10,6 +10,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { CONSENT_PURPOSES } from "../constants"
 import type { ContactPrivacyDto, PrivacyErasureDto } from "../types"
+import { countContactConversions, eraseConversions } from "../conversions/services/conversion-privacy"
 import { assertMarketing, findMarketingContact } from "./access"
 import { endAuthorizations, publishContactLeads } from "./consent-service"
 import { refreshLeadOrigin, toInteractionDto, visibleInteractions } from "./journey-query"
@@ -23,18 +24,19 @@ export async function getContactPrivacy(ctx: CompanyContext, contactId: string, 
     const contact = await findMarketingContact(ctx, contactId)
     const policy = await getRetentionPolicy()
     const where = { companyId: new Types.ObjectId(ctx.companyId), contactId: contact._id }
-    const [docs, totalInteracoes, evidencias, manifestacoes] = await Promise.all([
+    const [docs, totalInteracoes, evidencias, manifestacoes, conversoes] = await Promise.all([
         MarketingInteraction.find({ ...where, $and: visibleInteractions(policy, now) }).sort({ ocorridaEm: -1, _id: -1 }).limit(PREVIEW).lean() as Promise<IMarketingInteraction[]>,
         MarketingInteraction.countDocuments(where),
         MarketingEvidence.countDocuments(where),
         MarketingConsent.countDocuments(where),
+        countContactConversions(ctx.companyId, contact),
     ])
-    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map(toInteractionDto), totalInteracoes, evidencias, manifestacoes }
+    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map(toInteractionDto), totalInteracoes, evidencias, manifestacoes, conversoes }
 }
 
 /**
- * Elimina os dados publicitários do contato: interações, evidências e o contexto do anúncio nas mensagens. As
- * autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações, propostas e
+ * Elimina os dados publicitários do contato: interações, evidências, conversões (com os fatos ainda na
+ * fila) e o contexto do anúncio nas mensagens. As autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações, propostas e
  * campanhas não mudam.
  */
 export async function eraseContactMarketing(ctx: CompanyContext, contactId: string, now = new Date()): Promise<PrivacyErasureDto> {
@@ -46,6 +48,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
     const result = await inTransaction(async (session) => {
         for (const finalidade of CONSENT_PURPOSES) await endAuthorizations({ companyId: ctx.companyId, contactId: contact._id, finalidade, ate: now, em: now, por: ctx.auth.userId, policy }, session)
         const leadIds = await MarketingInteraction.distinct("leadId", where, { session })
+        const conversoes = await eraseConversions(ctx.companyId, contact, session)
         const evidencias = await MarketingEvidence.deleteMany(where, { session })
         const interacoes = await MarketingInteraction.deleteMany(where, { session })
         const conversations = (await Conversation.find(where, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
@@ -58,7 +61,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
             const lead = await refreshLeadOrigin(ctx.companyId, id as Types.ObjectId, { session, now, policy })
             if (lead) leads.push(lead)
         }
-        return { interacoes: interacoes.deletedCount, evidencias: evidencias.deletedCount, leads }
+        return { interacoes: interacoes.deletedCount, evidencias: evidencias.deletedCount, conversoes, leads }
     })
     await recordAudit({
         companyId: ctx.companyId,
@@ -67,8 +70,8 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         entidade: "MarketingPrivacidade",
         entidadeId: contactId,
         acao: "EXCLUIR",
-        depois: { interacoes: result.interacoes, evidencias: result.evidencias },
+        depois: { interacoes: result.interacoes, evidencias: result.evidencias, conversoes: result.conversoes },
     })
     await publishContactLeads(ctx.companyId, contact, result.leads)
-    return { interacoes: result.interacoes, evidencias: result.evidencias }
+    return { interacoes: result.interacoes, evidencias: result.evidencias, conversoes: result.conversoes }
 }

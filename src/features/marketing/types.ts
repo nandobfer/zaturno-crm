@@ -74,11 +74,13 @@ export interface ContactPrivacyDto {
     totalInteracoes: number
     evidencias: number
     manifestacoes: number
+    conversoes: number
 }
 
 export interface PrivacyErasureDto {
     interacoes: number
     evidencias: number
+    conversoes: number
 }
 
 export interface MarketingConsentTextDto {

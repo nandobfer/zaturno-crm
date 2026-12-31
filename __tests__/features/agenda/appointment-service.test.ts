@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   recordAudit: vi.fn(),
   publish: vi.fn(),
   visitsOn: false,
+  leadExists: null as unknown,
   visits: [] as Array<Record<string, unknown>>,
   syncPlannedVisit: vi.fn(),
 }))
@@ -43,7 +44,7 @@ vi.mock('@/lib/db/models/AppointmentType', async () => {
 })
 vi.mock('@/lib/db/models/Visit', () => ({ Visit: { find: (filter: Record<string, unknown>) => findChain(() => mocks.visits as never, filter) } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { find: (filter: Record<string, unknown>) => findChain(() => mocks.clients, filter) } }))
-vi.mock('@/lib/db/models/Lead', () => ({ Lead: { exists: async () => null } }))
+vi.mock('@/lib/db/models/Lead', () => ({ Lead: { exists: async () => mocks.leadExists } }))
 vi.mock('@/features/visits/services/visit-settings-service', () => ({ getVisitSettings: async () => ({ ativo: mocks.visitsOn }) }))
 vi.mock('@/features/visits/services/visit-agenda-sync', () => ({ syncPlannedVisit: mocks.syncPlannedVisit }))
 vi.mock('@/features/clients/services/client-access', () => ({
@@ -79,6 +80,7 @@ beforeEach(() => {
   mocks.appointments = []
   mocks.types = []
   mocks.visitsOn = false
+  mocks.leadExists = null
   mocks.visits = []
   mocks.clients = [{ _id: new Types.ObjectId(CLIENT), companyId: IDS.companyA, filialId: new Types.ObjectId(IDS.branch1), razaoSocial: 'Fazenda Boa Vista' }]
 })
@@ -88,6 +90,15 @@ describe('Compromissos (issue #89)', () => {
     const item = await createAppointment(sellerCtx(), input(), NOW)
     expect(item).toMatchObject({ tipoNome: 'Reunião', cor: 'azul', inicioEm: '2026-10-23T17:00:00.000Z', fimEm: '2026-10-23T18:00:00.000Z', responsavelId: SELLER })
     expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({ event: 'appointments-changed' }))
+  })
+
+  it('compromisso com lead leva o fato para as conversões do Marketing; sem lead, não (ZC-95)', async () => {
+    await createAppointment(sellerCtx(), input(), NOW)
+    expect(mocks.appointments[0]!.marketing).toBeUndefined()
+    mocks.leadExists = { _id: 'l' }
+    const leadId = String(new Types.ObjectId())
+    await createAppointment(sellerCtx(), input({ leadId }), NOW)
+    expect(mocks.appointments[1]!.marketing).toMatchObject({ estado: 'pendente', proximaEm: NOW, fatos: [{ acao: 'agendado', em: NOW, tipo: 'reuniao', inicioEm: new Date('2026-10-23T17:00:00Z') }] })
   })
 
   it('fim antes do início não grava e aponta o campo Fim (critério 5)', async () => {

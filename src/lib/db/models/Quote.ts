@@ -83,6 +83,8 @@ export interface IQuote {
     filialVenda: IQuoteSaleBranch | null
     itens: IQuoteItem[]
     total: number
+    /** Moeda dos valores; ausente em cotações antigas (sempre reais). */
+    moeda?: string
     status: QuoteStatus
     /** Última mudança dos itens (quantidade, preço, inclusão/remoção): base de "Desatualizada". */
     itensAlteradosEm?: Date | null
@@ -158,6 +160,7 @@ const quoteSchema = new Schema<IQuote>(
         filialVenda: { type: quoteSaleBranchSchema, default: null },
         itens: { type: [quoteItemSchema], default: [] },
         total: { type: Number, default: 0, min: 0 },
+        moeda: { type: String, enum: ["BRL"], default: "BRL" },
         status: { type: String, enum: QUOTE_STATUSES, default: "aberta" },
         itensAlteradosEm: { type: Date, default: null },
         origem: { type: String, enum: ["agente", null], default: null },

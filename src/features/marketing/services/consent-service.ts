@@ -16,6 +16,7 @@ import type { ContactConsentsDto, MarketingConsentDto } from "../types"
 import { compareConsents, currentConsent } from "../utils/eligibility"
 import { effectiveExpiry, newExpiry, termsAt, addDays, type RetentionPolicy } from "../utils/expiration"
 import { assertMarketing, findMarketingContact } from "./access"
+import { closeConversions } from "../conversions/services/conversion-privacy"
 import { closeInteractions } from "./consent-effects"
 import { publishLeadOrigin } from "./events"
 import { getRetentionPolicy } from "./policy-service"
@@ -103,7 +104,8 @@ export async function endAuthorizations(
     await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: new Types.ObjectId(companyId), estado: "autorizada" }, { $set: { estado: "revogada", encerramento: closing(input.policy, em, input.por) } }, { session })
     const leads = finalidade === "atribuicao" ? await closeInteractions(companyId, ids, em, session) : []
     if (finalidade === "atribuicao") await dropPendingEvidence(companyId, contactId, session)
-    return { ids, leads }
+    const conversions = await closeConversions(companyId, ids, "autorizacao_encerrada", session)
+    return { ids, leads: [...leads, ...conversions] }
 }
 
 /** Evidência ainda guardada em mensagem com a associação pendente. */

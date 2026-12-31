@@ -2,6 +2,8 @@ import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/lib/db/models/MarketingPolicy"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
+import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
+import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { Message } from "@/lib/db/models/Message"
@@ -10,11 +12,12 @@ import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import { logger } from "@/lib/logger"
 import { DEFAULT_RETENTION_TERMS, RETENTION_FIELDS } from "../constants"
 import { DAY_MS, effectiveExpiry, expiredCondition, reductionsOf, type RetentionPolicy } from "../utils/expiration"
+import { closeConversions, deleteConversions } from "../conversions/services/conversion-privacy"
 import { closeInteractions } from "./consent-effects"
 import { closing } from "./consent-service"
 import { publishLeadOrigin } from "./events"
 import { refreshLeadOrigin } from "./journey-query"
-import { getRetentionPolicy, RETENTION_TARGETS } from "./policy-service"
+import { getRetentionPolicy, RETENTION_TARGETS, retentionTargets, ATTEMPT_PATHS, CONVERSION_PATHS } from "./policy-service"
 import { recoverPendingOrigins } from "./recovery-service"
 
 /**
@@ -31,15 +34,16 @@ async function applyReductions(policy: RetentionPolicy): Promise<number> {
     if (!doc || doc.aplicadaVersao >= policy.versao) return 0
     let anticipated = 0
     for (const field of RETENTION_FIELDS) {
-        const { model, paths, where } = RETENTION_TARGETS[field]
-        for (const reduction of reductionsOf(policy, field)) {
-            const limit = { $add: [`$${paths.marco}`, reduction.dias * DAY_MS] }
-            const result = await model.updateMany(
-                { $and: [where, { [paths.versao]: { $lt: reduction.versao } }, { $expr: { $gt: [`$${paths.venceEm}`, limit] } }] } as never,
-                [{ $set: { [paths.venceEm]: limit } }] as never,
-                { updatePipeline: true } as never,
-            )
-            anticipated += result.modifiedCount
+        for (const { model, paths, where } of retentionTargets(field)) {
+            for (const reduction of reductionsOf(policy, field)) {
+                const limit = { $add: [`$${paths.marco}`, reduction.dias * DAY_MS] }
+                const result = await model.updateMany(
+                    { $and: [where, { [paths.versao]: { $lt: reduction.versao } }, { $expr: { $gt: [`$${paths.venceEm}`, limit] } }] } as never,
+                    [{ $set: { [paths.venceEm]: limit } }] as never,
+                    { updatePipeline: true } as never,
+                )
+                anticipated += result.modifiedCount
+            }
         }
     }
     // Só marca a versão lida: uma alteração feita durante o lote fica para a próxima rodada.
@@ -55,6 +59,7 @@ async function expireConsents(policy: RetentionPolicy, now: Date): Promise<numbe
         const em = effectiveExpiry(policy, "validadeAutorizacao", { marco: row.manifestadaEm, venceEm: row.validaAte ?? now, versao: row.politicaVersao })
         // Interações primeiro: se parar aqui, a autorização continua na fila da próxima rodada.
         for (const lead of await closeInteractions(String(row.companyId), [row._id], now)) await publishLeadOrigin(lead)
+        for (const lead of await closeConversions(String(row.companyId), [row._id], "autorizacao_expirada")) await publishLeadOrigin(lead)
         await MarketingConsent.updateOne({ _id: row._id, companyId: row.companyId, estado: "autorizada" }, { $set: { estado: "expirada", encerramento: closing(policy, em, null) } })
     }
     return rows.length
@@ -80,6 +85,13 @@ async function deleteExpired(policy: RetentionPolicy, now: Date): Promise<{ evid
     const receipts = RETENTION_TARGETS.retencaoComprovantes
     const comprovantes = (await MarketingConsent.deleteMany({ $and: [receipts.where, expiredCondition(policy, "retencaoComprovantes", receipts.paths, now)] })).deletedCount
     return { evidencias, interacoes: rows.length, comprovantes }
+}
+
+/** Conversões pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
+async function deleteExpiredConversions(policy: RetentionPolicy, now: Date): Promise<number> {
+    await MarketingConversionAttempt.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
+    const rows = (await MarketingConversion.find(expiredCondition(policy, "retencaoJornada", CONVERSION_PATHS, now)).select("_id").limit(BATCH).lean()) as Array<Pick<IMarketingConversion, "_id">>
+    return deleteConversions(rows.map((row) => row._id))
 }
 
 /** Tira das mensagens antigas o id do clique, os links e a descrição do anúncio; percorre a coleção uma vez. */
@@ -108,22 +120,24 @@ async function run(now: Date): Promise<string> {
     const deadline = Date.now() + TIME_BUDGET_MS
     const policy = await getRetentionPolicy()
     const antecipados = await applyReductions(policy)
-    const total = { expiradas: 0, evidencias: 0, interacoes: 0, comprovantes: 0 }
+    const total = { expiradas: 0, evidencias: 0, interacoes: 0, comprovantes: 0, conversoes: 0 }
     for (let more = true; more && Date.now() < deadline; ) {
         const expiradas = await expireConsents(policy, now)
         const deleted = await deleteExpired(policy, now)
+        const conversoes = await deleteExpiredConversions(policy, now)
+        total.conversoes += conversoes
         total.expiradas += expiradas
         total.evidencias += deleted.evidencias
         total.interacoes += deleted.interacoes
         total.comprovantes += deleted.comprovantes
-        more = expiradas === BATCH || deleted.interacoes === BATCH
+        more = expiradas === BATCH || deleted.interacoes === BATCH || conversoes === BATCH
     }
     const recovered = await recoverPendingOrigins(now)
     const saneadas = await sanitizeLegacyMessages()
-    const removed = total.evidencias + total.interacoes + total.comprovantes + total.expiradas
+    const removed = total.evidencias + total.interacoes + total.comprovantes + total.expiradas + total.conversoes
     if (removed > 0) await recordAudit({ userId: SYSTEM_USER, entidade: "MarketingRetencao", entidadeId: MARKETING_POLICY_ID, acao: "EXECUTAR", depois: total })
     logger.info({ antecipados, ...total, ...recovered, saneadas }, "[marketing] Rotina de prazos concluída")
-    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); mensagens saneadas: ${saneadas}`
+    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); mensagens saneadas: ${saneadas}`
 }
 
 /** Uma execução por vez no processo (o agendador e a redução recém-confirmada podem coincidir). */

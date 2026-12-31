@@ -36,6 +36,22 @@ describe('Prometheus privado', () => {
         expect(text).toMatch(/zaturno_heap_used_bytes [1-9]\d+/)
     })
 
+    it('conversões (ZC-95): categorias fixas, retentativa só nas tentativas e atraso em histograma', () => {
+        const metrics = new Metrics()
+        metrics.countConversionFact('simulado')
+        metrics.countConversionFact('duplicado')
+        metrics.countConversionAttempt('falha')
+        metrics.countConversionAttempt('simulado')
+        metrics.observeConversionDelay(90)
+        const text = metrics.render()
+        expect(text).toContain('zaturno_ads_conversao_fatos_total{resultado="simulado"} 1\n')
+        expect(text).toContain('zaturno_ads_conversao_fatos_total{resultado="falha"} 0\n')
+        expect(text).toContain('zaturno_ads_conversao_fatos_total{resultado="duplicado"} 1\n')
+        expect(text).toContain('zaturno_ads_conversao_tentativas_total{modo="simulacao",resultado="falha"} 1\n')
+        expect(text).toContain('zaturno_ads_conversao_atraso_seconds_bucket{le="60"} 0\n')
+        expect(text).toContain('zaturno_ads_conversao_atraso_seconds_bucket{le="120"} 1\n')
+    })
+
     it('mede o ciclo HTTP com recusas e falhas, sem expor caminhos nem contar solicitações fora da API', async () => {
         const metrics = new Metrics()
         const server = createServer((req, res) => res.writeHead(Number(req.headers.status)).end())

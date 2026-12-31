@@ -1,0 +1,40 @@
+import mongoose, { Schema, type Model, type Types } from "mongoose"
+import { DELIVERY_STATUSES, IMPEDIMENTS, type DeliveryStatus, type Impediment } from "@/features/marketing/conversions/constants"
+import { DELIVERY_MODES, type DeliveryMode } from "@/features/marketing/conversions/destination-contract"
+import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
+
+/** Processamento de uma revisão em um destino e modo (`marketing_conversion_deliveries`, ZC-95). `marketing` é a fila. */
+export interface IMarketingConversionDelivery {
+    _id: Types.ObjectId
+    companyId: Types.ObjectId
+    conversionId: Types.ObjectId
+    revisao: number
+    destino: string
+    modo: DeliveryMode
+    situacao: DeliveryStatus
+    impedimentos: Impediment[]
+    criadaEm: Date
+    concluidaEm: Date | null
+    marketing: QueueMarker
+}
+
+const deliverySchema = new Schema<IMarketingConversionDelivery>(
+    {
+        companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+        conversionId: { type: Schema.Types.ObjectId, ref: "MarketingConversion", required: true },
+        revisao: { type: Number, required: true },
+        destino: { type: String, required: true },
+        modo: { type: String, enum: DELIVERY_MODES, required: true },
+        situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
+        impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
+        criadaEm: { type: Date, required: true },
+        concluidaEm: { type: Date, default: null },
+        marketing: { type: queueMarkerSchema, required: true },
+    },
+    { collection: "marketing_conversion_deliveries" },
+)
+deliverySchema.index({ companyId: 1, conversionId: 1, revisao: 1, destino: 1, modo: 1 }, { unique: true })
+deliverySchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
+
+export const MarketingConversionDelivery: Model<IMarketingConversionDelivery> =
+    (mongoose.models.MarketingConversionDelivery as Model<IMarketingConversionDelivery>) || mongoose.model<IMarketingConversionDelivery>("MarketingConversionDelivery", deliverySchema)

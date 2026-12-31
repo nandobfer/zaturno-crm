@@ -42,6 +42,7 @@ const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
 const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
 const MARKETING = "/{empresa}/configuracoes/marketing"
+const MARKETING_CONVERSIONS = "/{empresa}/configuracoes/marketing/conversoes"
 const MARKETING_POLICY = "/administracao/integracoes/{id}"
 const AI_COSTS = "/administracao/integracoes/ia/custos"
 
@@ -112,6 +113,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "clientes.lista", rota: CLIENTS, caminho: "Clientes › lista de clientes", permissoes: ["clients.view"] },
     // Carteiras (ZC-44).
     { id: "clientes.origem-jornada", rota: "/{empresa}/clientes/{id}", caminho: "Ficha do cliente › Origem e jornada", permissoes: ["marketing.view"] },
+    { id: "clientes.conversoes", rota: "/{empresa}/clientes/{id}", caminho: "Ficha do cliente › Origem e jornada › Conversões", permissoes: ["marketing.view"] },
     { id: "carteiras.clientes.comprou-produto", rota: "/{empresa}/carteiras/clientes", caminho: "Carteiras › aba Clientes › filtro Comprou o produto", permissoes: ["portfolios.view"] },
     // Perfis da empresa (ZC-26).
     { id: "perfis.novo", rota: COMPANY_ROLES, caminho: "Perfis da empresa › botão Novo perfil", permissoes: ["company.roles.edit"] },
@@ -137,8 +139,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "whatsapp.custos.limites", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › limites mensais", permissoes: ["settings.whatsapp.costs.view"] },
     { id: "whatsapp.custos.definir-limite", rota: WHATSAPP_COSTS, caminho: "Configurações › WhatsApp › Custos › botão Definir limite mensal", permissoes: ["settings.whatsapp.costs.edit"] },
     // Agente Garimpeiro (ZC-50): Configurações › Agente Garimpeiro.
-    { id: "marketing.ativo", rota: MARKETING, caminho: "Configurações › Marketing › interruptor e pendências para ligar", permissoes: ["marketing.view", "marketing.configure"] },
-    { id: "marketing.finalidades", rota: MARKETING, caminho: "Configurações › Marketing › finalidades e textos de autorização", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.ativo", rota: MARKETING, caminho: "Configurações › Marketing › Geral › interruptor e pendências para ligar", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.finalidades", rota: MARKETING, caminho: "Configurações › Marketing › Geral › finalidades e textos de autorização", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.eventos", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › eventos comerciais", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.evento-novo", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › botão Novo evento", permissoes: ["marketing.configure"] },
     { id: "marketing.prazos", rota: MARKETING_POLICY, caminho: "Integrações › Marketing › prazos de autorização e retenção", permissoes: ["integrations.marketing.view"] },
     { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },
     { id: "garimpeiro.criterios", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › critérios e pesos", permissoes: ["garimpeiro.view"] },

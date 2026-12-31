@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   quoteExists: vi.fn(),
   quoteFind: vi.fn(),
   quoteCount: vi.fn(),
-  quoteUpdateOne: vi.fn(),
+  quoteAccept: vi.fn(),
   proposalFindOne: vi.fn(),
   proposalFind: vi.fn(),
   proposalUpdateMany: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('@/features/garimpeiro/services/settings-store', () => ({ loadGarimpeiro
 vi.mock('@/lib/db/models/Quote', () => ({
   Quote: {
     updateMany: mocks.quoteUpdateMany,
-    updateOne: mocks.quoteUpdateOne,
+    findOneAndUpdate: (...a: unknown[]) => chain(mocks.quoteAccept(...a)),
     exists: mocks.quoteExists,
     find: (...a: unknown[]) => chain(mocks.quoteFind(...a)),
     countDocuments: mocks.quoteCount,
@@ -87,6 +87,7 @@ beforeEach(() => {
   mocks.quoteExists.mockResolvedValue({ _id: 'q1' })
   mocks.quoteFind.mockReturnValue([{ _id: 'q1', total: 100 }])
   mocks.quoteCount.mockResolvedValue(0)
+  mocks.quoteAccept.mockReturnValue({ _id: 'q1', total: 100 })
   mocks.proposalUpdateMany.mockResolvedValue({ modifiedCount: 0 })
   mocks.proposalFind.mockReturnValue([])
 })
@@ -165,7 +166,7 @@ describe('PATCH /api/{slug}/leads/{id}/move', () => {
   it('converter com uma só cotação aberta: ela é a aceita, sem pedir escolha (CA-012)', async () => {
     mocks.lead.findOne.mockReturnValue(lead({ etapa: 'venda_quente' }))
     await moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card' })
-    expect(mocks.quoteUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'q1', status: 'aberta' }), expect.objectContaining({ $set: expect.objectContaining({ status: 'aceita' }) }))
+    expect(mocks.quoteAccept).toHaveBeenCalledWith(expect.objectContaining({ _id: 'q1', status: 'aberta' }), expect.objectContaining({ $set: expect.objectContaining({ status: 'aceita' }) }), expect.anything())
   })
 
   it('converter com A e B abertas escolhendo B: B aceita, A e as propostas de A canceladas (CA-011, CA-048)', async () => {
@@ -178,7 +179,7 @@ describe('PATCH /api/{slug}/leads/{id}/move', () => {
 
     mocks.proposalUpdateMany.mockResolvedValue({ modifiedCount: 1 })
     await moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card', cotacaoAceitaId: B })
-    expect(mocks.quoteUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: B }), expect.objectContaining({ $set: expect.objectContaining({ status: 'aceita' }) }))
+    expect(mocks.quoteAccept).toHaveBeenCalledWith(expect.objectContaining({ _id: B }), expect.objectContaining({ $set: expect.objectContaining({ status: 'aceita' }) }), expect.anything())
     expect(mocks.quoteUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ _id: { $in: [A] } }), expect.objectContaining({ $set: expect.objectContaining({ status: 'cancelada', cancelamentoOrigem: 'conversao' }) }))
     expect(mocks.proposalUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ quoteId: { $in: [A] } }), { $set: { canceladaEm: expect.any(Date) } })
   })
@@ -196,31 +197,31 @@ describe('PATCH /api/{slug}/leads/{id}/move', () => {
     it('sem marcar os itens → 409 QUOTE_ITEMS_CHOICE_REQUIRED, nada muda', async () => {
       await expect(moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card' })).rejects.toMatchObject({ status: 409, code: 'QUOTE_ITEMS_CHOICE_REQUIRED' })
       expect(mocks.lead.findOneAndUpdate).not.toHaveBeenCalled()
-      expect(mocks.quoteUpdateOne).not.toHaveBeenCalled()
+      expect(mocks.quoteAccept).not.toHaveBeenCalled()
     })
 
     it('só o 112H aceito: total da aceita = R$ 6.395,60, 112T fica "não aceito" e vai para a auditoria', async () => {
       await moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card', itensAceitos: [PNEU_H] })
-      expect(mocks.quoteUpdateOne).toHaveBeenCalledWith(
+      expect(mocks.quoteAccept).toHaveBeenCalledWith(
         expect.objectContaining({ _id: 'q1', status: 'aberta' }),
         expect.objectContaining({ $set: expect.objectContaining({ status: 'aceita', total: 6395.6, 'itens.$[recusado].aceito': false }) }),
-        { arrayFilters: [{ 'recusado._id': { $in: [PNEU_T] } }] },
+        expect.objectContaining({ arrayFilters: [{ 'recusado._id': { $in: [PNEU_T] } }] }),
       )
       expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Cotacao', depois: { status: 'aceita', total: 6395.6, itensNaoAceitos: ['265/65 R17 112T'] } }))
     })
 
     it('todos os itens aceitos: total intacto, nenhum item marcado', async () => {
       await moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card', itensAceitos: [PNEU_H, PNEU_T] })
-      const [, update, options] = mocks.quoteUpdateOne.mock.calls[0]!
+      const [, update, options] = mocks.quoteAccept.mock.calls[0]!
       expect(update.$set).toEqual({ status: 'aceita', aceitaEm: expect.any(Date) })
-      expect(options).toBeUndefined()
+      expect(options).not.toHaveProperty('arrayFilters')
     })
 
     it('item que não é da cotação → 422 QUOTE_ITEM_NOT_FOUND; lista vazia → 400 pela rota', async () => {
       await expect(moveLead(companyCtx(['gerente']), LEAD_ID, { etapa: 'convertido', caminho: 'card', itensAceitos: ['f0000000000000000000000f'] })).rejects.toMatchObject({ status: 422, code: 'QUOTE_ITEM_NOT_FOUND' })
       mocks.requireCompany.mockResolvedValue(companyCtx(['gerente']))
       expect((await moveRoute(patch({ etapa: 'convertido', caminho: 'card', itensAceitos: [] }), params)).status).toBe(400)
-      expect(mocks.quoteUpdateOne).not.toHaveBeenCalled()
+      expect(mocks.quoteAccept).not.toHaveBeenCalled()
     })
   })
 

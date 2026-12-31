@@ -19,7 +19,7 @@ interface IndexInfo {
     partialFilterExpression?: Record<string, unknown>
 }
 type IndexKey = Record<string, 1 | -1>
-interface IndexSpec {
+export interface IndexSpec {
     key: IndexKey
     unique?: true
     partialFilterExpression?: Record<string, unknown>
@@ -45,7 +45,7 @@ async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
 }
 
 /** Os índices declarados nos modelos de Marketing, mais os dos campos novos de `leads` e `messages`. */
-function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean): IndexSpec[] {
+export function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean): IndexSpec[] {
     return model.schema.indexes().flatMap(([key, options]) => {
         const indexKey = key as IndexKey
         if (only && !only(indexKey)) return []
@@ -54,7 +54,7 @@ function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean): IndexS
     })
 }
 
-const hasField = (pattern: RegExp) => (key: IndexKey) => Object.keys(key).some((field) => pattern.test(field))
+export const hasField = (pattern: RegExp) => (key: IndexKey) => Object.keys(key).some((field) => pattern.test(field))
 
 export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexSpec[] }> {
     const models = [MarketingSettings, MarketingInteraction, MarketingEvidence, MarketingConsent] as unknown as Model<never>[]
@@ -65,15 +65,18 @@ export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexS
     ]
 }
 
+/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito. */
+export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: IndexSpec[] }>): Promise<void> {
+    for (const { model, specs } of plan) {
+        const existing = await listIndexes(model)
+        for (const { key, ...options } of specs) {
+            if (existing.some((index) => isEquivalentIndex(index, { key, ...options }))) continue
+            await model.collection.createIndex(key, options)
+        }
+    }
+}
+
 export const marketingOriginMigration: Migration = {
     name: "marketing-origin",
-    run: async () => {
-        for (const { model, specs } of marketingIndexPlan()) {
-            const existing = await listIndexes(model)
-            for (const { key, ...options } of specs) {
-                if (existing.some((index) => isEquivalentIndex(index, { key, ...options }))) continue
-                await model.collection.createIndex(key, options)
-            }
-        }
-    },
+    run: () => ensureIndexes(marketingIndexPlan()),
 }

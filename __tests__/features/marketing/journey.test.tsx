@@ -13,6 +13,8 @@ vi.mock('@/features/users/hooks/usePermissions', () => ({
 vi.mock('@/features/marketing/hooks/useMarketing', () => ({ useMarketingRealtime: vi.fn(), useLeadJourney: mocks.journey, useMarketingCampaigns: mocks.campaigns }))
 vi.mock('@/features/marketing/components/consent/ContactMarketingCard', () => ({ ContactMarketingCard: ({ contact }: { contact: { nome: string } }) => <p>{`autorização de ${contact.nome}`}</p> }))
 
+vi.mock('@/features/marketing/components/conversions/ConversionHistorySection', () => ({ ConversionHistorySection: ({ leadId }: { leadId: string }) => <p>{`conversões de ${leadId}`}</p> }))
+
 import { JourneySection } from '@/features/marketing/components/journey/JourneySection'
 import { OriginFilters } from '@/features/marketing/components/journey/OriginFilters'
 
@@ -38,6 +40,7 @@ describe('Origem e jornada', () => {
     expect(screen.getByText('Anúncio A')).toBeTruthy()
     expect(screen.getByText('Anúncio B')).toBeTruthy()
     expect(screen.getByText('autorização de Ana')).toBeTruthy()
+    expect(screen.getByText('conversões de l1')).toBeTruthy()
   })
 
   it('só com a permissão de autorização, não consulta a jornada; sem nenhuma, não aparece', () => {
@@ -46,6 +49,7 @@ describe('Origem e jornada', () => {
     const view = render(<JourneySection leadId="l1" contacts={contacts} />)
     expect(screen.getByText('autorização de Ana')).toBeTruthy()
     expect(mocks.journey).not.toHaveBeenCalled()
+    expect(screen.queryByText('conversões de l1')).toBeNull()
     view.unmount()
     mocks.perms = new Set()
     expect(render(<JourneySection leadId="l1" contacts={contacts} />).container.textContent).toBe('')

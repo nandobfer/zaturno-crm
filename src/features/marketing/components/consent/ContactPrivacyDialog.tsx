@@ -49,9 +49,10 @@ export function ContactPrivacyDialog({ contact, open, onOpenChange }: ContactPri
                     <ErrorState title="Não foi possível carregar os dados" description={apiErrorMessage(privacy.error, "Tente novamente.")} onRetry={() => void privacy.refetch()} />
                 ) : (
                     <div className="space-y-4 text-sm">
-                        <dl className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-3">
+                        <dl className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-4">
                             <Total label="Interações" value={data.totalInteracoes} />
                             <Total label="Evidências técnicas" value={data.evidencias} />
+                            <Total label="Conversões" value={data.conversoes} />
                             <Total label="Manifestações" value={data.manifestacoes} />
                         </dl>
                         {data.interacoes.length === 0 ? (
@@ -74,7 +75,7 @@ export function ContactPrivacyDialog({ contact, open, onOpenChange }: ContactPri
                 open={confirming}
                 onOpenChange={setConfirming}
                 title={`Eliminar os dados publicitários de ${contact.nome}?`}
-                description="Interações, evidências e o contexto do anúncio nas mensagens são apagados e não podem ser recuperados. As autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações e propostas não mudam."
+                description="Interações, evidências, conversões e o contexto do anúncio nas mensagens são apagados e não podem ser recuperados. As autorizações são encerradas e só o comprovante fica, pelo prazo da política. Conversas, leads, cotações e propostas não mudam."
                 confirmLabel="Eliminar dados publicitários"
                 errorMessage="Não foi possível eliminar. Tente de novo."
                 onConfirm={async () => {

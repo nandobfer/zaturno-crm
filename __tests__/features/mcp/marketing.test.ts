@@ -7,7 +7,18 @@ import { toolDescriptor } from '@/features/mcp/server/handler'
 /** ZC-93: as ferramentas de Marketing espelham as rotas reais; as que mudam autorização ou apagam dado são destrutivas. */
 
 const CONTACT = '/[slug]/contacts/[contactId]/marketing'
+const EVENTS = '/[slug]/marketing/events'
+const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
 const EXPECTED = [
+  ['marketing_eventos_listar', 'read', '', `GET ${EVENTS}`],
+  ['marketing_eventos_opcoes', 'read', '', `GET ${EVENTS}/options`],
+  ['marketing_evento_ler', 'read', '', `GET ${EVENTS}/[eventId]`],
+  ['marketing_evento_versoes', 'read', '', `GET ${EVENTS}/[eventId]/versions`],
+  ['marketing_evento_criar', 'destructive', 'marketing.configure', `POST ${EVENTS}`],
+  ['marketing_evento_alterar', 'destructive', 'marketing.configure', `PATCH ${EVENTS}/[eventId]`],
+  ['marketing_conversoes_listar', 'read', 'marketing.view', `GET ${CONVERSIONS}`],
+  ['marketing_conversao_ler', 'read', 'marketing.view', `GET ${CONVERSIONS}/[conversionId]`],
+  ['marketing_conversao_simular', 'read', 'marketing.view', `POST ${CONVERSIONS}/simulate`],
   ['marketing_jornada_ler', 'read', 'marketing.view', 'GET /[slug]/leads/[id]/marketing'],
   ['marketing_campanhas_listar', 'read', 'marketing.view', 'GET /[slug]/marketing/campaigns'],
   ['marketing_config_ler', 'read', '', 'GET /[slug]/marketing/settings'],

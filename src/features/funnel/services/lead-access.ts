@@ -1,11 +1,12 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
-import { LeadEvent } from "@/lib/db/models/LeadEvent"
+import { LeadEvent, type ILeadEventSale } from "@/lib/db/models/LeadEvent"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import type { PermissionKey } from "@/lib/permissions/catalog"
 import type { ScopeFieldMap } from "@/lib/permissions/scope-query"
 import { publishCompanyEvent, userChannel } from "@/lib/pusher/channels"
+import { newMarker } from "@/features/marketing/conversions/marker"
 import type { LeadEventPath, LeadEventType } from "../constants"
 
 /** Escopo dos leads: `filial → filialId`, `carteira → responsavelId` (próprios e sem responsável). */
@@ -35,10 +36,19 @@ export interface LeadEventInput {
     justificativa?: string | null
     /** Quando aconteceu (padrão: agora). */
     em?: Date
+    /** Cotação aceita na mesma transação (entrada na Venda). */
+    venda?: ILeadEventSale | null
 }
 
-export async function recordLeadEvent({ em, ...input }: LeadEventInput) {
-    await LeadEvent.create({ ...input, em: em ?? new Date() })
+/** Eventos que podem ser um marco comercial: nascem com a pendência das conversões do Marketing (ZC-95). */
+const CONVERSION_EVENTS: readonly LeadEventType[] = ["criacao", "etapa", "reabertura", "cotacao"]
+
+/** Com `session`, o evento é gravado junto com o fato que ele conta. */
+export async function recordLeadEvent({ em: when, venda, ...input }: LeadEventInput, session?: ClientSession) {
+    const em = when ?? new Date()
+    const event = { ...input, em, ...(CONVERSION_EVENTS.includes(input.tipo) ? { marketing: { ...newMarker(em), venda: venda ?? null } } : {}) }
+    if (session) await LeadEvent.create([event], { session })
+    else await LeadEvent.create(event)
 }
 
 /** Eventos de tempo real do funil (depois de persistir e auditar). */

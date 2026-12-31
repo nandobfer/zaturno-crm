@@ -136,7 +136,7 @@ describe.skipIf(!URI)('origem publicitária no MongoDB real', () => {
     })
     const ctx = { companyId: String(companyId), auth: { userId: String(new Types.ObjectId()), authId: 'a' }, can: () => true, scopedFilter: () => ({ companyId }) } as unknown as CompanyContext
 
-    expect(await eraseContactMarketing(ctx, String(contactId), NOW)).toEqual({ interacoes: 1, evidencias: 0 })
+    expect(await eraseContactMarketing(ctx, String(contactId), NOW)).toEqual({ interacoes: 1, evidencias: 0, conversoes: 0 })
     const message = await Message.collection.findOne({ _id: messageId })
     expect(JSON.stringify(message)).not.toContain('Verão')
     expect(message?.conteudo.texto).toBe('Oi')

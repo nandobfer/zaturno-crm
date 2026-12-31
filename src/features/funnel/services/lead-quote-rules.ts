@@ -1,5 +1,6 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import type { ILead } from "@/lib/db/models/Lead"
+import type { ILeadEventSale } from "@/lib/db/models/LeadEvent"
 import { Proposal, type IProposal } from "@/lib/db/models/Proposal"
 import { Quote, type IQuote, type IQuoteItem } from "@/lib/db/models/Quote"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
@@ -8,6 +9,7 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { DEFAULT_FUNNEL_BOARD, LOST_STAGE, SALE_STAGE, cancelsQuotesOnMove, labelOf, type FunnelBoardDto } from "../board"
 import type { LeadMoveInput } from "../schemas"
+import { CONVERSION_CURRENCY } from "@/features/marketing/conversions/constants"
 import { cancelOpenQuotes } from "./quote-lifecycle"
 import { claimClientOnSale } from "@/features/clients/services/client-owner-sale"
 import { quoteTotal } from "./quote-service"
@@ -25,7 +27,8 @@ import { quoteTotal } from "./quote-service"
  * - Voltar para uma coluna com "Cancela cotações abertas ao voltar para cá" (RN-011; de fábrica, Prospecção
  *   e Lead): com cotações abertas, exige a confirmação `cancelarCotacoes`; confirmada, as cotações
  *   abertas e as propostas ligadas são canceladas.
- * `planQuoteRules` valida ANTES de mover (nada muda se falhar); `applyQuoteRules` aplica DEPOIS.
+ * `planQuoteRules` valida ANTES de mover (nada muda se falhar); `acceptQuote` grava a aceitação na mesma
+ * transação do movimento; `applyQuoteRules` aplica o restante DEPOIS.
  */
 
 /** `recusados`: itens da aceita que o cliente não levou; `total`: soma dos aceitos (`null` = todos aceitos, total intacto). */
@@ -80,6 +83,22 @@ export async function planQuoteRules(ctx: CompanyContext, lead: ILead, input: Le
     return { kind: "none" }
 }
 
+/** Aceita a cotação escolhida. Se ela deixou de estar aberta, lança e o movimento inteiro é desfeito. */
+export async function acceptQuote(ctx: CompanyContext, plan: QuoteRulesPlan, now: Date, session?: ClientSession): Promise<ILeadEventSale | null> {
+    if (plan.kind !== "convert") return null
+    const partial = plan.total !== null
+    const accepted = (await Quote.findOneAndUpdate(
+        { _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta" },
+        {
+            $set: { status: "aceita", aceitaEm: now, ...(partial ? { total: plan.total, "itens.$[recusado].aceito": false } : {}) },
+            _auditContext: createAuditContext(ctx.auth.authId),
+        },
+        { returnDocument: "after", session, ...(partial ? { arrayFilters: [{ "recusado._id": { $in: plan.recusados.map((item) => item._id) } }] } : {}) },
+    ).lean()) as IQuote | null
+    if (!accepted) throw new DomainError(422, "A cotação escolhida não está mais aberta. Atualize e tente novamente.", "QUOTE_NOT_OPEN")
+    return { quoteId: accepted._id, valor: accepted.total, moeda: accepted.moeda ?? CONVERSION_CURRENCY }
+}
+
 export async function applyQuoteRules(ctx: CompanyContext, lead: ILead, plan: QuoteRulesPlan, now = new Date()): Promise<void> {
     if (plan.kind === "back") {
         await cancelOpenQuotes(ctx, { leadId: lead._id, origem: "volta_etapa", etapa: plan.etapa }, now)
@@ -92,17 +111,6 @@ export async function applyQuoteRules(ctx: CompanyContext, lead: ILead, plan: Qu
     if (plan.kind !== "convert") return
 
     const partial = plan.total !== null
-    const acceptFilter = { _id: plan.acceptedId, companyId: ctx.companyId, status: "aberta" as const }
-    const auditContext = createAuditContext(ctx.auth.authId)
-    if (partial) {
-        await Quote.updateOne(
-            acceptFilter,
-            { $set: { status: "aceita", aceitaEm: now, total: plan.total, "itens.$[recusado].aceito": false }, _auditContext: auditContext },
-            { arrayFilters: [{ "recusado._id": { $in: plan.recusados.map((item) => item._id) } }] },
-        )
-    } else {
-        await Quote.updateOne(acceptFilter, { $set: { status: "aceita", aceitaEm: now }, _auditContext: auditContext })
-    }
     await recordAudit({
         companyId: ctx.companyId,
         userId: ctx.auth.userId,

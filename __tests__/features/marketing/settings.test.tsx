@@ -10,12 +10,11 @@ vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => mocks.can }) }))
 vi.mock('@/features/marketing/hooks/useMarketing', () => ({
-  useMarketingRealtime: vi.fn(),
   useMarketingSettings: () => ({ isLoading: false, isError: false, data: mocks.data }),
   useSaveMarketingSettings: () => ({ isPending: false, mutate: mocks.save, mutateAsync: mocks.save }),
 }))
 
-import { MarketingSettingsTab } from '@/features/marketing/components/settings/MarketingSettingsTab'
+import { MarketingGeneralTab } from '@/features/marketing/components/settings/MarketingGeneralTab'
 
 const TEXT = 'Autoriza o uso da origem do anúncio para entender como nos conheceu?'
 const base = {
@@ -37,26 +36,26 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-describe('Configurações › Marketing', () => {
+describe('Configurações › Marketing › Geral', () => {
   it('liga o módulo pela tela, com a versão lida', () => {
-    render(<MarketingSettingsTab />)
+    render(<MarketingGeneralTab />)
     fireEvent.click(mainSwitch())
     expect(mocks.save).toHaveBeenCalledWith({ versao: 3, ativo: true }, expect.anything())
   })
 
   it('plano sem Marketing trava ligar, mas nunca desligar', () => {
     mocks.data = { ...base, plano: { available: false, reason: 'O plano não inclui Marketing.' } }
-    const view = render(<MarketingSettingsTab />)
+    const view = render(<MarketingGeneralTab />)
     expect(screen.getByText('O plano não inclui Marketing.')).toBeTruthy()
     expect(mainSwitch().disabled).toBe(true)
     view.unmount()
     mocks.data = { ...(mocks.data as object), ativo: true }
-    render(<MarketingSettingsTab />)
+    render(<MarketingGeneralTab />)
     expect(mainSwitch().disabled).toBe(false)
   })
 
   it('salva o texto novo; quem só consulta não vê o botão', async () => {
-    const view = render(<MarketingSettingsTab />)
+    const view = render(<MarketingGeneralTab />)
     const [field] = screen.getAllByRole('textbox')
     fireEvent.change(field!, { target: { value: `${TEXT} Pode mudar depois.` } })
     const save = screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement
@@ -65,7 +64,7 @@ describe('Configurações › Marketing', () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ versao: 3, finalidades: ['atribuicao'], textos: { atribuicao: `${TEXT} Pode mudar depois.` } })))
     view.unmount()
     mocks.can = false
-    render(<MarketingSettingsTab />)
+    render(<MarketingGeneralTab />)
     expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull()
   })
 })
