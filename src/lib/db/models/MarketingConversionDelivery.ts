@@ -1,7 +1,7 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { DELIVERY_STATUSES, IMPEDIMENTS, type DeliveryStatus, type Impediment } from "@/features/marketing/conversions/constants"
 import { DELIVERY_MODES, type DeliveryMode } from "@/features/marketing/conversions/destination-contract"
-import { META_EVENTS, SEND_REASONS, type MetaEvent, type SendReason } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
+import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta/constants"
 import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
 
 /** Processamento de uma revisão em um destino e modo (`marketing_conversion_deliveries`, ZC-95). `marketing` é a fila. */
@@ -12,9 +12,12 @@ export interface IMarketingConversionDelivery {
     revisao: number
     destino: string
     modo: DeliveryMode
-    /** Vínculo externo (ZC-100); `null` = avaliação local. */
+    /** Conector do vínculo externo (ZC-99). Registros da ZC-100 anteriores ao campo não o têm: são da Meta Ads — WhatsApp. */
+    canal: string | null
+    /** Vínculo externo, na coleção do canal; `null` = avaliação local. */
     conexaoId: Types.ObjectId | null
-    eventoMeta: MetaEvent | null
+    /** Nome do evento na plataforma, congelado quando o fato aconteceu. */
+    eventoMeta: string | null
     motivo: SendReason | null
     /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
     transmitidaEm: Date | null
@@ -32,8 +35,9 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         revisao: { type: Number, required: true },
         destino: { type: String, required: true },
         modo: { type: String, enum: DELIVERY_MODES, required: true },
-        conexaoId: { type: Schema.Types.ObjectId, ref: "MarketingMetaWhatsAppConnection", default: null },
-        eventoMeta: { type: String, enum: [...META_EVENTS, null], default: null },
+        canal: { type: String, default: null },
+        conexaoId: { type: Schema.Types.ObjectId, default: null },
+        eventoMeta: { type: String, default: null },
         motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
         transmitidaEm: { type: Date, default: null },
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },

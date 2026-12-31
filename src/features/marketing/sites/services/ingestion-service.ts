@@ -54,6 +54,13 @@ async function collectable(companyId: string, atribuicao: WebAttribution | null)
     }
 }
 
+/** Quando o site aceitou o formulário: nunca no futuro, antes da autorização nem de mais tempo que uma retentativa do site. */
+export function conversionTime(origin: Pick<WebAttribution, "sinais" | "manifestadaEm"> | null, now: Date): Date | null {
+    const em = origin?.sinais?.em ? new Date(origin.sinais.em) : null
+    if (!em || em > now || em < new Date(origin!.manifestadaEm) || em < addDays(now, -1)) return null
+    return em
+}
+
 const NO_ORIGIN = { estado: "ausente" as const, dados: null, manifestacaoId: null }
 
 /** Origem a gravar no envio: autorização vencida ou já revogada nunca chega ao banco, nem na fila. */
@@ -85,6 +92,7 @@ export async function receiveSubmission(input: ReceiveInput): Promise<ReceiveRes
         filialId: form.filialId,
         proximaEm: new Date(now.getTime() + SUBMISSION_PROCESSING.esperaInicialMs),
         recebidaEm: now,
+        ocorridaEm: conversionTime(origin?.origin ?? null, now),
         dadosVencemEm: addDays(now, SUBMISSION_RETENTION.pendenteDias),
         expiraEm: addDays(now, SUBMISSION_RETENTION.identidadeDias),
     }

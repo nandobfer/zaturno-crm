@@ -84,6 +84,7 @@ import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
 import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
+import { marketingMetaWebMigration } from "./marketing-meta-web"
 import { marketingSitesMigration } from "./marketing-sites"
 
 registerMigrations(
@@ -184,4 +185,6 @@ registerMigrations(
     marketingMetaWhatsAppMigration,
     // ZC-94: unicidade dos envios de formulário e do lead que cada um cria, antes de abrir o recebimento.
     marketingSitesMigration,
+    // ZC-99: vínculos, sinais do site e fila dos envios de formulário antes de a rotina de conversões rodar.
+    marketingMetaWebMigration,
 )

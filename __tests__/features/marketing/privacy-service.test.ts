@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
 const CONVERSATION = '64b0000000000000000000c1'
-const mocks = vi.hoisted(() => ({ messageUpdate: vi.fn(), contact: vi.fn() }))
+const mocks = vi.hoisted(() => ({ messageUpdate: vi.fn(), contact: vi.fn(), signals: vi.fn() }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: () => ({ lean: async () => [{ _id: CONVERSATION }] }) } }))
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: {} }))
 vi.mock('@/lib/db/models/MarketingEvidence', () => ({ MarketingEvidence: { deleteMany: async () => ({ deletedCount: 1 }) } }))
+vi.mock('@/lib/db/models/MarketingWebConversionEvidence', () => ({ MarketingWebConversionEvidence: { deleteMany: mocks.signals } }))
 vi.mock('@/lib/db/models/MarketingInteraction', () => ({ MarketingInteraction: { distinct: async () => [], deleteMany: async () => ({ deletedCount: 2 }) } }))
 vi.mock('@/lib/db/models/Message', () => ({ Message: { updateMany: mocks.messageUpdate } }))
 vi.mock('@/features/marketing/services/access', () => ({ assertMarketing: vi.fn(), findMarketingContact: mocks.contact }))
@@ -24,6 +25,7 @@ const ctx = { companyId: COMPANY, auth: { userId: 'u', authId: 'a' } } as never
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.contact.mockResolvedValue({ _id: new Types.ObjectId() })
+  mocks.signals.mockResolvedValue({ deletedCount: 0 })
 })
 
 describe('eraseContactMarketing', () => {
@@ -32,5 +34,13 @@ describe('eraseContactMarketing', () => {
     const [filter, update] = mocks.messageUpdate.mock.calls.find(([, change]) => '$set' in (change as object))!
     expect(filter).toMatchObject({ companyId: new Types.ObjectId(COMPANY), conversationId: { $in: [CONVERSATION] }, 'marketing.estado': { $exists: true } })
     expect(update).toEqual({ $set: { 'marketing.origem': null, 'marketing.evidencia': null } })
+  })
+
+  it('apaga também os sinais dos envios do site e os soma às evidências', async () => {
+    const _id = new Types.ObjectId()
+    mocks.contact.mockResolvedValue({ _id })
+    mocks.signals.mockResolvedValue({ deletedCount: 2 })
+    expect(await eraseContactMarketing(ctx, 'c')).toMatchObject({ evidencias: 3 })
+    expect(mocks.signals.mock.calls[0]![0]).toEqual({ companyId: new Types.ObjectId(COMPANY), contactId: _id })
   })
 })

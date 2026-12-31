@@ -36,6 +36,8 @@ export interface IMarketingConversion {
     interacaoId: Types.ObjectId | null
     autorizacoes: IConversionAuthorization[]
     appointmentId: Types.ObjectId | null
+    /** Envio de formulário que é o próprio fato (`submissao_site`, ZC-99). */
+    submissaoId: Types.ObjectId | null
     quoteId: Types.ObjectId | null
     eventos: IConversionEventRef[]
     /** Caminho do fato no CRM (`LeadEvent.caminho` ou `agenda`). */
@@ -57,6 +59,9 @@ export interface IMarketingConversion {
     metaContadaEm: Date | null
     /** Primeiro aceite pela Meta: contado à parte, porque pode vir depois de um bloqueio (ZC-100). */
     metaAceitaEm: Date | null
+    /** Os mesmos marcos na Meta Ads (ZC-99), contados à parte. */
+    metaWebContadaEm: Date | null
+    metaWebAceitaEm: Date | null
     politicaVersao: number
     venceEm: Date
 }
@@ -92,6 +97,7 @@ const conversionSchema = new Schema<IMarketingConversion>(
             default: [],
         },
         appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null },
+        submissaoId: { type: Schema.Types.ObjectId, ref: "MarketingSubmission", default: null },
         quoteId: { type: Schema.Types.ObjectId, ref: "Quote", default: null },
         eventos: { type: [conversionEventRefSchema], required: true },
         caminho: { type: String, required: true },
@@ -108,6 +114,8 @@ const conversionSchema = new Schema<IMarketingConversion>(
         comprovadaEm: { type: Date, default: null },
         metaContadaEm: { type: Date, default: null },
         metaAceitaEm: { type: Date, default: null },
+        metaWebContadaEm: { type: Date, default: null },
+        metaWebAceitaEm: { type: Date, default: null },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },
     },

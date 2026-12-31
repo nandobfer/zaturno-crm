@@ -53,6 +53,8 @@
     var completing = {}
     var purgeTimer = null
     var lastAttempt = {}
+    /* Envios cujo identificador o site entregou ao Pixel. */
+    var pixelKeys = {}
     var sent = {}
     var reported = {}
     var waiting = []
@@ -411,9 +413,27 @@
         write("localStorage", STORE_KEY, store)
         fillAll()
     }
-    function attribution() {
+    function pageAddress() {
+        return (location.origin + location.pathname).slice(0, 400)
+    }
+    /* Sinais da conversão: só com o compartilhamento em vigor e a escolha feita antes do envio. */
+    function signals(store, id, attempt) {
+        if (!sharing(store) || store.em > attempt.w) return null
+        var data = { em: new Date(attempt.w).toISOString(), pagina: attempt.p, navegador: String(navigator.userAgent || "").slice(0, 512) || null, chaveComum: Boolean(attempt.x || pixelKeys[id]) }
+        ;["fbc", "fbp"].forEach(function (name) {
+            var text = cookie("_" + name)
+            if (text && text.length <= 500) data[name] = text
+        })
+        return data
+    }
+    /* `attempt`: envio a que o pacote se refere; sem ele, só a origem. */
+    function attribution(id, attempt) {
         var store = originStore()
-        return store ? { comprovante: store.c, visitas: store.v.map(function (item) { return sharing(store) ? item.d : withoutShared(item.d) }) } : null
+        if (!store) return null
+        var pack = { comprovante: store.c, visitas: store.v.map(function (item) { return sharing(store) ? item.d : withoutShared(item.d) }) }
+        var data = attempt ? signals(store, id, attempt) : null
+        if (data) pack.sinais = data
+        return pack
     }
 
     /* Formulários */
@@ -468,10 +488,11 @@
     }
     function fill(element, form, id) {
         var create = form.confirmacao === "api"
-        var pack = attribution()
-        setHidden(element, "zaturno_atribuicao", pack ? JSON.stringify(pack) : "", create)
         var current = named(element, "zaturno_submissao")[0]
-        if (id || create || current) setHidden(element, "zaturno_submissao", id || (current && current.value) || newId(), create)
+        var chosen = id || (current && current.value) || newId()
+        if (id || create || current) setHidden(element, "zaturno_submissao", chosen, create)
+        var pack = attribution(chosen, { w: attemptTime(), p: pageAddress() })
+        setHidden(element, "zaturno_atribuicao", pack ? JSON.stringify(pack) : "", create)
     }
     function fillAll() {
         safe(function () {
@@ -527,7 +548,7 @@
             var open = openAttempts(form.id)
             id = open.filter(function (item) { return JSON.stringify(all[item].campos) === content })[0] || id
             var newest = open.length ? all[open[0]].n : 0
-            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, w: attemptTime() })
+            savePending(id, { f: form.id, campos: campos, t: Date.now(), n: newest + 1, w: attemptTime(), p: pageAddress() })
         }
         lastAttempt[form.id] = id
         fill(element, form, id)
@@ -546,7 +567,7 @@
         var origin = null
         sent[id] = true
         deliver(id, pending, function () {
-            origin = attribution()
+            origin = attribution(id, pending)
             if (origin && !origin.visitas.length && claimCode()) origin = null
             return origin
         })
@@ -557,7 +578,7 @@
                 return response.json().catch(function () { return null }).then(function (result) {
                     var receipt = result && result.data && result.data.complemento
                     /* Fica só o recibo: os dados da pessoa já chegaram ao CRM. */
-                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, ok: true, e: receipt } : null)
+                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, p: pending.p, x: Boolean(pending.x || pixelKeys[id]), ok: true, e: receipt } : null)
                     complete()
                 })
             })
@@ -571,12 +592,13 @@
             var pending = all[id]
             if (!pending.e || completing[id]) return
             function origin() {
-                var pack = attribution()
+                var pack = attribution(id, pending)
                 if (!pack) throw new Error("origem")
                 pack.visitas = pack.visitas.filter(function (visit) { return Date.parse(visit.em) <= pending.w })
                 return pack
             }
-            if (!origin().visitas.length) return claimCode() ? undefined : savePending(id, null)
+            var ready = origin()
+            if (!ready.visitas.length && !ready.sinais) return claimCode() ? undefined : savePending(id, null)
             completing[id] = true
             deliver(id, pending, origin)
                 .then(function (response) {
@@ -600,7 +622,7 @@
                 if (id && (sent[id] || (all[id] && all[id].ok))) return
                 if (data && data.campos) {
                     id = id || (open.length === 1 ? open[0] : newId())
-                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, w: attemptTime() }
+                    all[id] = { f: formId, campos: data.campos, t: Date.now(), n: 0, w: attemptTime(), p: pageAddress() }
                 } else if (!id) {
                     if (!open.length) {
                         if (Object.keys(all).some(function (item) { return all[item].f === formId && all[item].ok })) return
@@ -613,6 +635,7 @@
                 var pending = all[id]
                 if (!pending || pending.f !== formId) return problem("confirmacao_sem_dados", formId)
                 pending.ok = true
+                pending.x = Boolean(pending.x || pixelKeys[id])
                 savePending(id, pending)
                 send(id, pending)
             })
@@ -681,8 +704,27 @@
         consentimento: consent,
         revogar: function () { revoke() },
         confirmar: function (formId, data) { confirm(formId, data) },
-        /* Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. */
-        envio: function (formId) { return lastAttempt[formId] || null },
+        /*
+         * Identificador do último envio preparado: leia no evento `submit` e devolva na confirmação. Para usá-lo como
+         * `eventID` do Pixel, leia com `{ pixel: true }`: é o que confirma a chave comum ao CRM.
+         */
+        envio: function (formId, options) {
+            var id = lastAttempt[formId] || null
+            if (id && options && options.pixel) {
+                pixelKeys[id] = true
+                var pending = pendings()[id]
+                if (pending) {
+                    pending.x = true
+                    savePending(id, pending)
+                }
+                var form = formById(formId)
+                if (form) elementsOf(form).forEach(function (element) {
+                    var field = named(element, "zaturno_submissao")[0]
+                    if (field && field.value === id) fill(element, form, id)
+                })
+            }
+            return id
+        },
         /* Para redirecionamento por código a outro endereço do mesmo site. */
         transferir: handoff,
         /* Para formulário enviado por código, sem o evento `submit`: devolve o identificador do envio. */
@@ -690,7 +732,7 @@
             var form = formById(formId)
             return form && element ? prepare(form, element) : null
         },
-        atribuicao: attribution,
+        atribuicao: function () { return attribution() },
         pronto: function (callback) {
             if (config) callback()
             else waiting.push(callback)

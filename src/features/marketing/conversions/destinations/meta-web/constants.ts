@@ -1,0 +1,53 @@
+import type { ConversionFact } from "../../constants"
+import type { ConversionChannel } from "../../destination-contract"
+import { CONNECTION_MODES, type EvidenceChannel } from "../meta/constants"
+
+export * from "../meta/constants"
+
+/** Meta Ads (ZC-99): vocabulário do conector de sites e eventos do CRM. Módulo PURO: tela e servidor. */
+
+export const META_WEB_CHANNEL = "meta_web"
+export const META_WEB_LABEL = "Meta Ads"
+
+/** `revogado`: sem credencial e sem volta; o histórico permitido fica. */
+export const WEB_CONNECTION_MODES = [...CONNECTION_MODES, "revogado"] as const
+export type WebConnectionMode = (typeof WEB_CONNECTION_MODES)[number]
+export const WEB_CONNECTION_MODE_LABELS: Record<WebConnectionMode, string> = { simulacao: "Simulação local", transmissao: "Transmitindo", pausado: "Pausado", revogado: "Revogado" }
+
+export const PIXEL_MODES = ["ausente", "existente"] as const
+export type PixelMode = (typeof PIXEL_MODES)[number]
+export const PIXEL_MODE_LABELS: Record<PixelMode, string> = { ausente: "O site não usa o Pixel", existente: "O site já usa o Pixel" }
+/** Depois disto a Meta não reconhece mais o mesmo evento do Pixel e do servidor. */
+export const PIXEL_WINDOW_MS = 48 * 3_600_000
+
+/** Eventos padrão oferecidos na tela; qualquer outro nome válido entra como evento personalizado. */
+export const STANDARD_EVENTS = ["Lead", "Contact", "Schedule", "CompleteRegistration", "SubmitApplication", "Purchase"] as const
+export const PURCHASE_EVENT = "Purchase"
+/** Nome aceito num evento personalizado. */
+export const EVENT_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{1,49}$/
+
+/** Só preenche o formulário; a empresa pode trocar. */
+export const SUGGESTED_EVENT: Record<ConversionFact, string> = {
+    submissao_site: "Lead",
+    criacao_lead: "Lead",
+    entrada_coluna: "QualifiedLead",
+    compromisso: "Schedule",
+    primeira_cotacao: "QuoteCreated",
+    venda: PURCHASE_EVENT,
+}
+
+export const ACTION_SOURCES = ["website", "phone_call", "physical_store", "email", "system_generated", "other"] as const
+export type ActionSource = (typeof ACTION_SOURCES)[number]
+/** `null` = canal de outro conector. */
+export const ACTION_SOURCE_OF: Record<ConversionChannel, ActionSource | null> = {
+    site: "website",
+    telefone: "phone_call",
+    loja: "physical_store",
+    email: "email",
+    automatico: "system_generated",
+    outro: "other",
+    whatsapp: null,
+}
+
+/** Canais que uma pessoa pode informar para a Meta Ads. O site nunca é declarado: só vale com o envio recebido. */
+export const DECLARABLE_CHANNELS = ["telefone", "loja", "email", "automatico", "outro"] as const satisfies readonly EvidenceChannel[]

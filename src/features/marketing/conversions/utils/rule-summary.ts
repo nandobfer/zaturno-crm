@@ -5,6 +5,7 @@ import { FACT_HINTS, type ConversionFact } from "../constants"
 export function ruleSummary(acontecimento: ConversionFact, referenciaNome: string | null): string {
     if (referenciaNome && acontecimento === "entrada_coluna") return `Registrar quando o lead entrar na coluna “${referenciaNome}” pela primeira vez, movido ou criado nela.`
     if (referenciaNome && acontecimento === "compromisso") return `Registrar quando um compromisso do tipo “${referenciaNome}” for agendado e estiver vinculado a uma oportunidade.`
+    if (referenciaNome && acontecimento === "submissao_site") return `Registrar cada envio confirmado de “${referenciaNome}”, mesmo quando a pessoa já tem uma oportunidade aberta.`
     return FACT_HINTS[acontecimento]
 }
 
@@ -13,6 +14,7 @@ const MOVE_PATHS: Partial<Record<LeadEventPath, string>> = { automatico: "Mudan�
 
 /** De onde veio o fato, em linguagem comercial. */
 export function factOrigin(acontecimento: ConversionFact, caminho: string): string {
+    if (acontecimento === "submissao_site") return "Formulário do site"
     if (acontecimento === "criacao_lead") return CREATION_PATHS[caminho as LeadEventPath] ?? "Criação no funil"
     if (acontecimento === "entrada_coluna") return MOVE_PATHS[caminho as LeadEventPath] ?? "Mudança de etapa"
     if (acontecimento === "compromisso") return "Agenda"

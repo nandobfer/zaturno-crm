@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_meta_web" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -16,6 +16,8 @@ const META_OUTCOMES: readonly MetaOutcome[] = ["aceito", "simulado", "aguardando
 const META_BLOCKS = ["comprovacao", "autorizacao", "vinculo", "origem", "evidencia", "duplicidade", "configuracao"] as const
 type MetaBlock = (typeof META_BLOCKS)[number]
 type MetaHttp = "aceito" | "falha" | "incerto"
+/** Meta Ads (ZC-99): categorias fixas. */
+const WEB_FAILURES = ["recusado", "limite", "rede", "sem_confirmacao", "credencial_invalida", "permissao_negada", "associacao_invalida"] as const
 /** Formulários dos sites (ZC-94): categorias fixas, sem site, campo ou empresa. */
 const FORM_RESULTS = ["nova", "reaproveitada", "pendente", "bloqueada"] as const
 export type FormResult = (typeof FORM_RESULTS)[number]
@@ -58,6 +60,37 @@ export class Metrics {
         DELAY_LIMITS.forEach((limit, i) => {
             if (seconds <= limit) this.metaDelay.buckets[i]++
         })
+    }
+
+    private readonly web = new Map<string, number>()
+    private readonly webDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    /** `series` = nome e rótulos já montados com categorias fixas. */
+    countWeb(series: string): void {
+        this.web.set(series, (this.web.get(series) ?? 0) + 1)
+    }
+
+    observeWebDelay(seconds: number): void {
+        this.webDelay.count++
+        this.webDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.webDelay.buckets[i]++
+        })
+    }
+
+    private renderWeb(): string[] {
+        const lines: string[] = []
+        for (const name of ["fatos", "tentativas", "http", "sinais_ausentes", "falhas", "chave_comum"]) {
+            const metric = `zaturno_ads_meta_web_${name}_total`
+            lines.push(`# TYPE ${metric} counter`)
+            for (const [series, count] of this.web) if (series.startsWith(`${name}{`)) lines.push(`${metric}${series.slice(name.length)} ${count}`)
+        }
+        lines.push("# TYPE zaturno_ads_meta_web_aceitos_total counter", `zaturno_ads_meta_web_aceitos_total ${this.web.get("aceitos") ?? 0}`)
+        const delay = "zaturno_ads_meta_web_atraso_seconds"
+        lines.push(`# TYPE ${delay} histogram`)
+        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.webDelay.buckets[i]}`))
+        lines.push(`${delay}_bucket{le="+Inf"} ${this.webDelay.count}`, `${delay}_sum ${this.webDelay.sum}`, `${delay}_count ${this.webDelay.count}`)
+        return lines
     }
 
     private renderMeta(): string[] {
@@ -162,6 +195,7 @@ export class Metrics {
         DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.conversionDelay.buckets[i]}`))
         lines.push(`${delay}_bucket{le="+Inf"} ${this.conversionDelay.count}`, `${delay}_sum ${this.conversionDelay.sum}`, `${delay}_count ${this.conversionDelay.count}`)
         lines.push(...this.renderMeta())
+        lines.push(...this.renderWeb())
         lines.push(...this.renderForms())
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
@@ -294,6 +328,49 @@ export function observeMetaAttempt(modo: "simulacao" | "validacao_externa" | "tr
 
 export function observeMetaHttp(result: MetaHttp): void {
     measured((metrics) => metrics.countMeta(`http{resultado="${result}"}`))
+}
+
+/** ZC-99: o marco no fim de uma transmissão da Meta Ads, uma vez por resultado. */
+export function observeMetaWebFact(situacao: string, happenedAt: Date, seconds: number | null): void {
+    const outcome = metaOutcome(situacao)
+    if (!outcome || outcome === "aguardando") return
+    measured((metrics) => {
+        metrics.countWeb(`fatos{resultado="${outcome}"}`)
+        if (seconds !== null) metrics.observe("ads_meta_web", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
+        metrics.observeWebDelay(secondsSince(happenedAt))
+    })
+}
+
+export function observeMetaWebAcceptance(): void {
+    measured((metrics) => metrics.countWeb("aceitos"))
+}
+
+export function observeMetaWebAttempt(modo: "simulacao" | "validacao_externa" | "transmissao", situacao: string): void {
+    const outcome = metaOutcome(situacao) ?? (situacao === "pendente" ? "falha" : situacao === "validado" ? "aceito" : null)
+    if (outcome && outcome !== "aguardando") measured((metrics) => metrics.countWeb(`tentativas{modo="${modo}",resultado="${outcome}"}`))
+}
+
+export function observeMetaWebHttp(result: MetaHttp): void {
+    measured((metrics) => metrics.countWeb(`http{resultado="${result}"}`))
+}
+
+export function observeMetaWebFailure(reason: string): void {
+    const category = WEB_FAILURES.find((item) => item === reason)
+    if (category) measured((metrics) => metrics.countWeb(`falhas{categoria="${category}"}`))
+}
+
+/** Disponibilidade da chave comum com o Pixel; não comprova que a Meta deduplicou. */
+export function observeMetaWebSharedKey(state: "presente" | "ausente"): void {
+    measured((metrics) => metrics.countWeb(`chave_comum{situacao="${state}"}`))
+}
+
+const MISSING_SIGNAL: Record<string, string> = { canal_nao_informado: "canal", sinais_da_visita_ausentes: "navegador", pagina_ausente: "pagina", sinais_insuficientes: "correspondencia" }
+
+export function observeMetaWebImpediments(impediments: readonly string[]): void {
+    if (impediments.includes("pixel_sem_chave")) observeMetaWebSharedKey("ausente")
+    measured((metrics) => {
+        for (const item of impediments) if (MISSING_SIGNAL[item]) metrics.countWeb(`sinais_ausentes{categoria="${MISSING_SIGNAL[item]}"}`)
+    })
 }
 
 /** ZC-94: envio único aceito e gravado. Repetição e teste não contam. */

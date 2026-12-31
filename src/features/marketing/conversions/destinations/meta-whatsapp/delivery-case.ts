@@ -40,7 +40,7 @@ export interface DeliveryCase {
     snapshot: DeliverySnapshot
 }
 
-export type CaseTarget = Pick<IMarketingConversionDelivery, "companyId" | "conversionId" | "revisao" | "conexaoId" | "eventoMeta"> & { modo: "simulacao" | "transmissao" }
+export type CaseTarget = Pick<IMarketingConversionDelivery, "companyId" | "conversionId" | "revisao" | "conexaoId"> & { eventoMeta: MetaEvent | null; modo: "simulacao" | "transmissao" }
 
 async function loadEvidence(target: CaseTarget, { policy, now, session }: DeliveryContext) {
     return (await MarketingConversionEvidence.findOne(
@@ -92,7 +92,7 @@ export async function loadDeliveryCase(target: CaseTarget, context: DeliveryCont
     })
     const impedimentos = [...new Set([...evaluation.avaliacao.impedimentos, ...own])]
     const avaliacao = { ...evaluation.avaliacao, impedimentos, elegivel: impedimentos.length === 0 && !evaluation.avaliacao.prazo.expirado }
-    const comprovacao = evidence?.canal === "whatsapp" && resolved?.interactionId ? { interacaoId: resolved.interactionId } : null
+    const comprovacao = evidence?.canal === "whatsapp" && resolved?.interactionId ? { interacaoId: resolved.interactionId, canal: "whatsapp" as const } : null
     const destino = connection ? metaDestination(connection, eventoMeta) : { canal: META_WHATSAPP_CHANNEL, conexaoId: String(target.conexaoId), contaId: null, acaoId: eventoMeta }
     return { conversion, lead, connection, evidence, resolved, evaluation, snapshot: { envelope: envelopeOf(conversion, { destino }, { ...evaluation, comprovacao }), avaliacao } }
 }

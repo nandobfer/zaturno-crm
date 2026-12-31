@@ -10,6 +10,7 @@ import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversion
 import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { Message } from "@/lib/db/models/Message"
 import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
 import { APPOINTMENT_MARK_PATH, type Impediment } from "../constants"
@@ -110,6 +111,7 @@ export async function eraseConversions(companyId: string, contact: Pick<IContact
     const leads = [...current, ...absorbed.flatMap((lead) => lead.leadsAbsorvidos ?? [])]
     const $set = { "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null }
     await LeadEvent.updateMany({ companyId: company, leadId: { $in: leads }, "marketing.estado": "pendente" }, { $set }, { session })
+    await MarketingSubmission.updateMany({ companyId: company, $or: [{ contactId: contact._id }, { leadId: { $in: leads } }], "marketing.estado": "pendente" }, { $set }, { session })
     await eraseAppointmentFacts(company, leads, session)
     return deleteConversions(docs.map((doc) => doc._id), session)
 }

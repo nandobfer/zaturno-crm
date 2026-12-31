@@ -7,8 +7,10 @@ import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/Market
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingSite } from "@/lib/db/models/MarketingSite"
+import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
+import { protectSignals } from "../../conversions/destinations/meta-web/signals"
 import { CONSENT_PURPOSES, type OriginClass } from "../../constants"
 import { setPlainAcquisition } from "../../services/attribution-service"
 import { loadConsents } from "../../services/consent-service"
@@ -18,7 +20,7 @@ import { getRetentionPolicy } from "../../services/policy-service"
 import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { isWebBlocked } from "../../utils/eligibility"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
-import type { VisitInput } from "../schemas"
+import type { SubmissionFields, VisitInput } from "../schemas"
 import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource, withoutSharedSignals } from "../utils/visits"
 import { lockManifestation, type WebAttribution } from "./web-consent"
 
@@ -77,6 +79,7 @@ async function record(input: IMarketingSubmission, siteNome: string, sharing: bo
 
     // O contato pode ter recusado o compartilhamento diretamente à empresa: vale o que foi registrado para este envio.
     const shared = sharing && Boolean(await MarketingConsent.findOne({ companyId, submissaoId: submission._id, finalidade: "compartilhamento", estado: "autorizada", conflitoEm: null }, "_id", { session }).lean())
+    if (shared) await recordSignals(submission, origin, policy, now, session)
     const visits = (shared ? origin.visitas : origin.visitas.map(withoutSharedSignals)).filter(isAdvertisingVisit).sort((a, b) => Date.parse(a.em) - Date.parse(b.em))
     let recorded = 0
     for (const visit of visits) if (await recordVisit({ submission, lead, consent, siteNome, visit, policy, now }, session)) recorded++
@@ -124,6 +127,26 @@ async function authorize(submission: IMarketingSubmission, contactId: Types.Obje
     }
     const consent = (await MarketingConsent.findOneAndUpdate({ companyId, submissaoId: submission._id, finalidade: "atribuicao", estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { returnDocument: "after", session }).lean()) as IMarketingConsent | null
     return consent
+}
+
+/** Sinais da conversão no site (ZC-99). Não dependem de clique: valem mesmo sem visita publicitária. */
+async function recordSignals(submission: IMarketingSubmission, { sinais }: WebAttribution, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<void> {
+    if (!sinais) return
+    const { companyId } = submission
+    const ocorridaEm = submission.ocorridaEm ?? submission.recebidaEm
+    const expiry = newExpiry(policy, "retencaoEvidencias", ocorridaEm)
+    if (isExpired(policy, "retencaoEvidencias", expiry, now)) return
+    const site = (await MarketingSite.findOne({ _id: submission.siteId, companyId }, "origens", { session }).lean()) as { origens: string[] } | null
+    // Escreve na autorização de compartilhamento: uma revogação simultânea disputa com esta gravação.
+    const consent = (await MarketingConsent.findOneAndUpdate({ companyId, submissaoId: submission._id, finalidade: "compartilhamento", estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { returnDocument: "after", session }).lean()) as IMarketingConsent | null
+    if (!consent) return
+    const email = submission.dados ? ((JSON.parse(decryptSecret(submission.dados)) as SubmissionFields).email ?? null) : null
+    const dados = encryptSecret(JSON.stringify({ ...protectSignals(sinais, site?.origens ?? []), email }))
+    await MarketingWebConversionEvidence.updateOne(
+        { companyId, submissaoId: submission._id },
+        { $setOnInsert: { siteId: submission.siteId, contactId: submission.contactId!, consentId: consent._id, dados, ocorridaEm, politicaVersao: expiry.versao, venceEm: expiry.venceEm } },
+        { upsert: true, session },
+    )
 }
 
 interface VisitContext {

@@ -9,7 +9,7 @@ import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES, type ConsentPurpose } from "../../constants"
 import { loadConsents } from "../../services/consent-service"
 import { visibleInteractions } from "../../services/journey-query"
-import { consentCovering, currentConsent } from "../../utils/eligibility"
+import { consentCovering, consentOfSubmission, currentConsent } from "../../utils/eligibility"
 import type { RetentionPolicy } from "../../utils/expiration"
 import type { Impediment } from "../constants"
 import { recognizes, type MarketingAvailability } from "./availability"
@@ -28,6 +28,8 @@ export interface EligibilityInput {
     consents: readonly IMarketingConsent[]
     /** Envios de formulário do lead (ZC-94): a autorização dada neles vale para ele. */
     submissoes: ReadonlySet<string>
+    /** O fato é um envio de formulário: só a autorização dada nele vale. */
+    submissaoId?: string | null
     policy: RetentionPolicy
     ocorridaEm: Date
     now: Date
@@ -39,7 +41,7 @@ export interface Eligibility {
     autorizacoes: IMarketingConsent[]
 }
 
-export function assessEligibility({ availability, eventoAtivo, contactId, consents, submissoes, policy, ocorridaEm, now }: EligibilityInput): Eligibility {
+export function assessEligibility({ availability, eventoAtivo, contactId, consents, submissoes, submissaoId, policy, ocorridaEm, now }: EligibilityInput): Eligibility {
     const impedimentos: Impediment[] = []
     // Religar o Marketing não recupera o que aconteceu antes.
     const indisponivel = availability.impedimento ?? (recognizes(availability, ocorridaEm) ? null : "marketing_desligado")
@@ -51,7 +53,7 @@ export function assessEligibility({ availability, eventoAtivo, contactId, consen
     const autorizacoes: IMarketingConsent[] = []
     for (const finalidade of CONSENT_PURPOSES) {
         const records = consents.filter((record) => record.finalidade === finalidade)
-        const covering = consentCovering(records, policy, ocorridaEm, now, submissoes)
+        const covering = submissaoId ? consentOfSubmission(records, policy, ocorridaEm, now, submissaoId) : consentCovering(records, policy, ocorridaEm, now, submissoes)
         if (!availability.finalidades.includes(finalidade)) impedimentos.push(MISSING[finalidade].disabled)
         else if (covering) autorizacoes.push(covering)
         else impedimentos.push(currentConsent(records, policy, now).conflito ? "autorizacao_em_conflito" : MISSING[finalidade].absent)

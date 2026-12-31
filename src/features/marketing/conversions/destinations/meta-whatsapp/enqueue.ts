@@ -4,7 +4,7 @@ import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversion
 import { MarketingMetaWhatsAppConnection, type IMarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
 import { destinationKey } from "../../destination-contract"
 import { newMarker } from "../../marker"
-import { META_EVENT_FACT } from "./constants"
+import { META_EVENT_FACT, META_WHATSAPP_CHANNEL } from "./constants"
 import { metaDestination } from "./delivery-case"
 import { mappedEvent, modeFor } from "./mapping"
 
@@ -20,7 +20,7 @@ export async function enqueueMetaDeliveries(occurrence: Occurrence, now: Date, s
         const eventoMeta = mappedEvent(connection, occurrence)
         const modo = modeFor(connection, ocorridaEm)
         if (!eventoMeta || !modo) return []
-        return [{ companyId, conversionId, revisao, destino: destinationKey(metaDestination(connection, eventoMeta)), modo, conexaoId: connection._id, eventoMeta, situacao: "pendente" as const, impedimentos: [], criadaEm: now, concluidaEm: null, marketing: newMarker(now) }]
+        return [{ companyId, conversionId, revisao, destino: destinationKey(metaDestination(connection, eventoMeta)), modo, canal: META_WHATSAPP_CHANNEL, conexaoId: connection._id, eventoMeta, situacao: "pendente" as const, impedimentos: [], criadaEm: now, concluidaEm: null, marketing: newMarker(now) }]
     })
     if (docs.length > 0) await MarketingConversionDelivery.create(docs, { session, ordered: true })
 }

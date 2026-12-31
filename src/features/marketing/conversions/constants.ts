@@ -1,9 +1,10 @@
 /** Conversões do Marketing (ZC-95): vocabulário e parâmetros de operação. Módulo PURO: tela e servidor. */
 
-export const CONVERSION_FACTS = ["criacao_lead", "entrada_coluna", "compromisso", "primeira_cotacao", "venda"] as const
+export const CONVERSION_FACTS = ["submissao_site", "criacao_lead", "entrada_coluna", "compromisso", "primeira_cotacao", "venda"] as const
 export type ConversionFact = (typeof CONVERSION_FACTS)[number]
 
 export const FACT_LABELS: Record<ConversionFact, string> = {
+    submissao_site: "Formulário enviado",
     criacao_lead: "Lead criado",
     entrada_coluna: "Entrada em uma coluna do funil",
     compromisso: "Compromisso agendado",
@@ -11,6 +12,7 @@ export const FACT_LABELS: Record<ConversionFact, string> = {
     venda: "Venda com cotação aceita",
 }
 export const FACT_HINTS: Record<ConversionFact, string> = {
+    submissao_site: "Registrar cada envio confirmado de um formulário do site, mesmo quando a pessoa já tem uma oportunidade aberta.",
     criacao_lead: "Registrar quando um lead for criado no funil, por qualquer caminho.",
     entrada_coluna: "Registrar quando o lead entrar na coluna escolhida pela primeira vez, movido ou criado nela.",
     compromisso: "Registrar quando um compromisso do tipo escolhido for agendado e estiver vinculado a uma oportunidade.",
@@ -19,12 +21,13 @@ export const FACT_HINTS: Record<ConversionFact, string> = {
 }
 
 /** Acontecimentos que apontam para um cadastro da empresa. */
-export type ReferenceKind = "coluna" | "tipo_compromisso"
-export const REFERENCE_OF: Partial<Record<ConversionFact, ReferenceKind>> = { entrada_coluna: "coluna", compromisso: "tipo_compromisso" }
+export type ReferenceKind = "coluna" | "tipo_compromisso" | "formulario"
+export const REFERENCE_OF: Partial<Record<ConversionFact, ReferenceKind>> = { submissao_site: "formulario", entrada_coluna: "coluna", compromisso: "tipo_compromisso" }
 
 /** Sugestões opcionais: só preenchem o formulário, nada nasce ativo sozinho. */
 export const EVENT_SUGGESTIONS: ReadonlyArray<{ id: string; nome: string; acontecimento: ConversionFact }> = [
     { id: "lead", nome: "Lead recebido", acontecimento: "criacao_lead" },
+    { id: "formulario", nome: "Formulário enviado", acontecimento: "submissao_site" },
     { id: "qualificado", nome: "Lead qualificado", acontecimento: "entrada_coluna" },
     { id: "demonstracao", nome: "Demonstração agendada", acontecimento: "compromisso" },
     { id: "oportunidade", nome: "Oportunidade", acontecimento: "primeira_cotacao" },
@@ -92,6 +95,18 @@ export const IMPEDIMENTS = [
     "ja_transmitido",
     "revisao_transmitida",
     "resultado_incerto",
+    // Meta Ads (ZC-99).
+    "canal_nao_informado",
+    "canal_de_mensagem",
+    "sinais_da_visita_ausentes",
+    "pagina_ausente",
+    "sinais_insuficientes",
+    "envio_nao_identificado",
+    "formulario_ja_registrado",
+    "pixel_divergente",
+    "pixel_sem_chave",
+    "pixel_janela_vencida",
+    "destino_ambiguo",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -127,6 +142,17 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     ja_transmitido: "Este resultado já foi enviado à Meta.",
     revisao_transmitida: "Uma versão anterior deste resultado já foi enviada à Meta.",
     resultado_incerto: "A Meta pode já ter recebido este resultado.",
+    canal_nao_informado: "Falta informar em qual canal o resultado aconteceu.",
+    canal_de_mensagem: "O resultado aconteceu no WhatsApp, que é enviado só pela Meta Ads — WhatsApp.",
+    sinais_da_visita_ausentes: "O site não informou o navegador do visitante.",
+    pagina_ausente: "O site não informou uma página segura para o envio.",
+    sinais_insuficientes: "Não há e-mail, telefone ou identificador da Meta que permita reconhecer a pessoa.",
+    envio_nao_identificado: "O envio do formulário não corresponde a esta oportunidade.",
+    formulario_ja_registrado: "O lead nasceu de um formulário do site, que já tem o próprio evento.",
+    pixel_divergente: "O Pixel deste site usa outro conjunto de dados.",
+    pixel_sem_chave: "O site não confirmou a chave comum com o Pixel. Enviar poderia contar a conversão duas vezes.",
+    pixel_janela_vencida: "Passou o prazo em que a Meta reconhece o mesmo evento do Pixel e do servidor.",
+    destino_ambiguo: "Mais de um vínculo da Meta Ads recebe este evento.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const

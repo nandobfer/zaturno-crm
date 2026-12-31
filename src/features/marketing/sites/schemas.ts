@@ -100,8 +100,19 @@ export const visitSchema = z.strictObject({
 })
 export type VisitInput = z.output<typeof visitSchema>
 
+/** Sinais do visitante no envio (ZC-99): só com o compartilhamento autorizado. Do visitante, nunca do servidor do site. */
+export const conversionSignalsSchema = z.strictObject({
+    em: z.iso.datetime({ offset: true }).nullish().describe("Quando o site aceitou o formulário"),
+    pagina: z.string().max(400).regex(/^https?:\/\/[^/?#@\s]+\/[^?#\s]*$/).nullish().describe("Endereço da página do formulário, sem parâmetros nem fragmento"),
+    navegador: z.string().trim().min(1).max(512).nullish().describe("User-Agent do visitante"),
+    fbc: click.describe("Cookie _fbc do visitante"),
+    fbp: click.describe("Cookie _fbp do visitante"),
+    chaveComum: z.boolean().default(false).describe("O Pixel do site usa o submissaoId como eventID"),
+})
+export type ConversionSignals = z.output<typeof conversionSignalsSchema>
+
 const signed = z.string().min(20).max(2000)
-export const attributionSchema = z.strictObject({ comprovante: signed.describe("Comprovante devolvido por /consentimento"), visitas: z.array(visitSchema).max(SITE_LIMITS.visitas) })
+export const attributionSchema = z.strictObject({ comprovante: signed.describe("Comprovante devolvido por /consentimento"), visitas: z.array(visitSchema).max(SITE_LIMITS.visitas), sinais: conversionSignalsSchema.nullish() })
 export type AttributionInput = z.output<typeof attributionSchema>
 
 const submissionId = z.string().regex(/^[\w-]{16,64}$/, "Use de 16 a 64 letras, números, hífen ou sublinhado").describe("Identificador opaco e estável do envio; repita-o nas retentativas e nos dois canais")
@@ -150,9 +161,11 @@ export const serverSubmissionSchema = z
         atribuicao: z.union([attributionSchema, packedAttribution]).nullish().describe("Objeto do script ou o texto do campo oculto zaturno_atribuicao"),
         consentimento: z.strictObject({ ...consentFields, manifestadaEm: z.iso.datetime({ offset: true }) }).nullish().describe("Manifestação obtida pelo servidor do site, quando não há comprovante do script"),
         visitas: z.array(visitSchema).max(SITE_LIMITS.visitas).optional().describe("Visitas cobertas por `consentimento`"),
+        sinais: conversionSignalsSchema.nullish().describe("Sinais do visitante cobertos por `consentimento`"),
     })
     .refine((value) => !(value.atribuicao && value.consentimento), { path: ["consentimento"], message: "Envie `atribuicao` ou `consentimento`, não os dois" })
     .refine((value) => !value.visitas?.length || value.consentimento, { path: ["visitas"], message: "As visitas precisam de `consentimento`" })
+    .refine((value) => !value.sinais || value.consentimento, { path: ["sinais"], message: "Os sinais precisam de `consentimento`" })
 export type ServerSubmissionInput = z.output<typeof serverSubmissionSchema>
 
 export const webRevokeSchema = z

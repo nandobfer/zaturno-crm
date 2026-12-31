@@ -9,6 +9,7 @@ import { loggerFor } from "@/lib/logger"
 import { columnOf } from "@/features/funnel/board"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { createLead, findLeadCreatedBySubmission, findOpenLead } from "@/features/funnel/services/lead-creation-service"
+import { newMarker } from "../../conversions/marker"
 import { SUBMISSION_PROCESSING, type PendingReason } from "../constants"
 import type { SubmissionFields } from "../schemas"
 import { publishSubmissionChange } from "./site-events"
@@ -101,7 +102,7 @@ async function run(claimed: IMarketingSubmission, now: Date): Promise<void> {
         measure(before, criado ? "nova" : "reaproveitada")
     }
     await associateWebOrigin(submission, now)
-    await advance(submission, { ...RELEASED, estado: "concluida", etapa: "concluida", concluidaEm: new Date() })
+    await advance(submission, { ...RELEASED, estado: "concluida", etapa: "concluida", concluidaEm: new Date(), marketing: newMarker(new Date()) })
 }
 
 async function fail(submission: IMarketingSubmission, error: unknown, now: Date): Promise<void> {
@@ -111,7 +112,7 @@ async function fail(submission: IMarketingSubmission, error: unknown, now: Date)
     const espera = Math.min(SUBMISSION_PROCESSING.esperaInicialMs * 2 ** (tentativas - 1), SUBMISSION_PROCESSING.esperaMaximaMs)
     const current = (await MarketingSubmission.findOne({ _id: submission._id, companyId: submission.companyId }).select("leadId").lean()) as Pick<IMarketingSubmission, "leadId"> | null
     // Esgotado: com o lead gravado, só a origem se perde; sem ele, uma pessoa decide.
-    const final = !exhausted ? {} : current?.leadId ? { estado: "concluida", etapa: "concluida", ...DISCARD_ORIGIN, concluidaEm: now } : { estado: "pendente", pendencia: "falha_processamento", resultadoEm: submission.resultadoEm ?? now }
+    const final = !exhausted ? {} : current?.leadId ? { estado: "concluida", etapa: "concluida", ...DISCARD_ORIGIN, concluidaEm: now, marketing: newMarker(now) } : { estado: "pendente", pendencia: "falha_processamento", resultadoEm: submission.resultadoEm ?? now }
     const saved = await MarketingSubmission.updateOne({ _id: submission._id, companyId: submission.companyId, token: submission.token }, { $set: { ...RELEASED, tentativas, proximaEm: new Date(now.getTime() + espera), ...final } })
     if (exhausted && saved.modifiedCount > 0 && !current?.leadId) measure(submission, "pendente", "falha_processamento")
     log[exhausted ? "error" : "warn"]({ err: error, submissionId: String(submission._id), tentativas }, exhausted ? "[marketing] Envio de formulário: tentativas esgotadas" : "[marketing] Envio de formulário pendente: a rotina retoma")

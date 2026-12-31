@@ -7,6 +7,7 @@ import type { IMarketingEventVersion } from "@/lib/db/models/MarketingEventVersi
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { ConversionFact, DeliveryStatus, RevisionReason } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
+import { enqueueMetaWebDeliveries } from "../destinations/meta-web/enqueue"
 import { enqueueMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
 import { newMarker } from "../marker"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
@@ -28,6 +29,7 @@ export interface FactInput {
     caminho: string
     versoes: readonly IMarketingEventVersion[]
     appointmentId?: Types.ObjectId | null
+    submissaoId?: Types.ObjectId | null
     previstaPara?: Date | null
     quoteId?: Types.ObjectId | null
     valor?: number | null
@@ -43,7 +45,7 @@ export async function findOccurrence(companyId: Types.ObjectId, identidade: stri
 
 export async function registerOccurrence(fact: FactInput, { policy, now, session }: OccurrenceContext, restoreReason: RevisionReason = "reconversao"): Promise<FactOutcome> {
     const { companyId, lead } = fact
-    const identidade = occurrenceIdentity({ acontecimento: fact.acontecimento, leadId: lead._id, referencia: fact.referencia, appointmentId: fact.appointmentId })
+    const identidade = occurrenceIdentity({ acontecimento: fact.acontecimento, leadId: lead._id, referencia: fact.referencia, appointmentId: fact.appointmentId, submissaoId: fact.submissaoId })
     const current = await findOccurrence(companyId, identidade, session)
     if (current?.vigente) return "duplicada"
     const expiry = newExpiry(policy, "retencaoJornada", fact.ocorridaEm)
@@ -72,7 +74,7 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
     }
     const conversionId = current?._id ?? new Types.ObjectId()
     if (current) await applyRevision(current, state, session)
-    else await MarketingConversion.create([{ _id: conversionId, companyId, identidade, acontecimento: fact.acontecimento, leadsOriginais: [], appointmentId: fact.appointmentId ?? null, consolidadaEm: null, registradaEm: now, ...state }], { session })
+    else await MarketingConversion.create([{ _id: conversionId, companyId, identidade, acontecimento: fact.acontecimento, leadsOriginais: [], appointmentId: fact.appointmentId ?? null, submissaoId: fact.submissaoId ?? null, consolidadaEm: null, registradaEm: now, ...state }], { session })
     await MarketingConversionRevision.create(
         [{ companyId, conversionId, numero: revisao, tipo: current ? "restauracao" : "registro", motivo: current ? restoreReason : "fato", eventos, ...comercial, ajusteExterno: current ? "substituicao" : "nenhum", ocorridaEm: fact.ocorridaEm, registradaEm: now }],
         { session },
@@ -82,6 +84,7 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
         { session },
     )
     await enqueueMetaDeliveries({ companyId, conversionId, revisao, acontecimento: fact.acontecimento, eventos, ocorridaEm: fact.ocorridaEm }, now, session)
+    await enqueueMetaWebDeliveries({ companyId, conversionId, revisao, acontecimento: fact.acontecimento, eventos, ocorridaEm: fact.ocorridaEm, leadId: lead._id, submissaoId: fact.submissaoId ?? null }, now, session)
     return "registrada"
 }
 

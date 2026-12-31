@@ -66,6 +66,9 @@ function submissionCovering<T extends ConsentRecord>(records: readonly T[], poli
     return [...covering].sort(compareConsents).at(-1) ?? null
 }
 
+/** Só a autorização dada no próprio envio: a de outro formulário, ou a geral do contato, não libera os sinais dele (ZC-99). */
+export const consentOfSubmission = <T extends ConsentRecord>(records: readonly T[], policy: RetentionPolicy, occurredAt: Date, now: Date, submission: string): T | null => submissionCovering(records, policy, occurredAt, now, new Set([submission]))
+
 const NO_SUBMISSIONS: ReadonlySet<string> = new Set()
 
 /** Autorização que cobre uma interação: válida agora e já manifestada quando a interação aconteceu (nunca retroativa). */
