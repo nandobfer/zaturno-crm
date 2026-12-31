@@ -32,12 +32,10 @@ export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
     return (
         JSON.stringify(Object.entries(index.key ?? {})) === JSON.stringify(Object.entries(spec.key)) &&
         Boolean(index.unique) === Boolean(spec.unique) &&
-        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null)
+        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null) &&
+        (index.expireAfterSeconds ?? null) === (spec.expireAfterSeconds ?? null)
     )
 }
-
-/** O índice declarado com expiração precisa dela no banco: sem isso, nada vencido é apagado. */
-const hasDeclaredExpiry = (index: IndexInfo, spec: IndexSpec) => spec.expireAfterSeconds === undefined || index.expireAfterSeconds === spec.expireAfterSeconds
 
 const NAMESPACE_NOT_FOUND = 26
 
@@ -87,10 +85,10 @@ export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: In
         const existing = await listIndexes(model)
         for (const { key, ...options } of specs) {
             const spec = { key, ...options }
-            const equivalent = existing.filter((index) => isEquivalentIndex(index, spec))
-            if (equivalent.some((index) => hasDeclaredExpiry(index, spec))) continue
-            const outdated = equivalent[0]?.name
-            if (outdated && spec.expireAfterSeconds !== undefined) await setExpiry(model, outdated, spec.expireAfterSeconds)
+            if (existing.some((index) => isEquivalentIndex(index, spec))) continue
+            // Só a expiração difere: criar de novo seria recusado pelo Mongo.
+            const outdated = spec.expireAfterSeconds === undefined ? undefined : existing.find((index) => isEquivalentIndex(index, { ...spec, expireAfterSeconds: index.expireAfterSeconds }))
+            if (outdated?.name && spec.expireAfterSeconds !== undefined) await setExpiry(model, outdated.name, spec.expireAfterSeconds)
             else await model.collection.createIndex(key, options)
         }
     }

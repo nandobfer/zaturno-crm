@@ -109,7 +109,8 @@ function LimitsCard({ shared }: { shared: number }) {
         <Card icon={<Info />} title="O que a origem mostra">
             <div className="space-y-3 text-sm">
                 <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                    <li>Só mensagens recebidas pela Meta API trazem a origem. Mensagens do WhatsApp Web, histórico importado e envios pelo celular não contam.</li>
+                    <li>No WhatsApp, só mensagens recebidas pela Meta API trazem a origem. Mensagens do WhatsApp Web, histórico importado e envios pelo celular não contam.</li>
+                    <li>No site, a origem vem dos links de campanha abertos depois da autorização do visitante.</li>
                     <li>Sem autorização válida, a conversa mostra só o tipo e o título do anúncio, e o lead aparece com origem restrita.</li>
                     <li>Uma autorização nova vale dali em diante: o que chegou antes não é recuperado.</li>
                     <li>A Meta não informa o nome da campanha nem do conjunto em toda mensagem. O que não vem fica em branco.</li>

@@ -3,6 +3,7 @@ import packageJson from "../../../../package.json"
 import { metaWebhookBodySchema, metaWebhookResponseSchema, metaWebhookVerifyQuerySchema } from "@/features/whatsapp/meta/webhook-schemas"
 import { externalClientSchema, externalOfferSchema, externalProductSchema, externalPurchaseSchema, externalStockSchema, INBOUND_BATCH_LIMIT, type InboundEntity } from "@/features/data-sources/schemas"
 import { mcpJsonRpcRequestSchema, mcpJsonRpcResponseSchema } from "@/features/mcp/schemas"
+import { marketingSitePaths, marketingSiteSchemas, marketingSitesTag, SITE_CREDENTIAL_SCHEME, siteCredentialScheme } from "./marketing-sites-spec"
 
 /**
  * Especificação OpenAPI 3.1 da API do CRM: os endpoints públicos (fora da sessão do usuário) autenticados
@@ -21,11 +22,13 @@ export const SECURITY_SCHEMES = {
     companyToken: "companyToken",
     metaSignature: "metaSignature",
     personalToken: "personalToken",
+    siteCredential: SITE_CREDENTIAL_SCHEME,
 } as const
 
 /** Rotas públicas por token documentadas (prefixo usado no `isPublicRoute` do middleware). */
 export const PUBLIC_TOKEN_ROUTES = [
     { matcher: "/api/entrada/(.*)", path: "/api/entrada/v1/{slug}/clientes" },
+    { matcher: "/api/entrada/(.*)", path: "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/submissoes" },
     { matcher: "/api/webhooks/meta", path: "/api/webhooks/meta" },
     { matcher: "/api/mcp", path: "/api/mcp" },
 ] as const
@@ -244,11 +247,13 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
         },
         servers: [{ url: "/", description: "Mesmo host desta documentação" }],
         tags: [
+            marketingSitesTag,
             { name: "API de entrada", description: "O sistema da empresa envia os dados dela ao CRM (fontes de dados por empresa)." },
             { name: "Webhook da Meta", description: "A Meta (WhatsApp Cloud API) avisa o CRM de mensagens recebidas, status de entrega, templates e conta." },
             { name: "MCP", description: "Ferramentas do CRM para agentes de IA, agindo como o dono do token pessoal." },
         ],
         paths: {
+            ...marketingSitePaths,
             "/api/entrada/v1/{slug}/clientes": inboundOperation("clientes", "Cliente", "Envia clientes e contatos", [
                 "Casa pelo `documento` (CNPJ/CPF): um cliente já cadastrado no CRM é adotado. `filial` = código da filial no CRM",
                 "(obrigatória quando a empresa tem filiais). Vendedor pelo e-mail de um usuário do CRM. Contato: celular (WhatsApp) e/ou fixo.",
@@ -391,6 +396,7 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
         },
         components: {
             securitySchemes: {
+                [SECURITY_SCHEMES.siteCredential]: siteCredentialScheme,
                 [SECURITY_SCHEMES.companyToken]: {
                     type: "http",
                     scheme: "bearer",
@@ -413,6 +419,7 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 Slug: { name: "slug", in: "path", required: true, description: "Identificador da empresa no CRM, o da URL, sem barra (ex.: `acme`).", schema: { type: "string" }, example: "acme" },
             },
             schemas: {
+                ...marketingSiteSchemas(fromZod),
                 Cliente: fromZod(externalClientSchema),
                 Produto: fromZod(externalProductSchema),
                 Oferta: fromZod(externalOfferSchema),

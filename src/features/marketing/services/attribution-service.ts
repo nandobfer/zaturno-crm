@@ -65,7 +65,7 @@ export async function prepareInboundMarketing(input: InboundMarketingInput, now 
 const plainEntry = (classificacao: OriginClass, em: Date): ILeadOriginEntry => ({ classificacao, interacaoId: null, em, jornada: null, autorizacao: null })
 
 /** Aquisição sem interação (desconhecida, restrita ou não avaliada). Nunca substitui uma já gravada. */
-async function setPlainAcquisition(companyId: Types.ObjectId, leadId: Types.ObjectId, classificacao: OriginClass, em: Date): Promise<boolean> {
+export async function setPlainAcquisition(companyId: Types.ObjectId, leadId: Types.ObjectId, classificacao: OriginClass, em: Date): Promise<boolean> {
     const result = await Lead.updateOne({ _id: leadId, companyId, "origemMarketing.aquisicao": null }, { $set: { "origemMarketing.aquisicao": plainEntry(classificacao, em) }, $inc: { origemMarketingRevisao: 1 } })
     return Boolean(result?.modifiedCount)
 }

@@ -31,12 +31,12 @@ export interface DeliveryEvaluation {
     comprovacao?: { interacaoId: string } | null
 }
 
-const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], interacao: null, origemPendente: false }
+const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], submissoes: new Set(), interacao: null, origemPendente: false }
 
 export async function evaluateForDestination(conversion: IMarketingConversion, lead: ILead | null, { capacidades }: Pick<DestinationConnector, "capacidades">, { availability, policy, now, session }: DeliveryContext): Promise<DeliveryEvaluation> {
     const signals = lead ? await loadLeadSignals(lead, policy, now, session) : NO_SIGNALS
     const { ocorridaEm } = conversion
-    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo: await isAnyEventActive(conversion, session), contactId: signals.contactId, consents: signals.consents, policy, ocorridaEm, now })
+    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo: await isAnyEventActive(conversion, session), contactId: signals.contactId, consents: signals.consents, submissoes: signals.submissoes, policy, ocorridaEm, now })
     const attributed = autorizacoes.some((record) => record.finalidade === "atribuicao")
     const sinais: DestinationSignal[] = attributed ? ["contato", ...(signals.interacao ? (["origem_publicitaria"] as const) : [])] : []
     const consentimentos = autorizacoes.map((record) => ({ finalidade: record.finalidade, consentId: String(record._id), manifestadaEm: record.manifestadaEm, validaAte: record.validaAte!, politicaVersao: record.politicaVersao }))

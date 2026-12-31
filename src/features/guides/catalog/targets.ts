@@ -42,6 +42,8 @@ const WHATSAPP_WEB = "/{empresa}/configuracoes/whatsapp/web"
 const CLIENTS = "/{empresa}/clientes"
 const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
 const MARKETING = "/{empresa}/configuracoes/marketing"
+const MARKETING_SITES = "/{empresa}/configuracoes/marketing/sites"
+const MARKETING_LINKS = "/{empresa}/configuracoes/marketing/links"
 const MARKETING_CONVERSIONS = "/{empresa}/configuracoes/marketing/conversoes"
 const MARKETING_META = "/{empresa}/configuracoes/marketing/meta-whatsapp"
 const MARKETING_POLICY = "/administracao/integracoes/{id}"
@@ -146,6 +148,9 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "marketing.evento-novo", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › botão Novo evento", permissoes: ["marketing.configure"] },
     { id: "marketing.meta-vinculos", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › vínculos", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.meta-novo", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › botão Novo vínculo", permissoes: ["marketing.configure"] },
+    { id: "marketing.sites", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › lista de sites", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.site-novo", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › botão Novo site", permissoes: ["marketing.configure"] },
+    { id: "marketing.link-gerador", rota: MARKETING_LINKS, caminho: "Configurações › Marketing › Gerador de links › parâmetros e prévia", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.prazos", rota: MARKETING_POLICY, caminho: "Integrações › Marketing › prazos de autorização e retenção", permissoes: ["integrations.marketing.view"] },
     { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },
     { id: "garimpeiro.criterios", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › critérios e pesos", permissoes: ["garimpeiro.view"] },

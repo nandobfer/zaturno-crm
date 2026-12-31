@@ -5,6 +5,7 @@ import { consentRegisterSchema, consentRevokeSchema, journeyQuerySchema, marketi
 import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eventUpdateSchema } from "@/features/marketing/conversions/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { marketingSiteTools } from "./marketing-sites"
 
 /**
  * Marketing (ZC-93): origem publicitária e jornada do lead, autorização e privacidade do contato e configuração da
@@ -292,11 +293,12 @@ const metaWhatsAppTools: McpToolDef[] = [
 export const marketingTools: McpToolDef[] = [
     ...conversionTools,
     ...metaWhatsAppTools,
+    ...marketingSiteTools,
     routeTool({
         name: "marketing_jornada_ler",
         title: "Origem e jornada do lead",
         description:
-            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios e publicações, da mais recente para a mais antiga (page e limit). Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
+            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios, publicações e links de campanha do site (com site, meio, termo e conteúdo), da mais recente para a mais antiga (page e limit). Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],
@@ -308,7 +310,7 @@ export const marketingTools: McpToolDef[] = [
     routeTool({
         name: "marketing_campanhas_listar",
         title: "Campanhas publicitárias",
-        description: "Campanhas publicitárias dos leads que a pessoa alcança; o id serve ao filtro campanhaMarketing de funil_listar_leads e funil_tabela_leads. Não são as campanhas de WhatsApp do CRM (campanhas_listar).",
+        description: "Campanhas publicitárias dos leads que a pessoa alcança; inclui as que vieram só com o nome no link do site; o id serve ao filtro campanhaMarketing de funil_listar_leads e funil_tabela_leads. Não são as campanhas de WhatsApp do CRM (campanhas_listar).",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],

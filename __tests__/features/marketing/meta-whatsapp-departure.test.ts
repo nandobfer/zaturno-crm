@@ -22,6 +22,8 @@ vi.mock('@/lib/db/models/MarketingSettings', () => {
 vi.mock('@/lib/db/models/MarketingConsent', () => ({
   MarketingConsent: { find: () => ({ lean: async () => [{ _id: 'c1', finalidade: 'compartilhamento', estado: 'autorizada', manifestadaEm: new Date(0), registradaEm: new Date(0), registradaPor: 'x', politicaVersao: 0, validaAte: null }] }), updateMany: async () => { mocks.calls.push('gravou') } },
 }))
+vi.mock('@/lib/db/models/MarketingWebManifestation', () => ({ MarketingWebManifestation: { updateOne: async () => ({}) } }))
+vi.mock('@/features/marketing/sites/services/web-privacy', () => ({ discardByManifestation: vi.fn(), discardWebOrigins: vi.fn() }))
 vi.mock('@/lib/db/models/Lead', () => ({ Lead: { find: () => ({ select: () => ({ lean: async () => [] }) }) } }))
 vi.mock('@/lib/db/models/WhatsAppNumber', () => ({ WhatsAppNumber: { find: () => ({ select: () => ({ lean: async () => [] }), lean: async () => [] }), countDocuments: async () => 0, exists: async () => null } }))
 vi.mock('@/features/company-plan/services/company-plan-service', () => ({ getCompanyPlanContext: async () => ({ resolved: { plano: {} } }) }))
@@ -34,6 +36,7 @@ vi.mock('@/features/marketing/conversions/services/conversion-privacy', () => ({
 
 import { awaitDepartures } from '@/features/marketing/conversions/services/meta-departure'
 import { revokeConsent } from '@/features/marketing/services/consent-service'
+import { revokeFromSite } from '@/features/marketing/sites/services/web-consent'
 import { updateMarketingSettings } from '@/features/marketing/services/settings-service'
 
 /** Chamadas à Meta já autorizadas (ZC-100): desligar e revogar só concluem depois delas. */
@@ -66,6 +69,7 @@ describe('espera das chamadas em curso', () => {
     ['desligar o compartilhamento', () => updateMarketingSettings(ctx, { versao: 1, finalidades: ['atribuicao'] } as never)],
     ['desligar o Marketing', () => updateMarketingSettings(ctx, { versao: 1, ativo: false } as never)],
     ['revogar a autorização', () => revokeConsent(ctx, 'c', 'compartilhamento')],
+    ['revogar pelo site', () => revokeFromSite({ _id: new Types.ObjectId(), companyId, publicId: 'p' }, 'm1')],
   ])('%s: grava, espera a chamada terminar e só então conclui', async (_name, change) => {
     mocks.tokens = ['t1']
     const changed = change().then(() => { mocks.calls.push('concluiu') })

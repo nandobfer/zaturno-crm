@@ -14,7 +14,7 @@ export interface ContactDto {
     /** Telefone fixo (sem WhatsApp), E.164 sem o 9 inserido no celular. */
     telefone: string | null
     principal: boolean
-    origem: "cadastro" | "importacao" | "inbound_desconhecido" | "fonte"
+    origem: "cadastro" | "importacao" | "inbound_desconhecido" | "fonte" | "formulario"
     filialId: string | null
     /** Nome da fonte dona quando o contato veio dela: celular e fixo travados ("corrija no {fonte}"). */
     fonte: string | null
