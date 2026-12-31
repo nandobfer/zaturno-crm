@@ -44,6 +44,9 @@ const release = { "marketing.token": null, "marketing.reservadaAte": null }
 /** Ainda sem resultado do Google: as situações em que a entrega pertence ao lote. */
 export const inRequest = (request: Pick<IMarketingGoogleRequest, "_id">) => ({ "google.requestId": request._id, situacao: { $in: ["enviado", "aceito", "processando"] } })
 
+/** Entregas do lote, sem as que a eliminação desligou: a busca vai direto a elas, sem varrer as da empresa. */
+export const itemIds = ({ itens }: Pick<IMarketingGoogleRequest, "itens">) => itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : []))
+
 /** Quando começou a reserva que vence em `reservadaAte`. */
 export const claimedAt = (reservadaAte: Date) => new Date(reservadaAte.getTime() - PROCESSING.reservaMs)
 
@@ -116,11 +119,11 @@ export async function closeRequest(
  * Marca como aceitos os itens de um lote que o Google já aceitou, um por transação. O protocolo foi gravado antes: o item que
  * falhar aqui é retomado antes da consulta, com o horário do aceite, sem novo envio.
  */
-export async function acceptItems(request: Pick<IMarketingGoogleRequest, "_id" | "companyId" | "aceitoEm" | "avisoDoLote">, policy: RetentionPolicy): Promise<void> {
+export async function acceptItems(request: Pick<IMarketingGoogleRequest, "_id" | "companyId" | "itens" | "aceitoEm" | "avisoDoLote">, policy: RetentionPolicy): Promise<void> {
     const { _id, companyId, aceitoEm, avisoDoLote } = request
     if (!aceitoEm) return
     const held = { "google.requestId": _id, situacao: "enviado" }
-    const pending = (await MarketingConversionDelivery.find({ companyId, ...held }).sort({ "google.posicao": 1 }).lean()) as IMarketingConversionDelivery[]
+    const pending = (await MarketingConversionDelivery.find({ companyId, _id: { $in: itemIds(request) }, ...held }).sort({ "google.posicao": 1 }).lean()) as IMarketingConversionDelivery[]
     for (const delivery of pending) {
         const avisos: SendWarning[] = [...(delivery.google?.avisos ?? []), ...(avisoDoLote ? (["aviso_do_lote"] as const) : [])]
         const before = await inTransaction((session) => write(delivery, held, { situacao: "aceito", avisos }, policy, aceitoEm, session))

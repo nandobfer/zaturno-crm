@@ -16,7 +16,7 @@ import { buildIngestBody, type GoogleEvent } from "../payload"
 import { rejectionReason, type GoogleRejection } from "../reasons"
 import { googleContext } from "./context"
 import { evaluateGoogle, type GoogleContext, type ReadyDelivery } from "./evaluate"
-import { acceptItems, claimedAt, closeRequest, failure, flagMapping, inRequest, settle, type Settlement } from "./outcomes"
+import { acceptItems, claimedAt, closeRequest, failure, flagMapping, inRequest, itemIds, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
@@ -160,7 +160,7 @@ async function rejectBatch({ request, enviados }: OpenedBatch, rejection: Google
 export async function markUncertain(request: IMarketingGoogleRequest, context: Pick<GoogleContext, "policy">, motivo: "sem_confirmacao" | "processamento_sem_retorno"): Promise<Types.ObjectId[]> {
     const now = new Date()
     const { companyId } = request
-    const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: request.itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : [])) }, ...inRequest(request) }).lean()) as IMarketingConversionDelivery[]
+    const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: itemIds(request) }, ...inRequest(request) }).lean()) as IMarketingConversionDelivery[]
     const items = deliveries.map((delivery) => ({ delivery, result: failure(delivery, motivo, now, { avisos: delivery.google?.avisos }) }))
     await closeRequest(request, "incerta", items, context.policy, now, motivo === "sem_confirmacao" ? "envio" : "processamento")
     return deliveries.map((item) => item.conversionId)

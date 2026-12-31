@@ -477,6 +477,30 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
     expect(mocks.processings.mock.calls).toEqual([['processado'], ['processado']])
   })
 
+  it('acompanhar um lote não examina as outras entregas da empresa', async () => {
+    await seedDestination()
+    await seedSale()
+    await runGoogleAdsRoutine()
+    const { _id, ...copy } = (await deliveries())[0]!
+    await MarketingConversionDelivery.collection.insertMany(Array.from({ length: 200 }, () => ({ ...copy, _id: new Types.ObjectId(), conversionId: new Types.ObjectId(), situacao: 'processado', google: { ...copy.google, requestId: new Types.ObjectId() } })) as never)
+    const db = mongoose.connection.db!
+    await db.command({ profile: 2 })
+    try {
+      for (const requestStatus of ['PROCESSING', 'SUCCESS']) {
+        answer = () => json({ requestStatusPerDestination: [{ requestStatus }] })
+        await dueNow()
+        await runGoogleAdsRoutine()
+      }
+    } finally {
+      await db.command({ profile: 0 })
+    }
+    expect(await MarketingConversionDelivery.findById(_id).lean()).toMatchObject({ situacao: 'processado' })
+    const operations = await db.collection('system.profile').find({ ns: `${db.databaseName}.${MarketingConversionDelivery.collection.name}` }).toArray()
+    const byBatch = operations.filter(({ command }) => 'google.requestId' in (command?.filter ?? command?.q ?? command?.query ?? {}))
+    expect(byBatch.length).toBeGreaterThanOrEqual(4)
+    for (const { docsExamined } of byBatch) expect(docsExamined).toBeLessThanOrEqual(1)
+  })
+
   it('mede cada tentativa; a venda conta uma vez, e o sucesso depois do incerto é recuperação, inclusive em nova revisão', async () => {
     await seedDestination()
     await seedSale()

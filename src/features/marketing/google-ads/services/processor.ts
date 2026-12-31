@@ -12,7 +12,7 @@ import { readStatus, type ItemResult } from "../reasons"
 import { googleContext } from "./context"
 import { markUncertain, transmit, validateExternally, type ReservedDelivery } from "./dispatch"
 import { evaluateGoogle, type GoogleContext } from "./evaluate"
-import { acceptItems, failure, flagMapping, inRequest, publishDeliveries, settle, type Settlement } from "./outcomes"
+import { acceptItems, failure, flagMapping, inRequest, itemIds, publishDeliveries, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, TokenBusy } from "./tokens"
 
@@ -167,12 +167,12 @@ async function checkRequest(request: IMarketingGoogleRequest): Promise<void> {
         return
     }
     const own = inRequest(request)
+    const ids = itemIds(request)
     if (!results) {
-        await MarketingConversionDelivery.updateMany({ companyId, ...own }, { $set: { situacao: "processando" } })
+        await MarketingConversionDelivery.updateMany({ companyId, _id: { $in: ids }, ...own }, { $set: { situacao: "processando" } })
         await later()
         return
     }
-    const ids = request.itens.flatMap((item) => (item.deliveryId ? [item.deliveryId] : []))
     const deliveries = (await MarketingConversionDelivery.find({ companyId, _id: { $in: ids }, ...own }).lean()) as IMarketingConversionDelivery[]
     for (const delivery of deliveries) {
         const result = results.get(delivery.google?.posicao ?? -1)
