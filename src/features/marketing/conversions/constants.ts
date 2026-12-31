@@ -75,6 +75,7 @@ export const IMPEDIMENTS = [
     "autorizacao_em_conflito",
     "autorizacao_encerrada",
     "autorizacao_expirada",
+    "sinais_insuficientes",
     // Google Ads (ZC-98).
     "conexao_indisponivel",
     "envio_pausado",

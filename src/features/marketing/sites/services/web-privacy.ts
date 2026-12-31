@@ -59,7 +59,7 @@ export async function discardWebOrigins(input: { companyId: string; contactId: T
 async function discardCandidates(company: Types.ObjectId, contactId: Types.ObjectId, ate: Date, session?: ClientSession): Promise<string[]> {
     const conversations = (await Conversation.find({ companyId: company, contactId }, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
     if (conversations.length === 0) return []
-    const where = { companyId: company, conversationId: { $in: conversations.map((item) => item._id) }, "marketing.estado": "pendente", enviadaEm: { $lte: ate } }
+    const where = { companyId: company, conversationId: { $in: conversations.map((item) => item._id) }, "marketing.estado": "pendente", enviadaEm: { $lte: ate } } as const
     const hashes = (await Message.distinct("marketing.referencia.hash", { ...where, "marketing.referencia.hash": { $type: "string" } }, { session })) as string[]
     if (hashes.length === 0) return []
     await Message.updateMany(where, { $set: { "marketing.referencia": null } }, { session })

@@ -32,13 +32,16 @@ export const transactionIdOf = (conversionId: string, { contaId, acaoId }: Pick<
 /** SHA-256 do E.164 real (com `+`): o fixo volta a ficar sem o 9 que o cadastro insere. */
 export const hashPhone = (celular: string, whatsappValido: boolean) => createHash("sha256").update(`+${formatContactPhone(celular, whatsappValido).replace(/\D/g, "")}`).digest("hex")
 
-const SOURCES: Record<string, GoogleEvent["eventSource"]> = { formulario: "WEB", inbound: "MESSAGE", atendimento: "MESSAGE" }
+function eventSource({ evento, origem }: ConversionEnvelope): GoogleEvent["eventSource"] {
+    if (evento.acontecimento === "submissao_site" || origem.canalConversao === "site") return "WEB"
+    return origem.canalConversao === "whatsapp" ? "MESSAGE" : "OTHER"
+}
 
 export function buildEvent(envelope: ConversionEnvelope, destination: Pick<GoogleDestination, "contaId" | "acaoId">, signals: { clique: Clicks | null; telefoneHash: string | null }): GoogleEvent {
     return {
         transactionId: transactionIdOf(envelope.identidade.ocorrenciaId, destination),
         eventTimestamp: envelope.momento.ocorridaEm.toISOString(),
-        eventSource: SOURCES[envelope.origem.canalConversao] ?? "OTHER",
+        eventSource: eventSource(envelope),
         // A autorização registrada cobre a medição; a personalização de anúncios não foi pedida ao contato.
         consent: { adUserData: "CONSENT_GRANTED" },
         ...(signals.clique ? { adIdentifiers: signals.clique } : {}),

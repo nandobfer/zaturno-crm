@@ -59,7 +59,7 @@ function MappingConfirmation({ mapping, kind, onClose }: { mapping: GoogleMappin
 }
 
 function nextStep(mapping: GoogleMappingDto): string | null {
-    if (mapping.modo === "transmissao" || mapping.pausado) return null
+    if (mapping.modo === "transmissao" || mapping.situacao === "pausado") return null
     if (!mapping.validadaEm) return "Para ativar o envio, valide com o Google um acontecimento deste vínculo na lista de envios abaixo."
     return `Validado com o Google em ${formatWhen(mapping.validadaEm)}. Nada é enviado até a ativação.`
 }
@@ -103,12 +103,12 @@ export function MappingCard({ mapping, scopeOk, canEdit, onEdit }: { mapping: Go
                             Editar
                         </Button>
                     )}
-                    {!mapping.pausado && canPause && (
+                    {mapping.situacao !== "pausado" && canPause && (
                         <Button type="button" size="sm" aria-label={`Pausar ${mapping.evento.nome}`} onClick={() => setConfirming("pausar")}>
                             Pausar
                         </Button>
                     )}
-                    {mapping.pausado && mapping.modo === "simulacao" && canManage && scopeOk && (
+                    {mapping.situacao === "pausado" && mapping.modo === "simulacao" && canManage && scopeOk && (
                         <Button type="button" size="sm" aria-label={`Retomar ${mapping.evento.nome}`} onClick={() => setConfirming("retomar")}>
                             Retomar
                         </Button>

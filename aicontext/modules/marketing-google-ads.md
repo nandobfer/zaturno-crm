@@ -29,6 +29,7 @@ A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta 
 `marketing_google_mappings` liga um evento comercial, de uma origem (todos os sites, um site ou um formulário), a uma ação.
 
 - `vigencias` guarda a configuração de cada período. Vale a do instante do fato: conectar, ativar ou retomar nunca alcança o que aconteceu antes.
+- A tela usa `situacao: "pausado"` para ocultar **Pausar**. Em simulação, **Retomar** volta à avaliação local. Em transmissão, é preciso confirmar **Ativar envio** novamente.
 - `configuracao` sobe quando a origem, a ação ou o ECL mudam. O vínculo volta à simulação e pede nova validação e ativação.
 - Ativar exige `marketing.manage_sends` com todas as filiais e carteiras, uma validação aceita da configuração atual e a confirmação da versão lida. Quem ativou responde pelo envio: a permissão dessa pessoa é conferida em cada execução.
 - Validar um acontecimento confirma o vínculo e a `configuracao` mostrados (`validacao` do envio). Se mudarem antes do clique, a resposta é 409; se mudarem depois, a rotina bloqueia (`vinculo_alterado`). O envio guarda quem pediu (`solicitadoPor`), e a rotina confere se essa pessoa ainda gere envios e alcança o lead e o compromisso.
@@ -36,6 +37,8 @@ A ação também pode ser localizada pelo ID do Google Ads, dentro de uma conta 
 
 ## O que é enviado
 
+- `eventSource`: envio confirmado de formulário do site ou canal comprovado `site` usa `WEB`; canal comprovado `whatsapp` usa `MESSAGE`. Os demais casos, inclusive sem comprovação, usam `OTHER`. O caminho de registro no CRM não comprova o canal.
+- Uma visita de formulário precisa de `web.submissaoId`. Uma referência de WhatsApp sem submissão não identifica um formulário. Se faltarem sinais autorizados, o impedimento `sinais_insuficientes` pode ser registrado tanto na conversão quanto no envio.
 - `gclid`, `gbraid` ou `wbraid` (um só, sem alteração), do clique mais recente anterior ao fato. São dois prazos: do clique ao fato, a janela da ação; do clique ao envio, 90 dias. Os dois são recalculados em cada avaliação. `utm_source` nunca prova origem no Google. `gbraid` e `wbraid` não vão com dados do contato nem em ação que conta uma por clique.
 - Telefone do contato em SHA-256 do E.164, só com conversões otimizadas para leads (ECL) ligadas no vínculo, termos aceitos e ECL ativo na conta dona **no momento do envio** e visita de até 63 dias até o envio. Se a conta deixar de aceitar, o telefone sai do envio com clique; sem clique, o envio é bloqueado (`termos_pendentes`). E-mail de formulário não é guardado nem enviado.
 - Data do fato, valor, moeda e `transactionId`: opaco e o mesmo em toda tentativa, revisão ou reconexão daquela ocorrência e ação.

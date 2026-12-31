@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { Types } from 'mongoose'
 import { GOOGLE_PROCESSING } from '@/features/marketing/google-ads/constants'
-import { buildIngestBody, hashPhone, transactionIdOf } from '@/features/marketing/google-ads/payload'
+import { buildEvent, buildIngestBody, hashPhone, transactionIdOf } from '@/features/marketing/google-ads/payload'
+import { CONTRACT_VERSION } from '@/features/marketing/conversions/destination-contract'
+import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
+import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
 import { parseRejection, readStatus, rejectionReason } from '@/features/marketing/google-ads/reasons'
 import { chooseSignals, periodAt, resolveOrigin, type AuthorizedVisit, type SignalInput } from '@/features/marketing/google-ads/resolve'
 import { failure } from '@/features/marketing/google-ads/services/outcomes'
@@ -45,6 +48,14 @@ describe('vigência e origem do vínculo', () => {
 describe('escolha do sinal', () => {
   const choose = (extra: Partial<SignalInput> = {}) => chooseSignals({ periodo: period(), visits: [visit()], janelaDias: 30, umaPorClique: false, temTelefone: true, ocorridaEm: NOW, now: NOW, ...extra })
 
+  it('permite gravar na conversão e na entrega o bloqueio por falta de sinais', async () => {
+    const result = choose({ visits: [visit({ cliques: {} })] })
+    if (result.tipo !== 'impedido') throw new Error('Esperava um impedimento')
+    const dados = { impedimentos: [result.impedimento] }
+    await new MarketingConversion(dados).validate(['impedimentos'])
+    await new MarketingConversionDelivery(dados).validate(['impedimentos'])
+  })
+
   it('usa o clique mais recente anterior ao fato e ignora o posterior', () => {
     const visits = [visit({ em: ago(9), cliques: { gclid: 'antigo' } }), visit({ em: ago(2), cliques: { gclid: 'recente' } }), visit({ em: ago(-1), cliques: { gclid: 'depois' } })]
     expect(choose({ visits })).toEqual({ tipo: 'pronto', clique: { gclid: 'recente' }, comContato: false })
@@ -79,6 +90,24 @@ describe('escolha do sinal', () => {
 })
 
 describe('dados enviados', () => {
+  it.each([
+    ['submissao_site', null, 'WEB'],
+    ['venda', 'whatsapp', 'MESSAGE'],
+    ['venda', null, 'OTHER'],
+    ['venda', 'loja', 'OTHER'],
+  ] as const)('identifica a origem de %s com canal %s sem confundir com o registro no CRM', (acontecimento, canalConversao, expected) => {
+    const destino = { canal: 'google_ads', conexaoId: 'c', contaId: '1', acaoId: '9' }
+    const event = buildEvent({
+      versaoContrato: CONTRACT_VERSION, destino,
+      identidade: { companyId: 'empresa', leadId: 'lead', ocorrenciaId: 'fato', revisao: 1 },
+      evento: { acontecimento, definicoes: [], referencia: null },
+      momento: { ocorridaEm: NOW, fuso: 'America/Sao_Paulo' },
+      origem: { interacaoId: null, caminhoRegistro: 'atendimento', canalConversao },
+      valor: null, ajuste: { tipo: 'nenhum', revisaoAnterior: null },
+    }, destino, { clique: { gclid: 'clique' }, telefoneHash: null })
+    expect(event.eventSource).toBe(expected)
+  })
+
   it('a identidade é estável, opaca e diferente por ação', () => {
     const id = transactionIdOf('ocorrencia', { contaId: '1', acaoId: '9' })
     expect(transactionIdOf('ocorrencia', { contaId: '1', acaoId: '9' })).toBe(id)

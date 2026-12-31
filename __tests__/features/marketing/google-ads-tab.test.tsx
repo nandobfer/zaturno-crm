@@ -50,6 +50,25 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('subaba Google Ads', () => {
+  it('retoma uma simulação pausada pela situação do vínculo, sem ativar envios reais', async () => {
+    mocks.query = overview({ vinculos: [{ ...mapping, situacao: 'pausado', podeAtivar: false, validadaEm: null }] })
+    render(<MarketingGoogleAdsTab />)
+    expect(screen.queryByRole('button', { name: 'Pausar Venda' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retomar Venda' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retomar vínculo' }))
+    await waitFor(() => expect(mocks.pause).toHaveBeenCalledWith({ id: 'v1', versao: 5, pausado: false }))
+    expect(mocks.activate).not.toHaveBeenCalled()
+  })
+
+  it('uma transmissão pausada exige nova ativação e aceita lista sem paginação', () => {
+    mocks.query = overview({ vinculos: [{ ...mapping, modo: 'transmissao', situacao: 'pausado' }] })
+    mocks.list = loaded({ data: [] })
+    render(<MarketingGoogleAdsTab />)
+    expect(screen.getByRole('button', { name: 'Ativar envio de Venda' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Pausar Venda|Retomar Venda/ })).toBeNull()
+    expect(screen.getByText('Nenhum envio encontrado')).toBeTruthy()
+  })
+
   it('ativar mostra destino, dados e o risco da ação primária, e confirma a versão lida', async () => {
     render(<MarketingGoogleAdsTab />)
     fireEvent.click(screen.getByRole('button', { name: 'Ativar envio de Venda' }))

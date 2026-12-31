@@ -39,7 +39,7 @@ export async function interrupt(now: Date, boot = false, companyId?: string) {
 }
 async function calculate(run: Run, deadline: number) {
     const { companyId, token, _id, semana } = run,
-        where = { companyId, _id, token, estado: "executando" },
+        where = { companyId, _id, token, estado: "executando" } as const,
         start = Date.now()
     const save = async (patch: Partial<Run>) => (await Runs.updateOne(where, { $set: patch })).matchedCount === 1
     try {
@@ -179,7 +179,7 @@ export async function reconcileWeekly(resume = false, now = new Date()) {
     }
     let total = 0,
         errors = 0
-    const filter = { estado: { $in: ["pendente", "interrompida", "erro"] }, token: null }
+    const filter = { estado: { $in: ["pendente", "interrompida", "erro"] }, token: null } as const
     for (const row of await Runs.find(filter, "companyId").sort({ inicio: 1, semana: -1 }).lean()) {
         if (Date.now() >= deadline) break
         const { companyId, _id } = row

@@ -34,7 +34,7 @@ export function DeliveriesCard() {
     const situacao = FILTERS.find((value) => value === filters.situacao) ?? null
     const query = useGoogleDeliveries(page, situacao)
     const items = query.data?.data ?? []
-    const total = query.data?.pagination.total ?? 0
+    const total = query.data?.pagination?.total ?? 0
     return (
         <Card icon={<Send />} title="Envios" description={GOOGLE_ADS_NOTICE} {...guideTarget("marketing.google-envios")}>
             <div className="space-y-4">

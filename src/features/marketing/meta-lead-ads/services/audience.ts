@@ -23,8 +23,9 @@ export async function receiptChannels(ctx: CompanyContext): Promise<string[]> {
     if (!ctx.can("marketing.view") && !ctx.can("marketing.configure")) return []
     if (await seesEverything(ctx)) return [companyMarketingReceiptsChannel(ctx.companyId)]
     if (!ctx.can("marketing.view") || !ctx.can("funnel.view")) return []
-    const { allowed, dimensions } = await ctx.scope("funnel.view")
-    if (!allowed) return []
+    const scope = await ctx.scope("funnel.view")
+    if (!scope.allowed) return []
+    const { dimensions } = scope
     const filiais = !dimensions.filial || dimensions.filial.kind === "global" ? ["all"] : dimensions.filial.values.filter((value) => value !== null).map(String)
     const responsaveis = !dimensions.carteira || dimensions.carteira.kind === "global" ? ["all"] : dimensions.carteira.values.map((value) => (value === null ? "none" : String(value)))
     return filiais.flatMap((filial) => responsaveis.map((responsavel) => companyMarketingReceiptsChannel(ctx.companyId, { filial, responsavel })))

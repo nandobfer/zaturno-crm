@@ -10,6 +10,7 @@ import { SEND_REASON_LABELS } from "../destinations/meta-whatsapp/constants"
 import { guidanceFor } from "../destinations/meta-conversion-leads/guidance"
 import { guided } from "../destinations/meta-whatsapp/guidance"
 import type { ConversionDestinationDto } from "../destinations/meta-whatsapp/types"
+import { hasFormStage } from "./meta-queues"
 
 /** Revisão vigente, envios incertos e aceites anteriores de Formulários. */
 
@@ -49,7 +50,7 @@ export async function loadDestinations(docs: ReadonlyArray<Pick<IMarketingConver
         companyId, conexaoId: { $type: "objectId" },
         $or: [
             ...docs.map((doc) => ({ conversionId: doc._id, revisao: doc.revisao })),
-            { conversionId: { $in: docs.map(doc => doc._id) }, "formularioMeta.ordem": { $type: "number" }, situacao: "aceito", modo: "transmissao" },
+            { conversionId: { $in: docs.map(doc => doc._id) }, ...hasFormStage, situacao: "aceito", modo: "transmissao" },
             ...(uncertain.length > 0 ? [{ _id: { $in: uncertain.map((item) => item.deliveryId) } }] : []),
         ],
     }).sort({ criadaEm: 1, _id: 1 }).lean()) as IMarketingConversionDelivery[]

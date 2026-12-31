@@ -130,6 +130,7 @@ export async function issueReference(site: IMarketingSite, input: ReferenceInput
     if (!prepared) return NONE
     const destination = await findDestination(companyId, String(button.whatsappNumberId))
     if (destination?.situacao !== "disponivel" || !destination.telefone) return NONE
+    const destinoTelefone = destination.telefone
 
     const where = { companyId: site.companyId, siteId: site._id, solicitacao: input.solicitacao }
     const find = async () => (await MarketingWhatsAppReference.findOne(where).lean()) as IMarketingWhatsAppReference | null
@@ -153,7 +154,7 @@ export async function issueReference(site: IMarketingSite, input: ReferenceInput
                             whatsappNumberId: button.whatsappNumberId,
                             canal: destination.canal,
                             destinoRef: destination.ref,
-                            destinoTelefone: destination.telefone,
+                            destinoTelefone,
                             codigoHash: referenceHash(companyId, code),
                             manifestacoes,
                             manifestadaEm: new Date(origin.manifestadaEm),

@@ -201,7 +201,8 @@ async function listReferences(ctx: CompanyContext, field: "campanha" | "formular
     assertMarketing(ctx, "marketing.view")
     await dbConnect()
     const policy = await getRetentionPolicy()
-    const informed = field === "campanha" ? { $or: [{ "campanha.id": { $type: "string" } }, { "campanha.nome": { $type: "string" } }] } : { "formulario.id": { $type: "string" } }
+    const text = { $type: "string" } as const
+    const informed = field === "campanha" ? { $or: [{ "campanha.id": text }, { "campanha.nome": text }] } : { "formulario.id": text }
     const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), ...informed, $and: visibleInteractions(policy, now) })
         .select(`leadId ${field}`)
         .lean()) as Array<Pick<IMarketingInteraction, "leadId" | "campanha" | "formulario">>

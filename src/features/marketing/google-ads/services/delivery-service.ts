@@ -69,7 +69,7 @@ async function namesOf(companyId: Types.ObjectId): Promise<Map<string, Named>> {
 }
 
 /** Destinos de uma conversão que a pessoa já pode ver (ficha). Inclui o que as ocorrências unificadas a ela enviaram. */
-export async function googleDeliveriesOf(ctx: CompanyContext, conversion: IMarketingConversion, policy: RetentionPolicy, now: Date, canManage: boolean): Promise<GoogleDeliveryDto[]> {
+export async function googleDeliveriesOf(conversion: IMarketingConversion, policy: RetentionPolicy, now: Date, canManage: boolean): Promise<GoogleDeliveryDto[]> {
     const { companyId } = conversion
     const absorbed = (await MarketingConversion.distinct("_id", { companyId, consolidadaEm: conversion._id })) as Types.ObjectId[]
     const deliveries = (await MarketingConversionDelivery.find({ companyId, conversionId: { $in: [conversion._id, ...absorbed] }, "google.acaoId": { $type: "string" } }).sort({ criadaEm: -1, _id: -1 }).lean()) as IMarketingConversionDelivery[]
@@ -89,7 +89,7 @@ export async function googleDeliveriesOf(ctx: CompanyContext, conversion: IMarke
         return {
             ...dto,
             correcaoExterna: own ? dto.correcaoExterna : dto.correcaoExterna && (duplicated || !conversion.vigente),
-            tentativas: attempts.filter((item) => String(item.deliveryId) === String(delivery._id)).map((item) => ({ numero: item.numero, revisao: item.revisao, resultado: item.resultado, em: item.em.toISOString() })),
+            tentativas: attempts.filter((item) => String(item.deliveryId) === String(delivery._id)).map((item) => ({ processamentoId: dto.id, numero: item.numero, revisao: item.revisao, resultado: item.resultado, em: item.em.toISOString() })),
         }
     })
 }
@@ -123,7 +123,7 @@ async function openDelivery(ctx: CompanyContext, id: string, manage: boolean): P
 export async function getDelivery(ctx: CompanyContext, id: string, now = new Date()): Promise<GoogleDeliveryDto> {
     assertCanSee(ctx)
     const row = await openDelivery(ctx, id, false)
-    const all = await googleDeliveriesOf(ctx, row.conversao, await getRetentionPolicy(), now, ctx.can("marketing.manage_sends"))
+    const all = await googleDeliveriesOf(row.conversao, await getRetentionPolicy(), now, ctx.can("marketing.manage_sends"))
     return all.find((item) => item.id === id) ?? { ...toDto(row, row.conversao, await namesOf(row.companyId), false, false), tentativas: [] }
 }
 

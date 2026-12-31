@@ -146,7 +146,7 @@ async function repeated({ site, submissaoId }: Pick<ReceiveInput, "site" | "subm
         await inTransaction(async (session) => {
             const atribuicao = await originToStore(site, origin, now, session)
             if (atribuicao.estado !== "pendente") return
-            const missing = { ...where, "atribuicao.estado": "ausente" }
+            const missing = { ...where, "atribuicao.estado": "ausente" } as const
             // O aceite informado agora corrige o horário do recebimento, que veio sem os sinais.
             const aceite = conversionTime(origin.origin, now)
             const ocorridaEm = existing.ocorridaEm ?? (aceite && aceite <= existing.recebidaEm ? aceite : null)

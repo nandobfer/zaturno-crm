@@ -36,23 +36,23 @@ const clicksOf = (evidence: Pick<IMarketingEvidence, "dados"> | undefined): Clic
  */
 export async function loadAuthorizedVisits({ companyId, leadId, contactId, consents, ocorridaEm }: VisitsInput, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<VisitWithConsents[]> {
     const interactions = (await MarketingInteraction.find({ companyId, leadId, contactId, canal: "site", ocorridaEm: { $lte: ocorridaEm }, $and: visibleInteractions(policy, now) }, null, { session }).lean()) as IMarketingInteraction[]
-    const own = interactions.filter((item) => item.web)
-    if (own.length === 0) return []
-    const authorized = own.flatMap((item) => {
-        const submission = new Set([String(item.web!.submissaoId)])
+    const authorized = interactions.flatMap((item) => {
+        if (!item.web?.submissaoId) return []
+        const { siteId, submissaoId } = item.web
+        const submission = new Set([String(submissaoId)])
         const covering = CONSENT_PURPOSES.map((finalidade) => consentCovering(consents.filter((record) => record.finalidade === finalidade), policy, ocorridaEm, now, submission))
-        return covering.every((record) => record !== null) ? [{ item, autorizacoes: covering as IMarketingConsent[] }] : []
+        return covering.every((record) => record !== null) ? [{ item, siteId, submissaoId, autorizacoes: covering }] : []
     })
     if (authorized.length === 0) return []
     const [submissions, evidences] = [
-        (await MarketingSubmission.find({ companyId, _id: { $in: authorized.map(({ item }) => item.web!.submissaoId) } }, "formId", { session }).lean()) as Array<{ _id: Types.ObjectId; formId: Types.ObjectId }>,
+        (await MarketingSubmission.find({ companyId, _id: { $in: authorized.map(({ submissaoId }) => submissaoId) } }, "formId", { session }).lean()) as Array<{ _id: Types.ObjectId; formId: Types.ObjectId }>,
         (await MarketingEvidence.find({ companyId, interactionId: { $in: authorized.map(({ item }) => item._id) }, $and: activeConditions(policy, "retencaoEvidencias", EVIDENCE_PATHS, now) }, "interactionId dados", { session }).lean()) as Array<Pick<IMarketingEvidence, "interactionId" | "dados">>,
     ]
     const forms = new Map(submissions.map((item) => [String(item._id), String(item.formId)]))
     const evidenceOf = new Map(evidences.map((item) => [String(item.interactionId), item]))
-    return authorized.map(({ item, autorizacoes }) => ({
-        siteId: String(item.web!.siteId),
-        formId: forms.get(String(item.web!.submissaoId)) ?? null,
+    return authorized.map(({ item, siteId, submissaoId, autorizacoes }) => ({
+        siteId: String(siteId),
+        formId: forms.get(String(submissaoId)) ?? null,
         em: item.ocorridaEm,
         cliques: clicksOf(evidenceOf.get(String(item._id))),
         autorizacoes,

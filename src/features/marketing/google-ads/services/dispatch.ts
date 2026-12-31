@@ -16,7 +16,7 @@ import { buildIngestBody, type GoogleEvent } from "../payload"
 import { rejectionReason, type GoogleRejection } from "../reasons"
 import { googleContext } from "./context"
 import { evaluateGoogle, type GoogleContext, type ReadyDelivery } from "./evaluate"
-import { acceptItems, claimedAt, closeRequest, failure, flagMapping, inRequest, itemIds, settle, type Settlement } from "./outcomes"
+import { acceptItems, claimedAt, closeRequest, failure, flagMapping, heldBy, inRequest, itemIds, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, markReconnect, TokenBusy } from "./tokens"
 
@@ -26,7 +26,6 @@ export interface ReservedDelivery {
     ready: ReadyDelivery
 }
 
-const heldBy = (token: string) => ({ "marketing.estado": "pendente", "marketing.token": token })
 
 async function settleAll(items: readonly ReservedDelivery[], context: GoogleContext, result: (item: ReservedDelivery) => Settlement): Promise<void> {
     for (const item of items) await settle(item.delivery, heldBy(item.token), result(item), context.policy, context.now)

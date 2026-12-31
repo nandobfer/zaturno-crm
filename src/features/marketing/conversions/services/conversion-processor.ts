@@ -89,7 +89,7 @@ const factsContext = async (item: QueueItem): Promise<FactsContext> => {
 /** Empresa que nunca configurou um evento não tem o que reconhecer nem corrigir: os fatos dela saem da fila de uma vez. */
 async function skipUnconfigured(startedAt: Date): Promise<void> {
     const configured = await MarketingEventVersion.distinct("companyId")
-    const where = { "marketing.estado": "pendente", "marketing.proximaEm": { $lte: startedAt }, companyId: { $nin: configured } }
+    const where = { "marketing.estado": "pendente", "marketing.proximaEm": { $lte: startedAt }, companyId: { $nin: configured } } as const
     const $set = { "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null }
     await LeadEvent.updateMany(where, { $set })
     await MarketingSubmission.updateMany(where, { $set })

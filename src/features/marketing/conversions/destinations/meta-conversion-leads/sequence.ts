@@ -18,7 +18,7 @@ export async function sequence(delivery: Delivery, fact: IMarketingConversion, s
     const { companyId, conexaoId, formularioMeta: stage, modo } = delivery
     const { ocorridaEm } = fact
     const leadId = { $in: [fact.leadId, ...fact.leadsOriginais] }
-    const pending = { companyId, "marketing.estado": "pendente" }
+    const pending = { companyId, "marketing.estado": "pendente" } as const
     if (
         (await LeadEvent.exists({ ...pending, leadId, em: { $lte: ocorridaEm } }).session(session ?? null)) ||
         (await Appointment.exists({ ...pending, "marketing.fatos": { $elemMatch: { leadId, em: { $lte: ocorridaEm } } } }).session(session ?? null))

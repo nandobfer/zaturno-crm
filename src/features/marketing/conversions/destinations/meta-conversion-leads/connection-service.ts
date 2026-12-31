@@ -95,7 +95,7 @@ async function settle(ctx: CompanyContext, doc: LeadConnection, before: LeadConn
         entidade: "MarketingConversionLeads",
         entidadeId: String(doc._id),
         acao: before ? "ATUALIZAR" : "CRIAR",
-        antes: before ? summary(before) : null,
+        antes: before ? summary(before) : undefined,
         depois: summary(doc),
     })
     await publishMarketingUpdated(ctx.companyId)

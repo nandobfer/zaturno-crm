@@ -121,7 +121,7 @@ export function sharedFacts<C extends Omit<Routed, "ativadaEm">>(connections: re
         return rule ? [{ definitionId, acontecimento: rule.acontecimento, referencia: rule.referencia ?? null }] : []
     })
     const sites = [...new Set(open.flatMap((item) => item.siteIds.map(String)))]
-    const facts = mapped.flatMap(({ acontecimento, referencia }) => {
+    const facts = mapped.flatMap<{ acontecimento: Rule["acontecimento"]; referencias: (string | null)[]; siteId: string | null }>(({ acontecimento, referencia }) => {
         if (acontecimento !== "submissao_site") return [null, ...sites].map((siteId) => ({ acontecimento, referencias: [referencia], siteId }))
         const siteId = formSites.get(referencia ?? "") ?? sites.find((id) => siteReference(id) === referencia)
         // Um envio corresponde à regra do formulário dele e à do site inteiro.

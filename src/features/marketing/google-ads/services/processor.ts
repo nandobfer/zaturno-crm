@@ -12,7 +12,7 @@ import { readStatus, type ItemResult } from "../reasons"
 import { googleContext } from "./context"
 import { markUncertain, transmit, validateExternally, type ReservedDelivery } from "./dispatch"
 import { evaluateGoogle, type GoogleContext } from "./evaluate"
-import { acceptItems, failure, flagMapping, inRequest, itemIds, publishDeliveries, settle, type Settlement } from "./outcomes"
+import { acceptItems, failure, flagMapping, heldBy, inRequest, itemIds, publishDeliveries, settle, type Settlement } from "./outcomes"
 import { jitter, takeQuota } from "./quota"
 import { accessTokenOf, ConnectionUnavailable, TokenBusy } from "./tokens"
 
@@ -28,7 +28,6 @@ interface Tally {
     falhas: number
 }
 
-const heldBy = (token: string) => ({ "marketing.estado": "pendente", "marketing.token": token })
 const EXPIRED = new Set(["clique_fora_da_janela"])
 
 /** Avalia o item reservado; devolve-o só quando há dados a enviar. */
@@ -209,7 +208,7 @@ async function run(startedAt: Date): Promise<string> {
     const deadline = Date.now() + GOOGLE_PROCESSING.orcamentoMs
     const tally: Tally = { avaliadas: 0, lotes: 0, consultas: 0, falhas: 0 }
     await checkRequests(deadline, tally)
-    const due = { "google.acaoId": { $type: "string" }, "marketing.estado": "pendente", "marketing.proximaEm": { $lte: startedAt } }
+    const due = { "google.acaoId": { $type: "string" }, "marketing.estado": "pendente", "marketing.proximaEm": { $lte: startedAt } } as const
     let companies: Types.ObjectId[] = await MarketingConversionDelivery.distinct("companyId", due)
     // Um lote por empresa a cada volta: quem tem muito volume não segura as outras.
     for (let round = 0; round < GOOGLE_PROCESSING.lotesPorEmpresa && companies.length > 0; round += 1) {

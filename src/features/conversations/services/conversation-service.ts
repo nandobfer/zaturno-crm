@@ -245,7 +245,7 @@ export async function linkContact(
     } else if (!novo) {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
         const { juntoCom } = options
-        await writeWith(juntoCom && ((session) => juntoCom(session, contact._id)), (options) => claimContact(client, !hasPrincipal, options?.session))
+        await writeWith(juntoCom && ((session) => juntoCom(session, contact._id)), (...[options]) => claimContact(client, !hasPrincipal, options?.session))
     }
     const { leadId, mesclado } = await finishLink(ctx, {
         contactId: contact._id,

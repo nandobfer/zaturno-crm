@@ -6,7 +6,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { leadScopeFilter } from "@/features/funnel/services/lead-access"
 import { CONVERSION_PATHS, getRetentionPolicy } from "../../../services/policy-service"
 import { activeConditions } from "../../../utils/expiration"
-import type { DeliveryStatus, Impediment } from "../../constants"
+import { DELIVERY_STATUSES, type DeliveryStatus, type Impediment } from "../../constants"
 import type { GuidedImpediment, MetaDiagnosticsDto } from "../meta-whatsapp/types"
 
 /** Diagnóstico operacional de um vínculo com a Meta (ZC-99 e ZC-100): só conta o que a pessoa alcança no funil. */
@@ -42,7 +42,7 @@ export async function diagnose(ctx: CompanyContext, connection: { _id: Types.Obj
     const base = { conexaoId: String(connection._id), dias: DAYS }
     if (!ctx.can("funnel.view")) return { ...base, marcos: null, impedimentos: [], ultimaTransmissaoEm: null }
     const found = (await MarketingConversionDelivery.find(
-        { companyId: connection.companyId, conexaoId: connection._id, situacao: { $in: Object.keys(BUCKET) }, criadaEm: { $gte: new Date(now.getTime() - DAYS * DAY_MS) } },
+        { companyId: connection.companyId, conexaoId: connection._id, situacao: { $in: DELIVERY_STATUSES.filter((status) => BUCKET[status]) }, criadaEm: { $gte: new Date(now.getTime() - DAYS * DAY_MS) } },
         "conversionId situacao impedimentos transmitidaEm",
     ).lean()) as unknown as Counted[]
     const rows = await reachable(ctx, found, now)

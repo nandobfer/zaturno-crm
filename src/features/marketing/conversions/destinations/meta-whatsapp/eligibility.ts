@@ -50,8 +50,7 @@ function proofImpediments(vinculo: MetaCase["vinculo"], numero: MetaCase["numero
     if (!interacao.corresponde || interacao.ocorridaEm.getTime() > ocorridaEm.getTime()) return ["interacao_divergente"]
     if (!comprovacao.mensagemValida) return ["mensagem_divergente"]
     if (interacao.classificacao !== "anuncio_whatsapp") return [ORIGIN_IMPEDIMENT[interacao.classificacao] ?? "origem_incompativel"]
-    if (clique.estado === "sem_clique") return ["clique_ausente"]
-    if (clique.estado === "indisponivel") return ["evidencia_indisponivel"]
+    if (clique.estado !== "ok") return [clique.estado === "sem_clique" ? "clique_ausente" : "evidencia_indisponivel"]
     // A conta que recebeu o clique, a do vínculo e a do número precisam ser a mesma.
     if (vinculo && (clique.wabaId !== vinculo.wabaId || (numero && clique.phoneNumberId !== numero.phoneNumberId))) return ["conta_divergente"]
     if (!clique.anuncio) return ["anunciante_nao_comprovado"]

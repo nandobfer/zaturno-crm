@@ -142,7 +142,7 @@ export async function getLeadConversion(ctx: CompanyContext, leadId: string, con
         MarketingConversionDelivery.findOne({ ...own, destino: destinationKey(LOCAL_DESTINATION), revisao: doc.revisao, "marketing.estado": "pendente" }).lean() as Promise<IMarketingConversionDelivery | null>,
         advertisingOrigin(doc, policy, now),
         loadDestinations([doc]),
-        googleDeliveriesOf(ctx, doc, policy, now, canManage),
+        googleDeliveriesOf(doc, policy, now, canManage),
     ])
     return {
         ...toDto(doc, access, policy, now, destinos.get(String(doc._id))),
