@@ -164,6 +164,7 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "marketing.meta-paginas", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › páginas conectadas", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.meta-conectar", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › botão Conectar página", permissoes: ["marketing.configure"] },
     { id: "marketing.meta-formularios", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › formulários", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-estagios", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › Devolução de estágios à Meta", permissoes: ["marketing.view", "marketing.configure", "marketing.manage_sends"] },
     { id: "marketing.meta-recebimentos", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › recebimentos", permissoes: ["marketing.view"] },
     { id: "marketing.prazos", rota: MARKETING_POLICY, caminho: "Integrações › Marketing › prazos de autorização e retenção", permissoes: ["integrations.marketing.view"] },
     { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },

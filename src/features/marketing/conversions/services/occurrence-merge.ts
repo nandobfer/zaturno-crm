@@ -37,7 +37,7 @@ export async function mergeConversions(companyId: string, from: Types.ObjectId, 
             await closePendingDeliveries(company, [loser._id], "substituido", now, session)
             await mergeDispatches(company, loser._id, winner._id, session)
             const counted = Object.fromEntries(COUNTERS.flatMap((field) => (loser[field] && !winner[field] ? [[field, loser[field]]] : [])))
-            const google = { googleContadas: { $each: loser.googleContadas ?? [] }, googleProcessadas: { $each: loser.googleProcessadas ?? [] } }
+            const google = { ...(loser.marcosFormulario?.length ? { marcosFormulario: { $each: loser.marcosFormulario } } : {}), googleContadas: { $each: loser.googleContadas ?? [] }, googleProcessadas: { $each: loser.googleProcessadas ?? [] } }
             await MarketingConversion.updateOne({ _id: winner._id, companyId: company }, { ...(Object.keys(counted).length > 0 ? { $set: counted } : {}), $addToSet: google }, { session })
         }
         if (winner === doc) await MarketingConversion.updateOne({ _id: doc._id, companyId: company }, { $set: { ...moved.$set, identidade }, $addToSet: moved.$addToSet }, { session })

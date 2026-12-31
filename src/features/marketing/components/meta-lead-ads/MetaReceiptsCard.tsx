@@ -78,6 +78,7 @@ function ReceiptRow({ receipt }: { receipt: MetaReceiptDto }) {
         <article className="space-y-2 rounded-lg border p-3 text-sm" aria-label={`${receipt.formularioNome}, ${when(receipt.recebidaEm)}`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
+                    {receipt.estado === "vinculado" && <p className="select-all text-xs text-muted-foreground">Recebimento: {receipt.id}</p>}
                     <p className="font-medium wrap-anywhere">{receipt.formularioNome}</p>
                     <p className="text-xs text-muted-foreground">
                         {when(receipt.recebidaEm)}

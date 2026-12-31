@@ -53,7 +53,8 @@ export interface MetaTestDto {
 /** Situação de uma conversão num destino externo. */
 export interface ConversionDestinationDto {
     id: string
-    canal: "meta_whatsapp" | "meta_web"
+    canal: "meta_whatsapp" | "meta_web" | "meta_conversion_leads"
+    formularioMeta?: { etapa: string; datasetId: string; proximaEm: string | null }
     conexaoId: string
     conexaoNome: string
     eventoMeta: string

@@ -31,13 +31,13 @@ export function classifyFailure(status: number, body: unknown): MetaFailure {
     return "recusado"
 }
 
-async function call(path: string, token: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<MetaResponse> {
+async function call(path: string, token: string, init: { method: "GET" | "POST"; body?: unknown; json?: string }): Promise<MetaResponse> {
     let response: Response
     try {
         response = await fetch(`${GRAPH_HOST}/${META_ADS_API_VERSION}/${path}`, {
             method: init.method,
-            headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
-            body: init.body === undefined ? undefined : JSON.stringify(init.body),
+            headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined && init.json === undefined ? {} : { "Content-Type": "application/json" }) },
+            body: init.json ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
             cache: "no-store",
             signal: AbortSignal.timeout(META_HTTP_TIMEOUT_MS),
         })
@@ -50,6 +50,9 @@ async function call(path: string, token: string, init: { method: "GET" | "POST";
     const retryAfter = Number(response.headers.get("retry-after"))
     return { ok: false, falha: classifyFailure(response.status, body), esperarMs: retryAfter > 0 ? retryAfter * 1000 : null, ...(missingAsset(body) ? { ativoInvalido: true as const } : {}) }
 }
+
+/** O lead_id decimal do CRM não passa por Number. */
+export const sendSerializedMetaEvent = (datasetId: string, token: string, json: string) => call(`${datasetId}/events`, token, { method: "POST", json })
 
 export const metaGet = (path: string, token: string) => call(path, token, { method: "GET" })
 

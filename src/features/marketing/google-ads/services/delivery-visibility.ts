@@ -15,10 +15,10 @@ import { activeConditions } from "../../utils/expiration"
 export type DeliveryRow = IMarketingConversionDelivery & { conversao: IMarketingConversion; lead: { _id: Types.ObjectId; codigo: string } }
 
 /** Envios cujo lead está no alcance de `marketing.view` ou da gestão de envios, e cujo compromisso a pessoa vê. */
-export async function visiblePipeline(ctx: CompanyContext, first: Record<string, unknown>, manage: boolean): Promise<PipelineStage[]> {
+export async function visiblePipeline(ctx: CompanyContext, first: Record<string, unknown>, manage: boolean, channel: "google" | "formularios" = "google"): Promise<PipelineStage[]> {
     const companyId = new Types.ObjectId(ctx.companyId)
     const policy = await getRetentionPolicy()
-    const own = { companyId, "google.acaoId": { $type: "string" } }
+    const own = channel === "formularios" ? { companyId, "formularioMeta.ordem": { $type: "number" } } : { companyId, "google.acaoId": { $type: "string" } }
     // O alcance do funil vale sempre; comandar envios soma o alcance dessa permissão.
     const scopes = [await ctx.scopedFilter("funnel.view", LEAD_SCOPE_FIELDS), await ctx.scopedFilter(manage || !ctx.can("marketing.view") ? "marketing.manage_sends" : "marketing.view", LEAD_SCOPE_FIELDS)]
     const linked = ctx.can("agenda.own") ? await MarketingConversion.distinct("appointmentId", { companyId, appointmentId: { $ne: null } }) : []
