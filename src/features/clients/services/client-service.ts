@@ -1,6 +1,7 @@
 import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { inTransaction } from "@/lib/db/transaction"
 import { Branch } from "@/lib/db/models/Branch"
 import { Client, type IClient } from "@/lib/db/models/Client"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
@@ -319,7 +320,12 @@ export async function createClient(
     ctx: CompanyContext,
     input: ClientData,
     /** Agente Garimpeiro (ZC-50): cliente sem filial quando o endereço não decide; marca de cliente garimpado. */
-    options: { allowNoBranch?: boolean; garimpagem?: { runId: string; em: Date } } = {},
+    options: {
+        allowNoBranch?: boolean
+        garimpagem?: { runId: string; em: Date }
+        /** Gravação que só vale junto com o cliente, na mesma transação: se lançar, o cliente não fica gravado. */
+        juntoCom?: (client: Pick<IClient, "_id" | "filialId">, session: ClientSession | undefined) => Promise<void>
+    } = {},
 ): Promise<ClientDetailDto> {
     await dbConnect()
     await assertClientPlacement(ctx, { filialId: input.filialId, vendedorId: input.vendedorId }, { allowNoBranch: options.allowNoBranch })
@@ -333,7 +339,8 @@ export async function createClient(
     const campos = input.campos ? await prepareCustomFieldValues({ companyId: ctx.companyId, entidade: "clientes", current: null, input: input.campos, lockedSource: null, can: (key) => ctx.can(key) }) : null
 
     const audit = createAuditContext(ctx.auth.authId)
-    const client = new Client({
+    // Um documento por tentativa: a transação refeita não reaproveita o que o Mongoose já marcou como salvo.
+    const buildClient = () => new Client({
         companyId: ctx.companyId,
         documento: input.documento ?? null,
         tipoPessoa: input.tipoPessoa,
@@ -352,13 +359,19 @@ export async function createClient(
         campos: campos ? Object.fromEntries(Object.entries(campos.set).map(([path, value]) => [path.slice("campos.".length), value])) : {},
         ...(options.garimpagem ? { garimpagem: { runId: new Types.ObjectId(options.garimpagem.runId), em: options.garimpagem.em, barrada: null } } : {}),
     })
-    client.set("_auditContext", audit)
-    try {
-        await client.save()
-    } catch (error) {
-        if (isDuplicateKey(error)) throw duplicateDocument()
-        throw error
+    const persist = async (session?: ClientSession) => {
+        const doc = buildClient()
+        doc.set("_auditContext", audit)
+        try {
+            await doc.save({ session })
+        } catch (error) {
+            if (isDuplicateKey(error)) throw duplicateDocument()
+            throw error
+        }
+        await options.juntoCom?.(doc, session)
+        return doc
     }
+    const client = options.juntoCom ? await inTransaction(persist) : await persist()
 
     // O schema já garante celulares distintos e exatamente um principal.
     for (const contato of input.contatos) {

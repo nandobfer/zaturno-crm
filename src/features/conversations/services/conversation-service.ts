@@ -1,6 +1,6 @@
 import { runAfterResponse } from "@/lib/after-response"
 import { sendReadReceiptOnOpen } from "@/features/whatsapp/inbound/read-on-open"
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { inTransaction } from "@/lib/db/transaction"
 import { mergeContactMarketing, mergeConversationJourney } from "@/features/marketing/services/journey-merge"
@@ -194,17 +194,24 @@ export async function linkContact(
     const conversations = (await Conversation.find({ companyId: ctx.companyId, contactId: contact._id }).sort({ ultimaMensagemEm: -1 }).lean()) as IConversation[]
     for (const item of conversations) await findScopedConversation(ctx, String(item._id))
 
-    const client: IClient =
-        "clientId" in input ? await findScopedClient(ctx, input.clientId) : await findScopedClient(ctx, (await createClient(ctx, { ...input.novoCliente, contatos: [] })).id)
+    /** De dois vínculos simultâneos do mesmo contato, só o primeiro segue. */
+    const claimContact = async (target: Pick<IClient, "_id" | "filialId">, principal: boolean, session?: ClientSession) => {
+        const linked = await Contact.updateOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { $set: { clientId: target._id, filialId: target.filialId, principal, optOutEm: null } }, { session })
+        if (linked.matchedCount === 0) throw alreadyLinked()
+    }
 
-    const existing = contact.celular
+    // Cadastro rápido: cliente e vínculo são gravados juntos, para o vínculo recusado não deixar o cliente para trás.
+    const novo = "novoCliente" in input ? await createClient(ctx, { ...input.novoCliente, contatos: [] }, { juntoCom: (created, session) => claimContact(created, true, session) }) : null
+    const client: IClient = await findScopedClient(ctx, novo ? novo.id : (input as { clientId: string }).clientId)
+
+    const existing = !novo && contact.celular
         ? ((await Contact.findOne({ companyId: ctx.companyId, clientId: client._id, celular: contact.celular }).lean()) as IContact | null)
         : null
     const targetConversationIds: Types.ObjectId[] = conversations.map((item) => item._id)
 
     if (existing) {
         await inTransaction(async (session) => {
-            // De dois vínculos simultâneos do mesmo contato, só o primeiro segue; o outro é desfeito inteiro.
+            // Mesma disputa de `claimContact`: quem chega depois é desfeito inteiro.
             const removed = await Contact.deleteOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { session })
             if (removed.deletedCount === 0) throw alreadyLinked()
             for (const [index, conversation] of conversations.entries()) {
@@ -222,10 +229,9 @@ export async function linkContact(
             // Autorizações e jornada seguem o contato que fica, sem valer além do que cada um autorizou (ZC-93).
             await mergeContactMarketing(ctx.companyId, contact._id, existing._id, session)
         })
-    } else {
+    } else if (!novo) {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
-        const linked = await Contact.updateOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })
-        if (linked.matchedCount === 0) throw alreadyLinked()
+        await claimContact(client, !hasPrincipal)
     }
     for (const id of targetConversationIds) {
         await Conversation.updateOne({ _id: id }, { $set: { clientId: client._id, filialId: client.filialId, updatedAt: new Date() } })

@@ -603,7 +603,8 @@ ser desligada) sobre `GET`/`POST /api/{slug}/contacts/{contactId}/conversation/r
 Criado pelo recebimento de mensagens em cada empresa que cadastrou o número, **sem filial** e sem responsável
 (não há empresa nem filial de entrada, #12). `POST
 /contacts/{contactId}/link` (`clients.edit`) com `{ clientId }` ou `{ novoCliente }` e
-`converterEmLead?`: preserva conversa e histórico; se o cliente já tem contato com o mesmo celular,
+`converterEmLead?` (com `novoCliente`, cliente e vínculo são gravados na mesma transação: se outra pessoa
+vinculou antes, responde 409 `ALREADY_LINKED` e o cliente não é cadastrado): preserva conversa e histórico; se o cliente já tem contato com o mesmo celular,
 mescla (mensagens e pílulas migram para a conversa do contato existente); aplica a filial do
 cliente; propaga `optOutEm`; pílula `vinculada`; AuditLog. O contato já entra no funil em
 Prospecção pela primeira mensagem (lead sem cliente); no vínculo esse lead passa ao cliente ou é
