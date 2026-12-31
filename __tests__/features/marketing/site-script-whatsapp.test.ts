@@ -16,6 +16,9 @@ const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, unknown> | null }> = []
 let config: Record<string, unknown>
 let reference: { status: number; code: string | null }
+const observers: MutationObserver[] = []
+const NativeObserver = MutationObserver
+let incoming: Record<string, unknown> | null
 let native: { push: typeof history.pushState; replace: typeof history.replaceState }
 let listeners: Array<[string, EventListenerOrEventListenerObject, unknown]> = []
 
@@ -39,6 +42,7 @@ function click() {
 function leavePage() {
   for (const [type, listener, options] of listeners) document.removeEventListener(type, listener, options as never)
   listeners = []
+  for (const observer of observers.splice(0)) observer.disconnect()
 }
 async function load(queue: unknown[] = [GRANT]) {
   leavePage()
@@ -55,6 +59,7 @@ async function load(queue: unknown[] = [GRANT]) {
 
 beforeEach(() => {
   requests.length = 0
+  incoming = null
   reference = { status: 200, code: CODE }
   localStorage.clear()
   sessionStorage.clear()
@@ -69,6 +74,12 @@ beforeEach(() => {
     ativo: true, coleta: true, compartilhamento: false, destinos: [], sessao: 'sessao', textos: { atribuicao: 1, compartilhamento: null }, armazenamentoDias: 90, manifestacaoRevogada: false, formularios: [],
     whatsapp: [{ id: 'orcamento', seletor: '', telefone: PHONE, mensagem: 'Mensagem do cadastro', detectado: false }],
   }
+  vi.stubGlobal('MutationObserver', class extends NativeObserver {
+    constructor(callback: MutationCallback) {
+      super(callback)
+      observers.push(this)
+    }
+  })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url).replace(API, '')
     requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
@@ -76,6 +87,7 @@ beforeEach(() => {
     if (path.startsWith('/config')) return reply(200, { ...config, agora: new Date().toISOString() })
     if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString(), finalidades: { atribuicao: true, compartilhamento: false } })
     if (path === '/whatsapp/referencias') return reply(reference.status, { referencia: reference.code, expiraEm: reference.code && new Date(Date.now() + 86_400_000).toISOString() })
+    if (path === '/transferencia/resgatar') return reply(200, { origem: incoming, encerrada: true })
     return reply(202, { recebido: true })
   }))
   native.replace.call(history, null, '', '/oferta?utm_source=google&utm_campaign=Verao&gclid=Clique1')
@@ -166,6 +178,29 @@ describe('botão de WhatsApp', () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain(CODE)
     click()
     expect(textOf(link().href)).toBe('Quero o plano A')
+  })
+
+  it.each([['recusada', null], ['só com parte da origem', 'B7K2M9PX4Q']])('origem trazida pela versão anterior: a referência %s é pedida de novo quando uma nova travessia termina', async (_caso, before) => {
+    // Estado gravado pela ZC-94 depois de uma travessia: comprovante da loja, o daqui e a visita da loja.
+    const em = Date.now() - 60_000
+    const visita = { id: 'visita-loja', em: new Date(em).toISOString(), pagina: '/', utm: { campaign: 'Loja' }, cliques: {} }
+    const exp = Date.now() + 86_400_000
+    localStorage.setItem('zaturno:origem:site-publico', JSON.stringify({ c: 'comprovante-loja', l: 'comprovante-1', m: 'm-loja', em, exp, k: JSON.stringify([false, { atribuicao: 1 }]), share: false, v: [{ s: '', t: em, d: visita }], o: ['comprovante-1'] }))
+    reference.code = before
+    native.replace.call(history, null, '', '/oferta')
+    await load()
+    expect(issued()).toHaveLength(1)
+    expect(issued()[0]!.body).toMatchObject({ atribuicao: { comprovante: 'comprovante-loja', visitas: [{ id: 'visita-loja' }] }, outrosComprovantes: ['comprovante-1'] })
+
+    reference.code = CODE
+    incoming = { comprovante: 'comprovante-loja', manifestacaoId: 'm-loja', manifestadaEm: new Date(em).toISOString(), expiraEm: new Date(exp).toISOString(), textos: { atribuicao: 1 }, visitas: [visita] }
+    native.replace.call(history, null, '', `/oferta?zt_origem=${'c'.repeat(48)}`)
+    await load()
+    await flush()
+    const [first, last] = [issued()[0]!, issued().at(-1)!]
+    expect(last.body!.solicitacao).not.toBe(first.body!.solicitacao)
+    click()
+    expect(textOf(link().href)).toBe(`Quero o plano A\n\nRef: ZT-${CODE}`)
   })
 
   it('botão acrescentado depois e botão por seletor também são preparados', async () => {

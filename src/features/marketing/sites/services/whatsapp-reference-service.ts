@@ -53,39 +53,49 @@ interface Prepared {
     expiraEm: Date
 }
 
+interface Proof {
+    comprovante: string
+    origem: WebAttribution
+}
+
 /**
- * A escolha feita no endereço que chama é obrigatória. Comprovante de outro endereço só acompanha, e só se a origem dele
- * chegou aqui por uma travessia concluída, com as mesmas finalidades.
+ * A escolha feita no endereço que chama é obrigatória. O comprovante de outro endereço só cobre visitas se a origem dele
+ * chegou aqui por uma travessia concluída. Sem esse registro (a travessia pode ser anterior à ZC-97), valem só as visitas
+ * posteriores à autorização daqui.
  */
-async function coveredBy(site: IMarketingSite, proofs: readonly { comprovante: string; origem: WebAttribution }[], endereco: string): Promise<boolean> {
-    const local = proofs.find((item) => proofAddress(site, item.comprovante) === endereco)?.origem
-    if (!local || !proofs.every((item) => sameChoice(item.origem, local))) return false
-    return hasCrossings(site.companyId, local.manifestacaoId, proofs.map((item) => item.origem.manifestacaoId).filter((id) => id !== local.manifestacaoId))
+async function coveredOrigin(site: IMarketingSite, [main, ...others]: readonly [Proof, ...Proof[]], visitas: ReferenceInput["atribuicao"]["visitas"], endereco: string, now: Date): Promise<WebAttribution | null> {
+    const proofs = [main, ...others]
+    const local = proofs.find((item) => proofAddress(site, item.comprovante) === endereco)
+    if (!local || !proofs.every((item) => sameChoice(item.origem, local.origem))) return null
+    const { manifestacaoId } = local.origem
+    const crossed = await hasCrossings(site.companyId, manifestacaoId, proofs.map((item) => item.origem.manifestacaoId).filter((id) => id !== manifestacaoId))
+    if (!crossed) return attributionFromProof(site, { comprovante: local.comprovante, visitas }, now)
+    const manifestadaEm = proofs.map((item) => item.origem.manifestadaEm).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!
+    return { ...main.origem, manifestadaEm }
 }
 
 /** A origem que a referência carrega, só com a autorização do endereço que chama e ao menos uma visita publicitária. */
 async function prepare(site: IMarketingSite, { atribuicao, outrosComprovantes }: ReferenceInput, endereco: string, policy: RetentionPolicy, now: Date): Promise<Prepared | null> {
     const proven = attributionFromProof(site, atribuicao, now)
     if (!proven) return null
-    const given = [{ comprovante: atribuicao.comprovante, origem: proven }]
+    const given: [Proof, ...Proof[]] = [{ comprovante: atribuicao.comprovante, origem: proven }]
     for (const comprovante of outrosComprovantes) {
         const origem = attributionFromProof(site, { comprovante, visitas: [] }, now)
         if (!origem) return null
         given.push({ comprovante, origem })
     }
-    if (!(await coveredBy(site, given, endereco))) return null
-    const permitted = await permittedOrigin(String(site.companyId), proven)
+    const covered = await coveredOrigin(site, given, atribuicao.visitas, endereco, now)
+    const permitted = covered && (await permittedOrigin(String(site.companyId), covered))
     const visitas = (permitted?.visitas ?? []).filter(isAdvertisingVisit).sort((a, b) => Date.parse(a.em) - Date.parse(b.em))
     const last = visitas.at(-1)
     if (!permitted || !last) return null
-    const proofs = given.map((item) => item.origem)
-    const manifestadaEm = proofs.map((item) => item.manifestadaEm).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!
     const visitaEm = new Date(last.em)
-    const limits = [now.getTime() + REFERENCE.validadeMs, newExpiry(policy, "validadeAutorizacao", new Date(manifestadaEm)).venceEm.getTime(), ...(["retencaoEvidencias", "retencaoJornada"] as const).map((field) => newExpiry(policy, field, visitaEm).venceEm.getTime())]
+    const limits = [now.getTime() + REFERENCE.validadeMs, newExpiry(policy, "validadeAutorizacao", new Date(permitted.manifestadaEm)).venceEm.getTime(), ...(["retencaoEvidencias", "retencaoJornada"] as const).map((field) => newExpiry(policy, field, visitaEm).venceEm.getTime())]
     const expiraEm = new Date(Math.min(...limits))
     if (expiraEm <= now) return null
     const visitaId = hashCredential(visitas.map((visit) => visit.id).join("."))
-    return { origin: { ...permitted, manifestadaEm, visitas }, manifestacoes: [...new Set(proofs.map((item) => item.manifestacaoId))], visitaEm, visitaId, expiraEm }
+    // Todas as escolhas envolvidas entram: revogar em qualquer endereço invalida a referência.
+    return { origin: { ...permitted, visitas }, manifestacoes: [...new Set(given.map((item) => item.origem.manifestacaoId))], visitaEm, visitaId, expiraEm }
 }
 
 const conflict = () => new DomainError(409, "Este identificador já foi usado em outra solicitação", "REFERENCE_CONFLICT")

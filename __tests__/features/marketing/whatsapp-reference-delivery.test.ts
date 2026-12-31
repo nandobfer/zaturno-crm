@@ -34,6 +34,8 @@ import { MarketingForm } from '@/lib/db/models/MarketingForm'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
+import { MarketingTransfer } from '@/lib/db/models/MarketingTransfer'
+import { MarketingWebManifestation } from '@/lib/db/models/MarketingWebManifestation'
 import { MarketingWhatsAppButton } from '@/lib/db/models/MarketingWhatsAppButton'
 import { MarketingWhatsAppReference } from '@/lib/db/models/MarketingWhatsAppReference'
 import { Message } from '@/lib/db/models/Message'
@@ -70,11 +72,11 @@ async function call(handler: unknown, body?: unknown, origin = SITE) {
 const session = async (origin = SITE) => (await call(getConfig, undefined, origin)).body.data.sessao as string
 const consent = async (origin = SITE, extra: Record<string, unknown> = {}) =>
   (await call(postConsent, { sessao: await session(origin), atribuicao: true, textos: { atribuicao: 1, compartilhamento: 1 }, referencia: 'cmp-1', ...extra }, origin)).body.data.comprovante as string
-const visit = (id = 'visita-01') => ({ id, em: new Date(Date.now() + 1).toISOString(), pagina: '/oferta', utm: { source: 'google', medium: 'cpc', campaign: 'verao' }, cliques: { gclid: 'clique-secreto' } })
-async function issue(options: { botao?: string; origin?: string; comprovante?: string; outros?: string[]; solicitacao?: string } = {}) {
+const visit = (id = 'visita-01', em = Date.now() + 1) => ({ id, em: new Date(em).toISOString(), pagina: '/oferta', utm: { source: 'google', medium: 'cpc', campaign: 'verao' }, cliques: { gclid: 'clique-secreto' } })
+async function issue(options: { botao?: string; origin?: string; comprovante?: string; outros?: string[]; solicitacao?: string; visitas?: Array<ReturnType<typeof visit>> } = {}) {
   const { botao = 'meta', origin = SITE, outros = [], solicitacao = 'a'.repeat(20) } = options
   const comprovante = options.comprovante ?? (await consent(origin))
-  const response = await call(postReference, { sessao: await session(origin), botao, solicitacao, atribuicao: { comprovante, visitas: [visit()] }, outrosComprovantes: outros }, origin)
+  const response = await call(postReference, { sessao: await session(origin), botao, solicitacao, atribuicao: { comprovante, visitas: options.visitas ?? [visit()] }, outrosComprovantes: outros }, origin)
   return { status: response.status, codigo: (response.body.data?.referencia ?? null) as string | null, comprovante }
 }
 
@@ -93,7 +95,7 @@ async function arriveMeta(text: string, options: { id?: string; referral?: Recor
 }
 async function arriveWeb(text: string, options: { id?: string; sender?: string } = {}) {
   const data = { key: { id: options.id ?? 'WEB1', remoteJid: `${CUSTOMER}@s.whatsapp.net`, fromMe: false }, message: { conversation: text }, messageTimestamp: Math.floor(Date.now() / 1000), pushName: 'Ana' }
-  const body = JSON.stringify({ event: 'messages.upsert', instance: 'zt_x', data, ...(options.sender ? { sender: `${options.sender}@s.whatsapp.net` } : {}) })
+  const body = JSON.stringify({ event: 'messages.upsert', instance: 'zt_x', data, ...(options.sender ? { sender: options.sender.includes('@') ? options.sender : `${options.sender}@s.whatsapp.net` } : {}) })
   const response = await postWeb(new NextRequest('https://crm.test/api/webhooks/whatsapp-web/x', { method: 'POST', body, headers: { 'x-zaturno-webhook-secret': 'segredo-web' } }), { params: Promise.resolve({ instanceId: String(webId) }) })
   expect(response.status).toBe(200)
   await drain()
@@ -150,15 +152,15 @@ describe('chegada pelo WhatsApp Web', () => {
     expect([rows(Conversation).length, rows(Lead).length, interactions().length, reference().estado]).toEqual([1, 0, 0, 'pendente'])
   })
 
-  it.each([['informado pelo evento', PHONE_B], ['só no cadastro', undefined]])('instância conectada a outro telefone (%s) não usa a referência; de volta ao da emissão, usa', async (_caso, sender) => {
+  // O cadastro ainda mostra o telefone da emissão nos três casos: ele só muda quando a atualização da conexão chega.
+  it.each([['de outro telefone', PHONE_B], ['sem informar o telefone', undefined], ['com identificador que não é telefone', '123456@lid']])('evento %s não usa a referência; o do telefone da emissão usa', async (_caso, sender) => {
     const { codigo } = await issue({ botao: 'web' })
-    instance().numero = PHONE_B
+    expect(instance().numero).toBe(PHONE_A)
     await arriveWeb(textWith(codigo), { sender })
     expect(rows(Message)[0]).toMatchObject({ conteudo: { texto: 'Quero um orçamento' }, encaminhamento: 'feito' })
     expect([interactions().length, reference().estado]).toEqual([0, 'pendente'])
     // O mesmo celular, sem o nono dígito.
-    instance().numero = '554599887766'
-    await arriveWeb(textWith(codigo), { id: 'WEB2' })
+    await arriveWeb(textWith(codigo), { id: 'WEB2', sender: '554599887766' })
     expect([interactions().length, reference().estado]).toEqual([1, 'usada'])
   })
 })
@@ -211,19 +213,25 @@ describe('chegada pela Meta', () => {
 })
 
 describe('emissão pela rota pública', () => {
-  it('comprovante de outro endereço não basta, sozinho nem ao lado de uma autorização daqui sem travessia', async () => {
+  it('comprovante de outro endereço não cobre visitas, sozinho nem ao lado de uma autorização daqui sem travessia', async () => {
     const fromShop = await consent(SHOP)
     expect(await issue({ comprovante: fromShop })).toMatchObject({ status: 200, codigo: null })
-    const local = await consent()
-    expect((await issue({ comprovante: fromShop, outros: [local] })).codigo).toBeNull()
-    expect((await issue({ comprovante: local, outros: [fromShop] })).codigo).toBeNull()
+    const { visitas, local } = await visitThenConsent()
+    expect((await issue({ comprovante: fromShop, outros: [local], visitas })).codigo).toBeNull()
+    expect((await issue({ comprovante: local, outros: [fromShop], visitas })).codigo).toBeNull()
     expect(rows(MarketingWhatsAppReference)).toHaveLength(0)
   })
 
+  /** Visita à loja anterior à autorização dada neste endereço. */
+  async function visitThenConsent() {
+    const visitas = [visit('visita-loja', Date.now())]
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return { visitas, local: await consent() }
+  }
+
   /** Sai da loja com a origem e chega ao site, como o script faz. */
-  async function cross(fromShop: string, local: string) {
-    const codigo = 'c'.repeat(48)
-    await call(postTransfer, { sessao: await session(SHOP), codigo, destino: SITE, expiraEm: new Date(Date.now() + DAY).toISOString(), atribuicao: { comprovante: fromShop, visitas: [visit()] } }, SHOP)
+  async function cross(fromShop: string, local: string, visitas = [visit()], codigo = 'c'.repeat(48)) {
+    await call(postTransfer, { sessao: await session(SHOP), codigo, destino: SITE, expiraEm: new Date(Date.now() + DAY).toISOString(), atribuicao: { comprovante: fromShop, visitas } }, SHOP)
     return (await call(postRedeem, { sessao: await session(), codigo, comprovante: local })).body.data.origem
   }
 
@@ -231,10 +239,50 @@ describe('emissão pela rota pública', () => {
     const [fromShop, local] = [await consent(SHOP), await consent()]
     expect(await cross(fromShop, local)).toMatchObject({ comprovante: fromShop })
     expect((await issue({ comprovante: fromShop, outros: [local] })).codigo).toEqual(expect.any(String))
-    // A travessia vale para quem recebeu, não para quem enviou.
-    expect((await issue({ comprovante: fromShop, outros: [local], origin: SHOP, solicitacao: 'b'.repeat(20) })).codigo).toBeNull()
     await call(postRevoke, { comprovante: local })
     expect(reference()).toMatchObject({ estado: 'revogada', dados: null })
+  })
+
+  describe('travessia concluída pela versão anterior (ZC-94), sem registro no servidor', () => {
+    /** Como a ZC-94 deixou: o navegador com os dois comprovantes e as visitas, o servidor sem a transferência nem a travessia. */
+    async function legacy() {
+      const fromShop = await consent(SHOP)
+      const { visitas, local } = await visitThenConsent()
+      expect(await cross(fromShop, local, visitas)).toMatchObject({ comprovante: fromShop })
+      await call(postRedeem, { sessao: await session(), codigo: 'c'.repeat(48), comprovante: local, aplicada: true })
+      for (const row of rows(MarketingWebManifestation)) delete row.travessias
+      expect(rows(MarketingTransfer)).toHaveLength(0)
+      return { fromShop, local, visitas }
+    }
+
+    it('identifica a campanha coberta pela autorização daqui e deixa de fora a anterior a ela', async () => {
+      const { fromShop, local, visitas } = await legacy()
+      expect((await issue({ comprovante: fromShop, outros: [local], visitas })).codigo).toBeNull()
+      const { codigo } = await issue({ comprovante: fromShop, outros: [local], visitas: [...visitas, visit('visita-daqui')] })
+      await arriveMeta(textWith(codigo))
+      expect(interactions().map((item) => (item.web as { visitaId: string }).visitaId)).toEqual(['visita-daqui'])
+      // A escolha da loja continua valendo para revogar.
+      await call(postRevoke, { comprovante: fromShop })
+      expect(interactions().filter((item) => !item.bloqueadaEm)).toHaveLength(0)
+    })
+
+    it('uma nova travessia recupera a campanha da loja', async () => {
+      const { fromShop, local, visitas } = await legacy()
+      expect(await cross(fromShop, local, visitas, 'd'.repeat(48))).toMatchObject({ comprovante: fromShop })
+      const { codigo } = await issue({ comprovante: fromShop, outros: [local], visitas })
+      await arriveMeta(textWith(codigo))
+      expect(interactions().map((item) => (item.web as { visitaId: string }).visitaId)).toEqual(['visita-loja'])
+    })
+  })
+
+  it('a travessia vale para quem recebeu, não para quem enviou', async () => {
+    const local = await consent()
+    const visitas = [visit('visita-daqui', Date.now())]
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const fromShop = await consent(SHOP)
+    expect(await cross(fromShop, local)).toMatchObject({ comprovante: fromShop })
+    expect((await issue({ comprovante: local, outros: [fromShop], visitas, origin: SHOP })).codigo).toBeNull()
+    expect((await issue({ comprovante: local, outros: [fromShop], visitas })).codigo).toEqual(expect.any(String))
   })
 
   it('escolhas diferentes nos dois endereços não se somam', async () => {

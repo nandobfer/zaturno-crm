@@ -61,6 +61,8 @@
     var waiting = []
     var refBusy = {}
     var refNone = {}
+    /* Muda a cada travessia concluída: a cobertura das mesmas visitas pode ter mudado. */
+    var refSeq = 0
     var watching = null
     var foundButtons = {}
     var memory = {}
@@ -341,6 +343,7 @@
         var others = own.o || []
         if (newer.m !== older.m && others.indexOf(newer.c) < 0) others = others.concat(newer.c)
         write("localStorage", STORE_KEY, { c: older.c, l: own.l, m: older.m, em: older.em, exp: older.exp, k: own.k, share: own.share, v: visits, o: others })
+        renewRefs()
     }
     /* Devolve o endereço com o código, só para outro endereço autorizado deste site e com origem a levar. */
     function handoff(url) {
@@ -395,6 +398,12 @@
         if (value) all[slot] = value
         write("localStorage", REF_KEY, Object.keys(all).length ? all : null)
     }
+    function renewRefs() {
+        refSeq++
+        refNone = {}
+        refBusy = {}
+        if (read("localStorage", REF_KEY)) write("localStorage", REF_KEY, null)
+    }
     function requestRef(button) {
         var slot = refSlot(button)
         if (!slot || refNone[slot] || refBusy[slot] > Date.now()) return
@@ -403,6 +412,7 @@
         /* O pedido guarda o próprio identificador: repetir depois de uma falha devolve a mesma referência. */
         var id = (saved && saved.s) || newId()
         if (!saved) saveRef(button, slot, { s: id })
+        var seq = refSeq
         refBusy[slot] = Date.now() + REF_RETRY_MS
         postWithSession("/whatsapp/referencias", function (sessao) {
             var pack = attribution()
@@ -415,8 +425,8 @@
                 return response.ok ? response.json() : { data: { referencia: null } }
             })
             .then(function (result) {
-                /* Revogado ou com visita nova enquanto a resposta chegava. */
-                if (!result || refSlot(button) !== slot) return
+                /* Revogado, com visita nova ou com travessia concluída enquanto a resposta chegava. */
+                if (!result || seq !== refSeq || refSlot(button) !== slot) return
                 if (!result.data.referencia) {
                     refNone[slot] = true
                     return saveRef(button, slot, null)

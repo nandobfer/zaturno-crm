@@ -91,7 +91,7 @@ Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: Z
 
 **Emissão** (`marketing_whatsapp_references`):
 - 10 caracteres em Base32 sem I, L, O e U, sempre com letra e número. O banco guarda só a impressão (HMAC por empresa); as visitas ficam cifradas.
-- Exige a autorização dada no endereço que chama. Comprovante de outro endereço do site só acompanha se a origem dele chegou por uma travessia concluída (`marketing_web_manifestations.travessias`) e com as mesmas finalidades.
+- Exige a autorização dada no endereço que chama. Comprovante de outro endereço do site só cobre visitas se a origem dele chegou por uma travessia concluída (`marketing_web_manifestations.travessias`) e com as mesmas finalidades. Sem esse registro (travessia concluída antes da ZC-97, que não o gravava), valem só as visitas posteriores à autorização daqui; as anteriores voltam a valer com uma nova travessia, depois da qual o script pede outra referência.
 - Vale até 24 horas, limitada também pela autorização e pelos prazos da política, para uma mensagem e para o número da emissão.
 - Repetir a `solicitacao` devolve o mesmo código; com outro botão ou outra visita, 409. A contagem do botão é gravada na mesma transação.
 - Limites em `REFERENCE_LIMITS`: por tráfego, site, empresa e geral.
@@ -99,7 +99,7 @@ Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: Z
 **Na mensagem recebida**:
 1. `separateReference` tira a linha da referência nos dois canais, antes de gravar: conversa, prévia, descadastro, campanhas e agentes só veem o texto da pessoa. Vale também para histórico e ecos, que nunca associam. Mensagem só com a referência vira "Contato pelo site".
 2. A mensagem guarda só a impressão (`marketing.referencia`). O reconhecimento é exato; com duas referências diferentes, nenhuma é escolhida.
-3. `settleOrigin` chama `redeemReference` depois da origem nativa, com a oportunidade já resolvida. Numa transação: confere prazo pela chegada da mensagem, número, telefone que recebeu (a instância de WhatsApp Web pode trocar de telefone), site, botão e descadastro do contato ou do cliente, consome a referência, grava a autorização e as visitas.
+3. `settleOrigin` chama `redeemReference` depois da origem nativa, com a oportunidade já resolvida. Numa transação: confere prazo pela chegada da mensagem, número, telefone que recebeu (no WhatsApp Web, o `sender` do evento: a instância pode trocar de telefone antes de o cadastro saber; sem ele, a conversa segue sem a origem), site, botão e descadastro do contato ou do cliente, consome a referência, grava a autorização e as visitas.
 4. Recusa definitiva (`inelegivel`, `invalida`, `ambigua`, `vencida`, `utilizada`, `bloqueada`, `destino_divergente`) não consome a referência nem atrapalha o atendimento. Falha temporária é retomada pela rotina `marketing-retencao`.
 
 **Jornada**: canal "WhatsApp via site", classe `campanha_site`. Anúncio de WhatsApp confirmado pela Meta continua sendo a aquisição, e a visita entra como interação posterior. Visita já registrada por formulário não se repete: só ganha o vínculo (`vinculo`). Sem referência, a tela diz que não há evidência, nunca que a pessoa não veio do site.

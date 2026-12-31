@@ -81,14 +81,14 @@ export async function unmarkSeen(id: string): Promise<void> {
     await WhatsAppWebSeenEvent.deleteOne({ _id: id })
 }
 
-/** Alvo de recebimento da instância (mesmo fluxo da Meta, sem janela de 24 h). `sender` = telefone conectado, segundo o evento. */
+/** Alvo de recebimento da instância (mesmo fluxo da Meta, sem janela de 24 h). `sender` = telefone conectado, segundo o evento: o do cadastro não serve, porque pode ainda ser o anterior. */
 export function webInboundTarget(instance: IWhatsAppWebInstance, celular: string, sender?: string | null): InboundTarget {
     return {
         companyId: instance.companyId,
         numberId: instance._id,
         canal: "web",
         channelRef: `web:${String(instance._id)}`,
-        telefone: sender && isPersonJid(sender) ? jidNumber(sender) : (instance.numero ?? null),
+        telefone: sender && isPersonJid(sender) ? jidNumber(sender) : null,
         confirmacaoLeitura: instance.confirmacaoLeitura ?? "nao_enviar",
         markRead: async (channelMessageId) => {
             await markWebMessageRead(instance, celular, channelMessageId, instance.digitando === true)

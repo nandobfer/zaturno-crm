@@ -73,7 +73,7 @@ export interface InboundTarget {
     canal: WhatsAppChannel
     /** Referência do canal gravada no roteamento (Phone number ID da Meta; `web:{id}` no WhatsApp Web). */
     channelRef: string
-    /** WhatsApp Web: telefone conectado que recebeu. A instância continua a mesma quando troca de telefone. */
+    /** WhatsApp Web: telefone que recebeu, só quando o evento informa. A instância continua a mesma quando troca de telefone. */
     telefone?: string | null
     confirmacaoLeitura: ReadReceiptMode
     /** Confirma a leitura (com "Digitando", quando ligado) pelo canal do número. */
