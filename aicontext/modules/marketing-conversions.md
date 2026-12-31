@@ -45,7 +45,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 - Contato e origem só ficam na ocorrência com a atribuição autorizada. Encerrar uma autorização bloqueia as ocorrências que a usaram.
 - Eliminar os dados de Marketing do contato apaga ocorrências, revisões, processamentos e tentativas e tira da fila os fatos pendentes, pelo lead gravado em cada fato (o compromisso pode já ter mudado de lead); lead, cotação e compromisso ficam. A data do marco no compromisso (`marketing.validoEm`) vira `null`, mesmo com a fila vazia.
-- Ocorrências, revisões e a data do marco no compromisso seguem o prazo da **Jornada**; tentativas, o de **Evidências**. A leitura esconde o vencido antes da limpeza (`marketing-retencao`).
+- Ocorrências, revisões e a data do marco no compromisso seguem o prazo da **Jornada** e entram na estimativa de impacto da redução; tentativas, o de **Evidências**. A leitura esconde o vencido antes da limpeza (`marketing-retencao`).
 
 ## Permissões
 
@@ -55,7 +55,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 - Configurações › Marketing › Conversões (`/{empresa}/configuracoes/marketing/conversoes`): eventos, sugestões, histórico de versões e simulação.
 - Bloco **Conversões** em "Origem e jornada", na ficha e no lead sem cliente.
-- `/api/{slug}/marketing/events` (`options`, `{eventId}`, `{eventId}/versions`) e `/api/{slug}/leads/{id}/marketing/conversions` (`{conversionId}`, `simulate`). `simulate` lê os registros reais, resolve a data do fato, a versão e a desativação como a rotina e não grava nada. A data do compromisso é a do vínculo atual com o lead e o tipo (`Appointment.marketing.validoEm`); eliminada ou vencida (`null`), a prévia não acha o fato, e só o compromisso que nunca teve o campo usa a data de criação.
+- `/api/{slug}/marketing/events` (`options`, `{eventId}`, `{eventId}/versions`) e `/api/{slug}/leads/{id}/marketing/conversions` (`{conversionId}`, `simulate`). `simulate` lê os registros reais, resolve a data do fato, a versão e a desativação como a rotina e não grava nada. A data do compromisso é a do vínculo atual com o lead e o tipo (`Appointment.marketing.validoEm`); eliminada ou vencida (`null`), a prévia não acha o fato, e só o compromisso que nunca teve o campo usa a data de criação, sujeita ao mesmo prazo.
 - MCP e Assistente: `marketing_eventos_listar|opcoes`, `marketing_evento_ler|versoes|criar|alterar`, `marketing_conversoes_listar`, `marketing_conversao_ler|simular`. Criar e alterar pedem confirmação.
 - Tempo real: `marketing-updated` (configuração) e `lead-updated` com `marketing: true` (conversões).
 

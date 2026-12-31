@@ -10,7 +10,7 @@ import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversion
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import { Message } from "@/lib/db/models/Message"
 import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
-import type { Impediment } from "../constants"
+import { APPOINTMENT_MARK_PATH, type Impediment } from "../constants"
 import { QUEUE_WRITE } from "./queue"
 
 /** Efeitos da privacidade nas conversões (ZC-95), sempre na transação de quem encerra ou elimina. */
@@ -61,11 +61,8 @@ export async function deleteConversions(ids: readonly Types.ObjectId[], session?
     return (await MarketingConversion.deleteMany({ _id: { $in: [...ids] } }, { session })).deletedCount
 }
 
-/** Data do marco no compromisso, vencida pelo prazo da jornada. */
-export const expiredAppointmentMark = (policy: RetentionPolicy, now: Date) => expiredByDate(policy, "retencaoJornada", "marketing.validoEm", now)
-
 export async function clearExpiredAppointmentMarks(policy: RetentionPolicy, now: Date): Promise<void> {
-    await Appointment.updateMany(expiredAppointmentMark(policy, now), { $set: { "marketing.validoEm": null } }, QUEUE_WRITE)
+    await Appointment.updateMany(expiredByDate(policy, "retencaoJornada", APPOINTMENT_MARK_PATH, now), { $set: { [APPOINTMENT_MARK_PATH]: null } }, QUEUE_WRITE)
 }
 
 /** Vale o lead gravado em cada fato: o compromisso pode já ter mudado de lead. Os fatos de outros leads continuam na fila. */

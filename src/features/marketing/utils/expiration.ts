@@ -107,15 +107,30 @@ export function expiredCondition(policy: RetentionPolicy, field: RetentionField,
     }
 }
 
-/** `expiredCondition` para quem guarda só o marco: vale o prazo em vigor na data dele e as reduções posteriores. */
-export function expiredByDate(policy: RetentionPolicy, field: RetentionField, path: string, now: Date): Record<string, unknown> {
+/** Para quem guarda só o marco: em cada período da política, o prazo de quem nasceu nele, já com as reduções posteriores. */
+function datePeriods(policy: RetentionPolicy, field: RetentionField): Array<{ dias: number; de: Date | null; ate: Date | null }> {
     const reductions = reductionsOf(policy, field)
     const periods = [{ versao: 0, prazos: DEFAULT_RETENTION_TERMS, em: null }, ...policy.revisoes]
-    return {
-        $or: periods.map(({ versao, prazos, em }, index) => {
-            const dias = Math.min(prazos[field], ...reductions.filter((reduction) => reduction.versao > versao).map((reduction) => reduction.dias))
-            const next = periods[index + 1]?.em
-            return { [path]: { $type: "date", $lte: addDays(now, -dias), ...(em ? { $gte: em } : {}), ...(next ? { $lt: next } : {}) } }
-        }),
-    }
+    return periods.map(({ versao, prazos, em }, index) => ({
+        dias: Math.min(prazos[field], ...reductions.filter((reduction) => reduction.versao > versao).map((reduction) => reduction.dias)),
+        de: em,
+        ate: periods[index + 1]?.em ?? null,
+    }))
+}
+
+const inPeriod = ({ de, ate }: { de: Date | null; ate: Date | null }) => ({ $type: "date", ...(de ? { $gte: de } : {}), ...(ate ? { $lt: ate } : {}) })
+
+export function isExpiredByDate(policy: RetentionPolicy, field: RetentionField, marco: Date, now: Date): boolean {
+    return datePeriods(policy, field).some(({ dias, de, ate }) => (!de || marco >= de) && (!ate || marco < ate) && marco <= addDays(now, -dias))
+}
+
+/** Condição de Mongo equivalente a `isExpiredByDate`. */
+export function expiredByDate(policy: RetentionPolicy, field: RetentionField, path: string, now: Date): Record<string, unknown> {
+    return { $or: datePeriods(policy, field).map((period) => ({ [path]: { ...inPeriod(period), $lte: addDays(now, -period.dias) } })) }
+}
+
+/** Marcos ainda válidos que uma redução para `dias` encurta. Só para redução: o período atual sempre tem prazo maior. */
+export function shortenedByDate(policy: RetentionPolicy, field: RetentionField, path: string, dias: number, now: Date): Record<string, unknown> {
+    const longer = datePeriods(policy, field).filter((period) => period.dias > dias)
+    return { $or: longer.map((period) => ({ [path]: { ...inPeriod(period), $gt: addDays(now, -period.dias) } })) }
 }

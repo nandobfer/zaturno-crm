@@ -1,6 +1,7 @@
 import { createHash } from "crypto"
 import type { Model } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { Appointment } from "@/lib/db/models/Appointment"
 import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/lib/db/models/MarketingPolicy"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
@@ -15,9 +16,10 @@ import { recordAudit } from "@/lib/audit/record"
 import { logger } from "@/lib/logger"
 import { integrationChannel, publishToChannels } from "@/lib/pusher/channels"
 import { DEFAULT_RETENTION_TERMS, MARKETING_UPDATED_EVENT, RETENTION_FIELDS, type RetentionField, type RetentionTerms } from "../constants"
+import { APPOINTMENT_MARK_PATH } from "../conversions/constants"
 import type { PolicyUpdateInput } from "../schemas"
 import type { MarketingPolicyDto, MarketingPolicyImpactDto } from "../types"
-import { activeConditions, addDays, changedFields, FACTORY_POLICY, reducedFields, type ExpiryPaths, type RetentionPolicy } from "../utils/expiration"
+import { activeConditions, addDays, changedFields, FACTORY_POLICY, reducedFields, shortenedByDate, type ExpiryPaths, type RetentionPolicy } from "../utils/expiration"
 import { publishMarketingUpdated } from "./events"
 
 /**
@@ -91,6 +93,12 @@ export function confirmationOf(versao: number, prazos: RetentionTerms): string {
 
 const stalePolicy = () => new DomainError(409, "A política foi alterada por outra pessoa. Confira os prazos atuais e tente de novo.", "MARKETING_POLICY_CONFLICT")
 
+/** Marcos de compromisso que a redução encurta: `[afetados, vencidos]`, pela mesma regra da prévia e da limpeza. */
+function appointmentMarkImpact(policy: RetentionPolicy, field: RetentionField, days: number, now: Date): Promise<[number, number]> {
+    const shortened = shortenedByDate(policy, field, APPOINTMENT_MARK_PATH, days, now)
+    return Promise.all([Appointment.countDocuments(shortened), Appointment.countDocuments({ $and: [shortened, { [APPOINTMENT_MARK_PATH]: { $lte: addDays(now, -days) } }] })])
+}
+
 export async function previewPolicy(versao: number, prazos: RetentionTerms, now = new Date()): Promise<MarketingPolicyImpactDto> {
     const policy = await getRetentionPolicy()
     if (policy.versao !== versao) throw stalePolicy()
@@ -101,8 +109,8 @@ export async function previewPolicy(versao: number, prazos: RetentionTerms, now 
             if (!base.reducao) return { ...base, afetados: 0, vencidos: 0 }
             try {
                 const days = prazos[campo]
-                const counts = await Promise.all(
-                    retentionTargets(campo).map(async ({ model, paths, where }) => {
+                const counts = await Promise.all([
+                    ...retentionTargets(campo).map(async ({ model, paths, where }) => {
                         const active = { $and: [where, ...activeConditions(policy, campo, paths, now)] }
                         // Afetado = o vencimento constituído passa do novo prazo contado do marco original.
                         const sooner = { $expr: { $gt: [`$${paths.venceEm}`, { $add: [`$${paths.marco}`, days * 86_400_000] }] } }
@@ -111,7 +119,8 @@ export async function previewPolicy(versao: number, prazos: RetentionTerms, now 
                             model.countDocuments({ $and: [active, { [paths.marco]: { $lte: addDays(now, -days) } }] } as never),
                         ])
                     }),
-                )
+                    ...(campo === "retencaoJornada" ? [appointmentMarkImpact(policy, campo, days, now)] : []),
+                ])
                 return { ...base, afetados: counts.reduce((sum, [affected]) => sum + affected, 0), vencidos: counts.reduce((sum, [, expired]) => sum + expired, 0) }
             } catch (error) {
                 logger.warn({ err: error, campo }, "[marketing] Falha ao estimar o impacto da redução de prazo")

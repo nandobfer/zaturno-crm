@@ -66,7 +66,7 @@ import { mergeConversions } from '@/features/marketing/conversions/services/occu
 import { MARKETING_POLICY_ID, MarketingPolicy } from '@/lib/db/models/MarketingPolicy'
 import { claimNext, LostReservation } from '@/features/marketing/conversions/services/queue'
 import { endAuthorizations } from '@/features/marketing/services/consent-service'
-import { getRetentionPolicy } from '@/features/marketing/services/policy-service'
+import { getRetentionPolicy, previewPolicy } from '@/features/marketing/services/policy-service'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import { runMarketingRoutine } from '@/features/marketing/services/retention-service'
 
@@ -363,13 +363,23 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
       return leadId
     }
     const [old, recent] = [await seed(40), await seed(20)]
+    // Compromisso anterior às conversões, ainda mais antigo, do mesmo lead: não pode tomar o lugar do vencido.
+    const legacy = (leadId: Types.ObjectId, days: number) => Appointment.collection.insertOne({ companyId, leadId, tipo: 'reuniao', status: 'agendado', createdAt: ago(days) } as never)
+    await legacy(old, 60)
+    const onlyLegacy = await seedLead()
+    await legacy(onlyLegacy, 10)
     const fact = async (leadId: Types.ObjectId) => (await simulateLeadConversion(ctxOf(), String(leadId), String(definitionId))).fato
     expect(await fact(old)).not.toBeNull()
     const prazos = { ...(await getRetentionPolicy()).prazos, retencaoJornada: 30 }
+    // Nenhuma ocorrência gravada: a estimativa vem só dos marcos de compromisso.
+    expect(await MarketingConversion.countDocuments({})).toBe(0)
+    expect((await previewPolicy(0, prazos)).itens).toMatchObject([{ campo: 'retencaoJornada', reducao: true, afetados: 2, vencidos: 1 }])
     await MarketingPolicy.collection.insertOne({ _id: MARKETING_POLICY_ID, versao: 1, prazos, revisoes: [{ versao: 1, prazos, em: ago(1), por: 'a' }], aplicadaVersao: 0 } as never)
-    expect([await fact(old), await fact(recent)]).toMatchObject([null, {}])
+    expect([await fact(old), await fact(recent), await fact(onlyLegacy)]).toMatchObject([null, {}, {}])
+    // O que já venceu não conta de novo numa segunda redução.
+    expect((await previewPolicy(1, { ...prazos, retencaoJornada: 15 })).itens).toMatchObject([{ afetados: 1, vencidos: 1 }])
     await runMarketingRoutine()
-    expect((await Appointment.findOne({ leadId: old }).lean())!.marketing!.validoEm).toBeNull()
+    expect((await Appointment.findOne({ leadId: old, marketing: { $exists: true } }).lean())!.marketing!.validoEm).toBeNull()
     expect((await Appointment.findOne({ leadId: recent }).lean())!.marketing!.validoEm).toBeInstanceOf(Date)
     expect(await fact(old)).toBeNull()
   })

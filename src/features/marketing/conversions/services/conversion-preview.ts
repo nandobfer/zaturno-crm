@@ -7,7 +7,7 @@ import { Quote, type IQuote } from "@/lib/db/models/Quote"
 import type { CompanyContext } from "@/lib/auth/context"
 import { SALE_STAGE } from "@/features/funnel/board"
 import { getRetentionPolicy } from "../../services/policy-service"
-import type { RetentionPolicy } from "../../utils/expiration"
+import { isExpiredByDate, type RetentionPolicy } from "../../utils/expiration"
 import { CONVERSION_CURRENCY, type Impediment } from "../constants"
 import type { ConversionSimulationDto } from "../types"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
@@ -15,7 +15,6 @@ import { matchingVersions } from "../utils/event-matching"
 import { factOrigin, ruleSummary } from "../utils/rule-summary"
 import { marketingAvailability } from "./availability"
 import { assessEligibility, loadLeadSignals } from "./conversion-eligibility"
-import { expiredAppointmentMark } from "./conversion-privacy"
 import { impedimentDtos, interactionLabel, money, openLead, type CommercialAccess } from "./conversion-query"
 import { isAnyEventActive } from "./event-activity"
 import { findDefinition } from "./event-definition-service"
@@ -44,10 +43,11 @@ async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEv
     }
     if (acontecimento === "compromisso") {
         if (!agenda) return null
-        // Marco eliminado ou vencido não é refeito pela data de criação; ela só vale para o compromisso que nunca teve marco.
-        const retained = { $nor: [{ "marketing.validoEm": { $type: "null" } }, expiredAppointmentMark(policy, now)] }
-        const item = (await Appointment.findOne({ $and: [agenda, retained, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment | null
-        return item && { ocorridaEm: item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp(), caminho: "agenda", appointmentId: item._id, ...none }
+        // Marco eliminado não é refeito: a data de criação só vale para o compromisso que nunca teve marco. O prazo vale para as duas.
+        const items = (await Appointment.find({ $and: [agenda, { "marketing.validoEm": { $not: { $type: "null" } } }, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment[]
+        const dated = items.map((item) => ({ ocorridaEm: item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp(), appointmentId: item._id }))
+        const found = dated.find(({ ocorridaEm }) => !isExpiredByDate(policy, "retencaoJornada", ocorridaEm, now))
+        return found ? { ...found, caminho: "agenda", ...none } : null
     }
     if (acontecimento === "primeira_cotacao") {
         const quote = (await Quote.findOne({ companyId, leadId: { $in: leadIds } }).sort({ createdAt: 1, _id: 1 }).lean()) as IQuote | null

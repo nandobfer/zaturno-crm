@@ -114,3 +114,6 @@ export const PROCESSING = {
     esperaMaximaMs: 60 * 60_000,
     maxTentativas: 20,
 } as const
+
+/** Data do marco no compromisso: segue o prazo da jornada, contado dela mesma. */
+export const APPOINTMENT_MARK_PATH = "marketing.validoEm"
