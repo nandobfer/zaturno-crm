@@ -16,7 +16,8 @@ import { isTranscribableAudio } from "@/features/conversations/utils/transcripti
 import { WINDOW_MS } from "@/features/conversations/utils/window"
 import { detectOptOut } from "@/features/conversations/utils/opt-out"
 import { incrementUnread, publishConversationUpdated, publishToConversation, recordConversationEvent } from "@/features/conversations/services/conversation-events"
-import { onInboundMessage } from "@/features/funnel/services/lead-automation"
+import { prepareInboundMarketing } from "@/features/marketing/services/attribution-service"
+import { settleOpportunity, settleOrigin } from "@/features/marketing/services/recovery-service"
 import { startCampaignReservation } from "@/features/conversations/services/campaign-reservation"
 import { advanceRouting, applyInboundOptOut, releaseRoutingClaim, attributeInboundReply, newRoutingClaim, PENDING_ROUTING_STAGES, resumeInboundRouting, routeAndSettle } from "./inbound-routing"
 import { priceContextFor } from "../services/opt-out-service"
@@ -75,6 +76,11 @@ export interface InboundTarget {
     /** Confirma a leitura (com "Digitando", quando ligado) pelo canal do número. */
     markRead: (channelMessageId: string) => Promise<void>
     criaLeads: boolean
+    /** ZC-93: o número atende mais de uma empresa (a origem não confirma a anunciante). */
+    numeroCompartilhado?: boolean
+    /** Conta do WhatsApp (WABA) que recebeu, informada pelo evento, e a do cadastro do número; só na Meta. */
+    wabaId?: string | null
+    wabaCadastrada?: string | null
     /** Baixar a mídia recebida para o storage na chegada (`false` = só referência, baixada ao abrir). */
     downloadMedia: boolean
 }
@@ -94,9 +100,14 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
     if (await Message.exists({ companyId: target.companyId, canalMessageId: inbound.channelMessageId })) {
         // Reentrega de mensagem com o encaminhamento por terminar (ZC-90): retoma da etapa gravada, sem gravar outra.
         const pending = (await Message.findOne({ companyId: target.companyId, canalMessageId: inbound.channelMessageId, encaminhamento: { $in: [...PENDING_ROUTING_STAGES] } }).lean()) as IMessage | null
-        if (!pending) return "duplicada"
-        await resumeInboundRouting(pending)
-        return "processada"
+        if (pending) {
+            await resumeInboundRouting(pending)
+            return "processada"
+        }
+        // Só a origem publicitária ficou por terminar (ZC-93): o encaminhamento já tem destino e não se repete.
+        const origin = (await Message.findOne({ companyId: target.companyId, canalMessageId: inbound.channelMessageId, "marketing.estado": "pendente", "marketing.resolvida": true }).select("_id companyId").lean()) as IMessage | null
+        if (origin) await settleOrigin(origin._id, target.companyId)
+        return "duplicada"
     }
     const celular = canonicalizeChannelNumber(onlyDigits(sender.from))
     const route = await routeInboundInCompany({ companyId: target.companyId, celular, displayName: sender.displayName, phoneNumberId: target.channelRef, whatsappNumberId: target.numberId })
@@ -112,6 +123,21 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
         const transcricao = await initialTranscription()
         if (transcricao) conteudo.midia.transcricao = transcricao
     }
+
+    // ZC-93: o que esta empresa pode guardar da origem é decidido antes da gravação; o resto é descartado aqui.
+    const marketing = target.criaLeads
+        ? await prepareInboundMarketing({
+              companyId,
+              contactId: contact._id,
+              canal: target.canal,
+              referral: inbound.referral ?? null,
+              occurredAt: inbound.receivedAt,
+              compartilhado: Boolean(target.numeroCompartilhado),
+              wabaId: target.wabaId ?? null,
+              wabaCadastrada: target.wabaCadastrada ?? null,
+              phoneNumberId: target.channelRef,
+          })
+        : null
 
     const claim = newRoutingClaim()
     let message: IMessage
@@ -133,6 +159,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
                 // ZC-90: etapas do encaminhamento, com a reserva desta entrega (expira se ela cair no meio).
                 encaminhamento: "descadastro",
                 encaminhamentoReserva: claim,
+                ...(marketing ? { marketing } : {}),
             })
         ).toObject() as IMessage
     } catch (error) {
@@ -170,11 +197,9 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
 
         // Descadastro/consentimento ANTES de qualquer outra regra.
         kind = detectOptOut(inbound.optOutText, { priceContext: await priceContextFor(conversation, contact.clientId ?? null) })
-        if (kind) {
-            await applyInboundOptOut(companyId, conversation, contact, message._id, kind, celular)
-        } else if (target.criaLeads) {
-            await onInboundMessage(companyId, contact, inbound.receivedAt)
-        }
+        if (kind) await applyInboundOptOut(companyId, conversation, contact, message._id, kind, celular)
+        // A oportunidade é gravada na mensagem antes de a etapa avançar: a retomada usa a mesma, sem criar outra (ZC-93).
+        await settleOpportunity(message, contact, { skip: Boolean(kind) })
         // Etapas do encaminhamento (ZC-90), com a reserva desta entrega: descadastro concluído → resposta ligada à campanha
         // ANTES do encaminhamento (o agente abre o atendimento com a campanha dela) → agente ou carteira. O que falhar fica
         // pendente e a rotina `atendimento-encaminhamento-pendente` (ou a reentrega) retoma da etapa gravada.
@@ -188,6 +213,8 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
         await releaseRoutingClaim(message, claim.token).catch(() => undefined)
         throw error
     }
+
+    if (marketing && !kind) await settleOrigin(message._id, target.companyId)
 
     const download = conteudo.midia?.status === "pendente" && target.downloadMedia
     const readNow = target.confirmacaoLeitura === "ao_receber"
@@ -206,7 +233,7 @@ export async function deliverInbound(target: InboundTarget, sender: InboundSende
     return "processada"
 }
 
-function metaTarget(companyId: Types.ObjectId, number: IWhatsAppNumber, mediaMode: string): InboundTarget {
+function metaTarget(companyId: Types.ObjectId, number: IWhatsAppNumber, mediaMode: string, numeroCompartilhado: boolean, wabaId: string | null): InboundTarget {
     const credentials = credentialsOf(number)
     return {
         companyId,
@@ -218,6 +245,9 @@ function metaTarget(companyId: Types.ObjectId, number: IWhatsAppNumber, mediaMod
             if (credentials) await markMessageRead(credentials, channelMessageId, number.digitando)
         },
         criaLeads: true,
+        numeroCompartilhado,
+        wabaId,
+        wabaCadastrada: number.wabaId ?? null,
         downloadMedia: mediaMode !== "reference",
     }
 }
@@ -257,7 +287,7 @@ export async function processInboundEvent(event: InboundEvent, arrivedAt: Date =
     for (const company of companies) {
         const number = numbers.find((item) => String(item.companyId) === String(company._id))!
         try {
-            const outcome = await deliverInbound(metaTarget(company._id, number, mediaMode), { from: event.message.from ?? "", displayName: event.profileName }, inbound)
+            const outcome = await deliverInbound(metaTarget(company._id, number, mediaMode, companies.length > 1, event.wabaId), { from: event.message.from ?? "", displayName: event.profileName }, inbound)
             if (outcome === "processada") processed += 1
         } catch (error) {
             failures += 1

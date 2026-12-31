@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { framerMotionMock } from '../../helpers/framer-motion'
 
 vi.mock('framer-motion', () => framerMotionMock())
+vi.mock('@/features/marketing/components/journey/OriginFilters', () => ({ OriginFilters: () => null }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'acme' }) }))
 // Campos de entrada reais (banco de centavos, calendário, busca de produto) têm testes próprios.
 vi.mock('@/components/crm/money-input', () => ({

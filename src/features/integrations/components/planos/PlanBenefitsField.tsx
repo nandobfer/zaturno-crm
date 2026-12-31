@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion"
 import { Button } from "@/components/zaturno/button"
 import { PLAN_BENEFITS_MAX } from "@/features/plans/constants"
-import { PLAN_FEATURE_IDS, PLAN_FEATURES } from "@/features/plans/features"
+import { initialFeatureValue, PLAN_FEATURE_IDS } from "@/features/plans/features"
 import type { PlanBenefitInput } from "@/features/plans/schemas"
 import { PlanBenefitRow, type BenefitErrors } from "./PlanBenefitRow"
 
@@ -48,7 +48,7 @@ export function PlanBenefitsField({ value, onChange, errors, error }: PlanBenefi
                 iconBefore="plus"
                 className="self-start"
                 disabled={value.length >= PLAN_BENEFITS_MAX || !nextFeature}
-                onClick={() => nextFeature && onChange([...value, { rotulo: "", feature: nextFeature, valor: PLAN_FEATURES[nextFeature].min }])}
+                onClick={() => nextFeature && onChange([...value, { rotulo: "", feature: nextFeature, valor: initialFeatureValue(nextFeature) }])}
             >
                 Adicionar benefício
             </Button>

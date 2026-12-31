@@ -22,6 +22,8 @@ import type { LeadListQuery } from "../schemas"
 import type { FunnelDto, LeadCardDto, LeadEventDto } from "../types"
 import { getVisibleCustomFields } from "@/features/custom-fields/services/custom-field-service"
 import type { CustomFieldDto, CustomFieldValue, CustomFieldValues } from "@/features/custom-fields/types"
+import { marketingLeadCondition, originBadges } from "@/features/marketing/services/journey-query"
+import type { LeadOriginBadgeDto } from "@/features/marketing/types"
 import { effectiveInterest } from "../utils/interest"
 import { findScopedLead, leadScopeFilter } from "./lead-access"
 
@@ -66,6 +68,8 @@ export async function buildLeadFilter(ctx: CompanyContext, query: LeadListQuery)
         const ids = closed.map((campaign) => campaign._id)
         and.push(query.campanhaEncerrada === "sim" ? { campanhaOrigemId: { $in: ids } } : { campanhaOrigemId: { $nin: ids } })
     }
+    const marketing = await marketingLeadCondition(ctx, query)
+    if (marketing) and.push(marketing)
     return { $and: and }
 }
 
@@ -104,6 +108,8 @@ export interface CardContext {
     /** Leads com cotação aberta montada pelo Agente Vendedor (selo no card). */
     agentQuotes: Set<string>
     closedCampaigns: Set<string>
+    /** Selo da origem publicitária por lead (vazio sem `marketing.view`). */
+    origins: Map<string, LeadOriginBadgeDto>
     now: Date
 }
 
@@ -166,6 +172,7 @@ export function toCard(lead: ILead, cc: CardContext): LeadCardDto {
                       : null,
               }
             : null,
+        origemMarketing: cc.origins.get(id) ?? null,
     }
 }
 
@@ -174,6 +181,8 @@ export interface CardContextOptions {
     fields?: readonly CustomFieldDto[]
     /** Traz o telefone do contato principal do cliente (`clients.view`). */
     contatos?: boolean
+    /** Quem lê, para o selo da origem publicitária (`marketing.view`); ausente = sem selo. */
+    leitor?: Pick<CompanyContext, "can">
 }
 
 /** Campos do card do funil: os visíveis à pessoa (permissão do campo) com o uso "Card do funil" ligado. */
@@ -183,7 +192,7 @@ export async function funnelCardFields(ctx: Pick<CompanyContext, "companyId" | "
 
 /** Opções do card para quem lê: campos do card e telefone conforme as permissões. */
 export async function cardOptionsFor(ctx: CompanyContext): Promise<CardContextOptions> {
-    return { fields: await funnelCardFields(ctx), contatos: ctx.can("clients.view") }
+    return { fields: await funnelCardFields(ctx), contatos: ctx.can("clients.view"), leitor: ctx }
 }
 
 const hasValue = (value: CustomFieldValue | undefined) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0)
@@ -268,6 +277,7 @@ export async function loadCardContext(companyId: string, leads: ILead[], options
             if (!current || newer(fact.ultimaMensagemEm, current.ultimaMensagemEm)) conversationMap.set(key, fact)
         }
     }
+    const origins = options.leitor ? await originBadges(options.leitor, leads) : new Map<string, LeadOriginBadgeDto>()
     const leadContactIds = new Set(contactIds.map(String))
     const phones = new Map<string, string>()
     for (const contact of contacts) {
@@ -301,6 +311,7 @@ export async function loadCardContext(companyId: string, leads: ILead[], options
         openQuotes,
         agentQuotes,
         closedCampaigns: new Set(closedCampaigns.map((campaign) => String(campaign._id))),
+        origins,
         now: new Date(),
     }
 }

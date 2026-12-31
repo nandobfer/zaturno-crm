@@ -597,3 +597,7 @@ visitas** (`visits.view`) e o botão Check-in no cabeçalho (Visitas ligado). Ve
 ## Abas com caminho próprio (ZC-27)
 
 A ficha do cliente tem as abas **Visão geral** e **Cotações e propostas** no caminho (`/{empresa}/clientes/{id}/visao-geral|historico`, ZC-27), com os filtros do histórico na query string; a aba do histórico só existe com `proposals.view` ou `quotes.view`, e o endereço antigo `?aba=historico` redireciona para o caminho. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+
+## Origem e jornada (ZC-93)
+
+A ficha mostra a seção **Origem e jornada** antes do histórico: aquisição, primeira e última origens, interações paginadas e a autorização publicitária de cada contato. Aparece com `marketing.view`, `marketing.consent` ou `marketing.privacy`. Ver `marketing.md`.

@@ -11,6 +11,7 @@ import type { LeadCardDto } from "../types"
 import { InterestFlames } from "@/components/crm/interest-flames"
 import { PurchaseTags } from "@/features/clients/components/PurchaseTags"
 import { KANBAN_CARD_CLASS } from "./board-layout"
+import { OriginBadge } from "@/features/marketing/components/journey/OriginBadge"
 import { AgentQuoteBadge, canBeDisqualified, DisqualifiedBadge, LeadMoreActions } from "./LeadBadges"
 import { LeadCardCustomFields } from "./card/LeadCardCustomFields"
 import { LeadCardFooter } from "./card/LeadCardFooter"
@@ -86,6 +87,7 @@ export function LeadCardView({ card, actions, dragging, handleProps }: LeadCardV
                 <PurchaseTags tags={card.tags ?? []} max={2} />
             </div>
             <LeadCardCampaign card={card} />
+            {card.origemMarketing && <OriginBadge origin={card.origemMarketing} />}
             <LeadCardCustomFields card={card} />
             {card.valorCotacao !== null && (
                 <div className="flex items-center justify-between gap-1 rounded border border-emerald-200 bg-emerald-50/50 px-2 py-1 font-mono tabular-nums dark:border-emerald-900 dark:bg-emerald-950/30">

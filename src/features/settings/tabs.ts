@@ -20,6 +20,7 @@ export const SETTINGS_TABS = [
     { id: "vendas", label: "Vendas", permissoes: ["settings.sales.view"] },
     { id: "agente", label: SALES_AGENT_NAME, permissoes: ["sales_agent.configure"] },
     { id: "classificador", label: "Agente Classificador", permissoes: ["classificador.configure"] },
+    { id: "marketing", label: "Marketing", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "garimpeiro", label: "Agente Garimpeiro", permissoes: ["garimpeiro.view"] },
 ] as const satisfies readonly ScreenTab[]
 

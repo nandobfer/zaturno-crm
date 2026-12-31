@@ -6,6 +6,7 @@ import type { ApiResponse, PaginatedResponse } from "@/lib/types/api"
 import { isPusherClientAvailable } from "@/lib/pusher/client"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
+import type { MarketingLeadFilter } from "@/features/marketing/schemas"
 import type { FunnelDto, LeadEventDto, LeadRowDto } from "../types"
 import type { LeadTableFiltersBody } from "../schemas"
 import type { TablePageSize } from "../utils/lead-table"
@@ -25,6 +26,10 @@ export interface FunnelFilters {
     ate: string
     quentes: string
     encerrada: string
+    /** Origem publicitária (ZC-93), independente da campanha interna. */
+    origem: string
+    campanhaPub: string
+    interacao: string
     ordenar: string
     etapa: string[]
     parado: string
@@ -52,6 +57,9 @@ export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
     ate: "",
     quentes: "",
     encerrada: "",
+    origem: "",
+    campanhaPub: "",
+    interacao: "",
     ordenar: "ordem",
     etapa: [],
     parado: "",
@@ -77,6 +85,15 @@ export const funnelKeys = {
     proposalRecipients: (slug: string, leadId: string) => ["funnel", slug, "proposal-recipients", leadId] as const,
 }
 
+/** Recortes da origem publicitária no formato da API. */
+function marketingParams(filters: FunnelFilters): MarketingLeadFilter {
+    return {
+        origemMarketing: (filters.origem || undefined) as MarketingLeadFilter["origemMarketing"],
+        campanhaMarketing: filters.campanhaPub || undefined,
+        tipoInteracao: (filters.interacao || undefined) as MarketingLeadFilter["tipoInteracao"],
+    }
+}
+
 export function funnelParams(filters: FunnelFilters) {
     return {
         busca: filters.busca || undefined,
@@ -87,6 +104,7 @@ export function funnelParams(filters: FunnelFilters) {
         ate: filters.ate || undefined,
         interesseMin: filters.quentes ? 4 : undefined,
         campanhaEncerrada: filters.encerrada === "sim" ? "sim" : undefined,
+        ...marketingParams(filters),
         ordenar: filters.ordenar === "interesse" ? "interesse" : undefined,
     }
 }
@@ -103,6 +121,7 @@ export function tableFilterBody(filters: FunnelFilters): LeadTableFiltersBody {
         ate: base.ate,
         interesseMin: base.interesseMin,
         campanhaEncerrada: filters.encerrada === "sim" ? "sim" : undefined,
+        ...marketingParams(filters),
         etapa: filters.etapa.length ? (filters.etapa as LeadTableFiltersBody["etapa"]) : undefined,
         parado: (filters.parado || undefined) as LeadTableFiltersBody["parado"],
         cotacao: (filters.cotacao || undefined) as LeadTableFiltersBody["cotacao"],

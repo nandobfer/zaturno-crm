@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({ patch: vi.fn(), post: vi.fn(), toastError: vi.
 
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: vi.fn() } }))
+vi.mock('@/features/marketing/components/journey/OriginFilters', () => ({ OriginFilters: () => null }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'acme' }) }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (key: string) => mocks.permissions.has(key) }) }))
 vi.mock('@/lib/api', () => ({

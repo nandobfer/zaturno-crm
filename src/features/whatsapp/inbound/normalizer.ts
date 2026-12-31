@@ -1,5 +1,6 @@
 import type { IMessage, MessageContent } from "@/lib/db/models/Message"
 import type { MetaMediaFile, MetaWebhookMessage } from "../meta/webhook-parser"
+import type { InboundReferral } from "@/features/marketing/utils/origin"
 
 /**
  * Mensagem recebida da Meta → mensagem do CRM (cópia do `normalizeMessage` do orquestrador antigo +
@@ -19,6 +20,11 @@ export interface NormalizedInbound {
     reaction: { emoji: string; targetMessageId: string } | null
     /** Chegada no CRM (ZC-90, entrada do webhook; gravada em `Message.recebidaEm`). Ausente = a entrada no `deliverInbound`. */
     arrivedAt?: Date
+    /**
+     * Metadados do clique (ZC-93), fora de `conteudo`: só o recebimento ao vivo os lê, para decidir se a empresa pode
+     * guardá-los. O histórico importado e o eco do celular gravam apenas `conteudo`.
+     */
+    referral?: InboundReferral | null
 }
 
 const nonEmpty = (value: string | undefined | null) => (value ? value : undefined)
@@ -28,17 +34,20 @@ function envelope(message: MetaWebhookMessage): MessageContent {
     if (message.context?.id) base.citacao = { canalMessageId: message.context.id }
     if (message.context?.forwarded || message.context?.frequently_forwarded) base.encaminhada = true
     const referral = message.referral
-    if (referral && (referral.headline || referral.source_url || referral.ctwa_clid)) {
+    // Só o tipo e o título ficam na conversa (ZC-93): o id do clique, os links e a descrição não entram na mensagem.
+    if (referral && (referral.headline || referral.source_type)) {
         base.origemAnuncio = {
             ...(referral.headline ? { headline: referral.headline } : {}),
-            ...(referral.body ? { body: referral.body } : {}),
-            ...(referral.source_url ? { sourceUrl: referral.source_url } : {}),
             ...(referral.source_type ? { sourceType: referral.source_type } : {}),
-            ...(referral.thumbnail_url ? { thumbnailUrl: referral.thumbnail_url } : {}),
-            ...(referral.ctwa_clid ? { ctwaClid: referral.ctwa_clid } : {}),
         }
     }
     return base
+}
+
+function referralOf(message: MetaWebhookMessage): InboundReferral | null {
+    const { referral } = message
+    if (!referral || Object.keys(referral).length === 0) return null
+    return { sourceType: referral.source_type || null, titulo: referral.headline || null, sourceId: referral.source_id || null, ctwaClid: referral.ctwa_clid || null }
 }
 
 function media(mediaType: "image" | "audio" | "video" | "document", file: MetaMediaFile | undefined, extra: Partial<NonNullable<MessageContent["midia"]>> = {}): NonNullable<MessageContent["midia"]> {
@@ -68,6 +77,7 @@ export function normalizeInbound(message: MetaWebhookMessage): NormalizedInbound
         buttonPayload: null,
         optOutText: null,
         reaction: null,
+        referral: referralOf(message),
         ...extra,
     })
 

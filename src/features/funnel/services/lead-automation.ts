@@ -6,9 +6,10 @@ import { recordAudit } from "@/lib/audit/record"
 import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import type { LeadStage } from "../constants"
 import { checkTransition } from "../utils/transitions"
+import { leadOrSurvivor } from "../utils/absorbed-lead"
 import { topOrder } from "../utils/ordering"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
-import { createLead, findOpenLead } from "./lead-creation-service"
+import { createLead, findLeadCreatedBy, findOpenLead } from "./lead-creation-service"
 import { removeClientFromActiveCampaigns } from "@/features/campaigns/services/dispatch-opt-out"
 import { OPT_OUT_STAGE, repliedEntryStage, type FunnelBoardDto } from "../board"
 import { getFunnelBoard } from "./funnel-board-service"
@@ -60,24 +61,55 @@ interface InboundContact {
     optOutEm?: Date | null
 }
 
-/** Entrada de mensagem como origem de lead (e resposta, quando o lead já existe). */
-export async function onInboundMessage(companyId: string, contact: InboundContact, at = new Date()): Promise<void> {
-    if (contact.clientId) {
-        if (await activeLead(companyId, contact.clientId)) return onClientReply(companyId, contact.clientId, at)
-        const client = await Client.findOne({ _id: contact.clientId, companyId }).select("_id filialId vendedorId optOut").lean()
-        if (!client || client.optOut) return
-        const board = await getFunnelBoard(companyId)
-        await createLead({ companyId, etapa: repliedEntryStage(board), clientId: client._id, filialId: client.filialId ?? null, responsavelId: client.vendedorId ?? null, respondeuEm: at, origem: "inbound", userId: null })
-        return
+/** Oportunidade da mensagem recebida: o lead usado (ou nenhum) e se foi ela que o criou. */
+export interface InboundLeadResult {
+    lead: ILead | null
+    created: boolean
+}
+
+const NO_LEAD: InboundLeadResult = { lead: null, created: false }
+
+/** Grava na mensagem o lead reutilizado, antes de qualquer efeito nele. Devolve o que vale (o já gravado, se houver). */
+export type ClaimReusedLead = (lead: ILead) => Promise<Types.ObjectId>
+
+/**
+ * Entrada de mensagem como origem de lead (e resposta, quando o lead já existe). Com `messageId`, o lead criado guarda a
+ * mensagem: repetir a mesma mensagem depois de uma falha volta ao lead que ela criou, mesmo já encerrado ou mesclado, em
+ * vez de cair em outra oportunidade (ZC-93). Lead reutilizado não guarda a mensagem: `claimReused` registra a escolha antes
+ * da resposta, e a retomada aplica a resposta ao mesmo lead por `applyInboundReply`.
+ */
+export async function onInboundMessage(companyId: string, contact: InboundContact, at = new Date(), messageId: Types.ObjectId | null = null, claimReused?: ClaimReusedLead): Promise<InboundLeadResult> {
+    const original = messageId ? await findLeadCreatedBy(companyId, messageId) : null
+    if (original) return { lead: original, created: true }
+    const createdByMessage = (lead: ILead) => Boolean(messageId && String(lead.mensagemOrigemId ?? "") === String(messageId))
+    const origin = messageId ? { mensagemOrigemId: messageId } : {}
+    // Outra entrada criou o lead ao mesmo tempo: também é reutilização.
+    const settle = async (result: { lead: ILead; created: boolean }): Promise<InboundLeadResult> => {
+        const created = result.created || createdByMessage(result.lead)
+        if (!created) await claimReused?.(result.lead)
+        return { lead: result.lead, created }
     }
-    if (contact.optOutEm) return
+    if (contact.clientId) {
+        const active = await activeLead(companyId, contact.clientId)
+        if (active) {
+            await applyInboundReply(companyId, claimReused ? await claimReused(active) : active._id, at)
+            return { lead: active, created: false }
+        }
+        const client = await Client.findOne({ _id: contact.clientId, companyId }).select("_id filialId vendedorId optOut").lean()
+        if (!client || client.optOut) return NO_LEAD
+        const board = await getFunnelBoard(companyId)
+        const result = await createLead({ companyId, etapa: repliedEntryStage(board), clientId: client._id, filialId: client.filialId ?? null, responsavelId: client.vendedorId ?? null, respondeuEm: at, origem: "inbound", userId: null, ...origin })
+        return settle(result)
+    }
+    if (contact.optOutEm) return NO_LEAD
     const open = await findOpenLead(companyId, { contactId: contact._id })
     if (open) {
-        if (!open.respondeuEm) await Lead.updateOne({ _id: open._id, companyId }, { $set: { respondeuEm: at } })
-        return
+        await applyInboundReply(companyId, claimReused ? await claimReused(open) : open._id, at)
+        return { lead: open, created: false }
     }
     const board = await getFunnelBoard(companyId)
-    await createLead({ companyId, etapa: board.automacoes.entrada, contactId: contact._id, filialId: contact.filialId ?? null, respondeuEm: at, origem: "inbound", userId: null })
+    const result = await createLead({ companyId, etapa: board.automacoes.entrada, contactId: contact._id, filialId: contact.filialId ?? null, respondeuEm: at, origem: "inbound", userId: null, ...origin })
+    return settle(result)
 }
 
 /** Opt-out de contato ainda sem cliente: o lead dele vai para Opt-out. */
@@ -88,8 +120,19 @@ export async function onContactOptOut(companyId: string, contactId: Types.Object
 
 export async function onClientReply(companyId: string, clientId: string | Types.ObjectId, at = new Date()): Promise<void> {
     const lead = await activeLead(companyId, clientId)
-    if (!lead) return
+    if (lead) await replyToLead(companyId, lead, at)
+}
+
+/** Resposta aplicada ao lead já escolhido para a mensagem (pode repetir). Mesclado, vale o que ficou; encerrado, não muda. */
+export async function applyInboundReply(companyId: string, leadId: Types.ObjectId, at: Date): Promise<void> {
+    const lead = (await Lead.findOne({ ...leadOrSurvivor(leadId), companyId, ...OPEN_LEAD_FILTER }).lean()) as ILead | null
+    if (lead) await replyToLead(companyId, lead, at)
+}
+
+async function replyToLead(companyId: string, lead: ILead, at: Date): Promise<void> {
     if (!lead.respondeuEm) await Lead.updateOne({ _id: lead._id, companyId }, { $set: { respondeuEm: at } })
+    // Lead só de contato, ainda sem cliente, fica na coluna em que está.
+    if (!lead.clientId) return
     const board = await getFunnelBoard(companyId)
     const { entrada, resposta } = board.automacoes
     if (resposta && lead.etapa === entrada) await autoMove(companyId, { ...lead, respondeuEm: lead.respondeuEm ?? at }, resposta, null, "automatico", board)

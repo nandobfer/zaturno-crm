@@ -4,6 +4,8 @@ import type { IntegrationId } from "@/lib/integrations/catalog"
 import * as crmApiTokens from "../routes/crm_api/tokens/route"
 import * as crmApiToken from "../routes/crm_api/tokens/[tokenId]/route"
 import * as guidesCompanies from "../routes/guides/empresas/route"
+import * as marketingPolicyImpact from "../routes/marketing/policy/impact/route"
+import * as marketingPolicy from "../routes/marketing/policy/route"
 import * as metaPricing from "../routes/meta/pricing/route"
 import * as metaWebhook from "../routes/meta/webhook/route"
 import * as plansProducts from "../routes/planos/products/route"
@@ -37,6 +39,7 @@ export const INTEGRATION_ROUTES: Partial<Record<IntegrationId, readonly Integrat
     crm_api: [...routesOf("crm_api/tokens", asModule(crmApiTokens)), ...routesOf("crm_api/tokens/:tokenId", asModule(crmApiToken))],
     // Rota do CRM acrescentada ao módulo `/guias` (empresas que o editor acessa, para abrir a prévia na tela real).
     guides: routesOf("guides/empresas", asModule(guidesCompanies)),
+    marketing: [...routesOf("marketing/policy", asModule(marketingPolicy)), ...routesOf("marketing/policy/impact", asModule(marketingPolicyImpact))],
     meta: [...routesOf("meta/pricing", asModule(metaPricing)), ...routesOf("meta/webhook", asModule(metaWebhook))],
     // Rotas da cobrança acrescentadas ao módulo `/planos` (produtos no gateway).
     planos: [...routesOf("planos/products", asModule(plansProducts)), ...routesOf("planos/products/sync", asModule(plansSync))],

@@ -1,0 +1,57 @@
+import { Types, type ClientSession } from "mongoose"
+import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
+import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
+import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { Message } from "@/lib/db/models/Message"
+import { CONSENT_PURPOSES } from "../constants"
+import { currentConsent } from "../utils/eligibility"
+import { closeInteractions } from "./consent-effects"
+import { refreshLeadOrigin } from "./journey-query"
+import { getRetentionPolicy } from "./policy-service"
+
+/**
+ * Jornada na vinculação e na mescla (ZC-93). Só troca referências: marcos, vencimentos e versão da política ficam como
+ * estavam, então unir registros nunca reinicia um prazo.
+ */
+
+/** O lead temporário vira o do cliente. */
+export async function linkJourney(companyId: string, leadId: Types.ObjectId, target: { clientId: Types.ObjectId; contactId: Types.ObjectId }, session?: ClientSession): Promise<void> {
+    await MarketingInteraction.updateMany({ companyId: new Types.ObjectId(companyId), leadId }, { $set: target }, { session })
+}
+
+/** O lead temporário é absorvido: a aquisição do sobrevivente continua sendo a dele. */
+export async function mergeJourney(companyId: string, from: Types.ObjectId, to: { leadId: Types.ObjectId; clientId: Types.ObjectId | null }, session?: ClientSession): Promise<void> {
+    const company = new Types.ObjectId(companyId)
+    await MarketingInteraction.updateMany({ companyId: company, leadId: from }, { $set: { leadId: to.leadId, clientId: to.clientId, natureza: "posterior" } }, { session })
+    await Message.updateMany({ companyId: company, "marketing.estado": "pendente", "marketing.leadId": from }, { $set: { "marketing.leadId": to.leadId } }, { session })
+    await refreshLeadOrigin(companyId, to.leadId, { session })
+}
+
+/** Conversas do mesmo número unidas: as interações seguem a conversa que ficou. */
+export async function mergeConversationJourney(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession): Promise<void> {
+    await MarketingInteraction.updateMany({ companyId: new Types.ObjectId(companyId), conversationId: from }, { $set: { conversationId: to } }, { session })
+}
+
+/**
+ * Contatos unidos: as manifestações do contato removido ficam no histórico como herdadas (não autorizam nada para o
+ * outro). Se um lado autorizava e o outro recusou ou revogou, a autorização fica bloqueada até uma manifestação nova.
+ */
+export async function mergeContactMarketing(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession, now = new Date()): Promise<void> {
+    const company = new Types.ObjectId(companyId)
+    const consents = (await MarketingConsent.find({ companyId: company, contactId: { $in: [from, to] } }, null, { session }).lean()) as IMarketingConsent[]
+    if (consents.length > 0) {
+        const policy = await getRetentionPolicy()
+        for (const finalidade of CONSENT_PURPOSES) {
+            const sides = [from, to].map((id) => currentConsent(consents.filter((item) => item.finalidade === finalidade && String(item.contactId) === String(id)), policy, now))
+            const denied = sides.some((side) => side.estado === "recusada" || side.estado === "revogada" || side.conflito)
+            const granted = sides.filter((side) => side.estado === "autorizada")
+            if (!denied || granted.length === 0) continue
+            const ids = consents.filter((item) => item.finalidade === finalidade && item.estado === "autorizada").map((item) => item._id)
+            await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: company }, { $set: { conflitoEm: now } }, { session })
+            await closeInteractions(companyId, ids, now, session)
+        }
+        await MarketingConsent.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to, herdada: true } }, { session })
+    }
+    await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+}

@@ -1103,3 +1103,7 @@ O setup do Vitest faz mock de `@/lib/integrations/store` (store vazio → todos 
 ## Abas com caminho próprio (ZC-27)
 
 As abas de cada integração ficam no caminho (`/administracao/integracoes/{id}/<aba>`, ZC-27): IA, cada provedor de IA, Storage S3 e Engramind. A integração Landing Page não tem abas de configuração, e as partes da página ficam em `/administracao/integracoes/landing/<parte>`. `useUrlTab` recebe `integrationTabBase(def.id)`; o endereço antigo `?aba=` redireciona e a aba com alterações não salvas pede descarte. Ver [abas-com-caminho-proprio.md](../abas-com-caminho-proprio.md).
+
+## Marketing (ZC-93)
+
+`/administracao/integracoes/marketing` edita os quatro prazos globais (`integrations.marketing.view`/`edit`). Eles ficam em `marketing_policies`, com histórico de revisões, e não nos campos da central. Rotas próprias: `GET/PUT /api/integrations/marketing/policy` e `POST .../policy/impact`. Reduzir exige a confirmação do impacto. Ver `marketing.md`.

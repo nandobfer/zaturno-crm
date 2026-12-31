@@ -182,3 +182,7 @@ Empresa acima do limite não perde nada: só fica impedido criar novos.
 `__tests__/lib/db/plans-features-and-default-migration.test.ts`, `__tests__/lib/db/company-plan-permissions-migration.test.ts`
 e os casos de regressão em cada ponto de bloqueio. `__tests__/helpers/plan-limits.ts` deixa os limites neutros nos testes
 que não tratam deles.
+
+## Marketing (ZC-93)
+
+O benefício `marketing` é de disponibilidade, sem consumo: `0` indisponível, `1` disponível e ausente mantém os planos existentes sem bloqueio. Fica fora de cotas e alertas de uso.

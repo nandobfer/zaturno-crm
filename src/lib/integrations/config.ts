@@ -77,6 +77,7 @@ export type IntegrationConfigMap = {
         zaturnoAppSecret?: string
     }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
+    marketing: Record<string, never>
     engramind: { baseUrl?: string; publicAppUrl?: string; appToken?: string; webhookSecret?: string; agentToken?: string; assistantAgentToken?: string; garimpeiroAgentToken?: string }
     tema: Record<string, never>
     planos: Record<string, never>

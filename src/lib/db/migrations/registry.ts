@@ -81,6 +81,7 @@ import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
 import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulation-log-indexes"
 import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index"
+import { marketingOriginMigration } from "./marketing-origin"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -172,4 +173,6 @@ registerMigrations(
     removeIntegrationExplorePermissionsMigration,
     // ZC-90: índice único da mensagem que abriu o atendimento, conferido no banco antes de qualquer encaminhamento.
     agentSessionOpeningIndexMigration,
+    // ZC-93: unicidade da interação publicitária e da configuração de Marketing antes de receber mensagens.
+    marketingOriginMigration,
 )

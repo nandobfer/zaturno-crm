@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { celularSchema } from "@/features/clients/schemas"
+import { marketingFilterShape } from "@/features/marketing/schemas"
 import { MOVE_JUSTIFICATION_MAX } from "./constants"
 import { stageKeySchema } from "./board-schemas"
 import { MAX_FUNNEL_COLUMNS } from "./board"
@@ -39,6 +40,8 @@ export const leadListQuerySchema = z.object({
     ate: z.coerce.date().optional(),
     interesseMin: z.coerce.number().int().min(0).max(5).optional(),
     campanhaEncerrada: z.enum(["sim", "nao"]).optional(),
+    // Origem publicitária (ZC-93), independente da campanha interna (`campanha`); exige `marketing.view`.
+    ...marketingFilterShape,
     ordenar: z.enum(["ordem", "interesse"]).default("ordem"),
 })
 export type LeadListQuery = z.infer<typeof leadListQuerySchema>

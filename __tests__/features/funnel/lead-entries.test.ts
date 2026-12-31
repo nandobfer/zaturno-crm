@@ -41,6 +41,8 @@ vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, us
 vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: mocks.isMember, memberNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/funnel/services/lead-query', () => ({ getLeadCard: vi.fn(async (_ctx: unknown, id: string) => ({ id })) }))
 vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: mocks.findScopedClient }))
+// Jornada publicitária (ZC-93): coberta em __tests__/features/marketing.
+vi.mock('@/features/marketing/services/journey-merge', () => ({ linkJourney: vi.fn(), mergeJourney: vi.fn() }))
 vi.mock('@/lib/db/models/LeadEvent', () => ({ LeadEvent: { create: mocks.leadEventCreate, updateMany: mocks.leadEventUpdateMany } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { exists: mocks.branchExists } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: (...a: unknown[]) => chain(mocks.clientFindOne(...a)) } }))
@@ -120,6 +122,7 @@ beforeEach(() => {
     return { ordem: 100 }
   })
   mocks.leadFindOneAndUpdate.mockImplementation((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => ({ ...openLeads.find((l) => l._id === filter._id), ...update.$set }))
+  mocks.leadDeleteOne.mockResolvedValue({ deletedCount: 1 })
   mocks.isMember.mockResolvedValue(true)
   mocks.branchExists.mockResolvedValue(true)
   mocks.contactFindOne.mockReturnValue(null)
@@ -175,6 +178,22 @@ describe('entrada por mensagem (onInboundMessage)', () => {
     openLeads = [{ _id: 'lead-temp', clientId: null, contactId: CONTACT, etapa: 'prospeccao', respondeuEm: new Date() }]
     await onInboundMessage(IDS.companyA, { _id: CONTACT as never, clientId: null, optOutEm: null })
     expect(mocks.leadNew).not.toHaveBeenCalled()
+  })
+
+  it('retomada depois de o lead original ser encerrado: volta a ele, sem cair no lead B nem abrir outro (ZC-93)', async () => {
+    const MESSAGE = OID(9)
+    const original = { _id: 'lead-a', clientId: null, contactId: CONTACT, etapa: 'perdido', mensagemOrigemId: MESSAGE }
+    openLeads = [{ _id: 'lead-b', clientId: null, contactId: CONTACT, etapa: 'prospeccao', respondeuEm: new Date() }]
+    mocks.leadFindOne.mockImplementation((filter: Record<string, unknown>) => {
+      const byMessage = filter.$or as Array<Record<string, unknown>> | undefined
+      if (byMessage) return byMessage.some((item) => String(item.mensagemOrigemId ?? '') === MESSAGE) ? original : null
+      return filter.emAndamento === true ? matchesOpen(filter) : { ordem: 100 }
+    })
+    const contact = { _id: CONTACT as never, clientId: null, optOutEm: null }
+    expect(await onInboundMessage(IDS.companyA, contact, new Date(), MESSAGE as never)).toMatchObject({ created: true, lead: { _id: 'lead-a' } })
+    expect(mocks.leadNew).not.toHaveBeenCalled()
+    // Outra mensagem do mesmo contato segue no lead em andamento, sem contar como criação.
+    expect(await onInboundMessage(IDS.companyA, contact, new Date(), OID(8) as never)).toMatchObject({ created: false, lead: { _id: 'lead-b' } })
   })
 })
 
@@ -273,9 +292,41 @@ describe('vínculo do contato ao cliente', () => {
     ]
     const result = await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
     expect(result).toEqual({ leadId: 'lead-client', mesclado: true })
-    expect(mocks.leadEventUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-temp' }), { $set: { leadId: 'lead-client' } })
-    expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp' }))
+    expect(mocks.leadEventUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-temp' }), { $set: { leadId: 'lead-client' } }, expect.anything())
+    expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp' }), expect.anything())
+    // Redirecionamento para quem ainda guarda o id do temporário (ZC-93).
+    expect(mocks.leadUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-client' }), { $addToSet: { leadsAbsorvidos: { $each: ['lead-temp'] } } }, expect.anything())
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Lead', entidadeId: 'lead-temp', acao: 'EXCLUIR' }))
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'mescla' }))
+  })
+
+  it('dois vínculos simultâneos do mesmo contato: só quem remove o temporário fica com ele; o outro recebe 409', async () => {
+    const OTHER = OID(9)
+    openLeads = [
+      { _id: 'lead-temp', companyId: IDS.companyA, clientId: null, contactId: CONTACT, etapa: 'prospeccao', responsavelId: null },
+      { _id: 'lead-b', companyId: IDS.companyA, clientId: CLIENT, etapa: 'venda_quente', responsavelId: null },
+      { _id: 'lead-c', companyId: IDS.companyA, clientId: OTHER, etapa: 'venda_quente', responsavelId: null },
+    ]
+    // Os dois já leram o temporário; o banco só deixa um removê-lo.
+    mocks.leadDeleteOne.mockResolvedValueOnce({ deletedCount: 1 }).mockResolvedValue({ deletedCount: 0 })
+    const results = await Promise.allSettled([
+      attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: false }),
+      attachContactLeadToClient(companyCtx(['gerente']), { ...base, client: { ...client, _id: OTHER as never }, converter: false }),
+    ])
+    expect(results.filter((item) => item.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((item) => item.status === 'rejected')).toMatchObject({ reason: { status: 409, code: 'ALREADY_LINKED' } })
+    // Só remove quem ainda está sem cliente, e um único destino recebe o histórico e o redirecionamento.
+    expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp', clientId: null }), expect.anything())
+    expect(mocks.leadUpdateOne.mock.calls.filter(([, update]) => update.$addToSet?.leadsAbsorvidos)).toHaveLength(1)
+    expect(mocks.leadEventUpdateMany).toHaveBeenCalledTimes(1)
+    expect(mocks.recordAudit).toHaveBeenCalledTimes(1)
+  })
+
+  it('o lead do contato já passou a outro cliente: a transferência recusa com 409 e não registra nada', async () => {
+    openLeads = [{ _id: 'lead-temp', companyId: IDS.companyA, clientId: null, contactId: CONTACT, etapa: 'prospeccao', responsavelId: null }]
+    mocks.leadFindOneAndUpdate.mockReturnValue(null)
+    await expect(attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: false })).rejects.toMatchObject({ status: 409, code: 'ALREADY_LINKED' })
+    expect(mocks.recordAudit).not.toHaveBeenCalled()
+    expect(mocks.leadEventCreate).not.toHaveBeenCalled()
   })
 })

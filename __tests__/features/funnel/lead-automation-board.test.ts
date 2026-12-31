@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   client: null as Record<string, unknown> | null,
   leadUpdateOne: vi.fn(),
   findOneAndUpdate: vi.fn(),
-  createLead: vi.fn(),
+  createLead: vi.fn(async () => ({ lead: { _id: 'novo' }, created: true })),
   recordLeadEvent: vi.fn(),
   publishLeadMoved: vi.fn(),
 }))

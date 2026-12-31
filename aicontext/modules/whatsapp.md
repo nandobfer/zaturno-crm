@@ -587,3 +587,7 @@ eventos, 24 h da sincronização), `__tests__/features/settings/whatsapp/{embedd
 `app-secret-index.test.ts` e os campos novos em `__tests__/lib/integrations/catalog.test.ts`. O motor de disparo tem também um teste contra MongoDB
 real (`__tests__/features/campaigns/dispatch/dispatch-mongo.integration.test.ts`), que só roda com
 `MONGODB_TEST_URI` (banco descartável, apagado ao final; pulado no CI).
+
+## Origem publicitária no recebimento (ZC-93)
+
+Só o canal Meta captura `referral`. O normalizador separa o contexto do balão (`conteudo.origemAnuncio`) da referência técnica, que vai cifrada para a evidência apenas com autorização válida. A conta receptora é a do evento (`entry.id`), comparada com a cadastrada. A falha do Marketing não impede o atendimento. Ver `marketing.md`.

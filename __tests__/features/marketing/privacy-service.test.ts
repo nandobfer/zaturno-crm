@@ -1,0 +1,35 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Types } from 'mongoose'
+
+const CONVERSATION = '64b0000000000000000000c1'
+const mocks = vi.hoisted(() => ({ messageUpdate: vi.fn(), contact: vi.fn() }))
+vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { find: () => ({ lean: async () => [{ _id: CONVERSATION }] }) } }))
+vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: {} }))
+vi.mock('@/lib/db/models/MarketingEvidence', () => ({ MarketingEvidence: { deleteMany: async () => ({ deletedCount: 1 }) } }))
+vi.mock('@/lib/db/models/MarketingInteraction', () => ({ MarketingInteraction: { distinct: async () => [], deleteMany: async () => ({ deletedCount: 2 }) } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { updateMany: mocks.messageUpdate } }))
+vi.mock('@/features/marketing/services/access', () => ({ assertMarketing: vi.fn(), findMarketingContact: mocks.contact }))
+vi.mock('@/features/marketing/services/consent-service', () => ({ endAuthorizations: vi.fn(), publishContactLeads: vi.fn() }))
+vi.mock('@/features/marketing/services/journey-query', () => ({ refreshLeadOrigin: vi.fn(), toInteractionDto: vi.fn(), visibleInteractions: vi.fn() }))
+vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: vi.fn() }))
+
+import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
+
+const COMPANY = '64b000000000000000000001'
+const ctx = { companyId: COMPANY, auth: { userId: 'u', authId: 'a' } } as never
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.contact.mockResolvedValue({ _id: new Types.ObjectId() })
+})
+
+describe('eraseContactMarketing', () => {
+  it('limpa título, classificação e evidência também das mensagens já concluídas, só na empresa', async () => {
+    expect(await eraseContactMarketing(ctx, 'c')).toEqual({ interacoes: 2, evidencias: 1 })
+    const [filter, update] = mocks.messageUpdate.mock.calls.find(([, change]) => '$set' in (change as object))!
+    expect(filter).toMatchObject({ companyId: new Types.ObjectId(COMPANY), conversationId: { $in: [CONVERSATION] }, 'marketing.estado': { $exists: true } })
+    expect(update).toEqual({ $set: { 'marketing.origem': null, 'marketing.evidencia': null } })
+  })
+})

@@ -12,6 +12,7 @@ const LONG_NAME = 'FERNANDO BURGOS FERNANDES DESENVOLVIMENTO DE SOFTWARE LTDA'
 vi.mock('framer-motion', () => framerMotionMock())
 vi.mock('@/features/funnel/hooks/useFunnelBoard', () => ({ useFunnelBoard: () => ({ labelOf: (_board: unknown, key: string) => key }) }))
 vi.mock('@/features/clients/components/profile/HistorySection', () => ({ HistorySection: () => null }))
+vi.mock('@/features/marketing/components/journey/JourneySection', () => ({ JourneySection: ({ leadId, contacts }: { leadId: string; contacts: Array<{ id: string }> }) => <p>{`jornada ${leadId} ${contacts.map((item) => item.id).join()}`}</p> }))
 vi.mock('@/features/conversations/components/LinkContactDialog', () => ({ LinkContactDialog: () => null }))
 
 import { UnlinkedLeadDialog } from '@/features/funnel/components/UnlinkedLeadDialog'
@@ -49,6 +50,9 @@ describe('Lead sem cliente com razão social longa (#80)', () => {
     const nome = screen.getByText(LONG_NAME)
     expect(nome.classList.contains('wrap-anywhere')).toBe(true)
     expect(nome.classList.contains('min-w-0')).toBe(true)
+
+    // ZC-93: a jornada e a autorização valem também antes de existir cliente.
+    expect(screen.getByText('jornada l1 ct1')).toBeTruthy()
 
     const titulo = nome.closest('.flex')
     expect(titulo).not.toBeNull()

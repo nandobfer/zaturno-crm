@@ -603,7 +603,8 @@ ser desligada) sobre `GET`/`POST /api/{slug}/contacts/{contactId}/conversation/r
 Criado pelo recebimento de mensagens em cada empresa que cadastrou o número, **sem filial** e sem responsável
 (não há empresa nem filial de entrada, #12). `POST
 /contacts/{contactId}/link` (`clients.edit`) com `{ clientId }` ou `{ novoCliente }` e
-`converterEmLead?`: preserva conversa e histórico; se o cliente já tem contato com o mesmo celular,
+`converterEmLead?` (com `novoCliente`, cliente e vínculo são gravados na mesma transação: se outra pessoa
+vinculou antes, responde 409 `ALREADY_LINKED` e o cliente não é cadastrado): preserva conversa e histórico; se o cliente já tem contato com o mesmo celular,
 mescla (mensagens e pílulas migram para a conversa do contato existente); aplica a filial do
 cliente; propaga `optOutEm`; pílula `vinculada`; AuditLog. O contato já entra no funil em
 Prospecção pela primeira mensagem (lead sem cliente); no vínculo esse lead passa ao cliente ou é
@@ -740,3 +741,7 @@ ao reconectar) e faz polling de 30 s sem Pusher.
 
 `__tests__/features/conversations/{reply-others,sender-profile,conversation-transfer,assign-ui,bolsao-rule,seller-eligibility,conversation-assignment,bolsao-take,bolsao-migration,bolsao-ui,opt-out,business-time,composer-guards,ConversationView,media-rules,optimistic,send-media,MessageBubbleMedia}.test.*`,
 `__tests__/features/whatsapp/outbound.test.ts`, `__tests__/app/api/conversations.test.ts`.
+
+## Contexto do anúncio no balão (ZC-93)
+
+O balão mostra só o título e o tipo ("Veio de um anúncio", "Veio de uma publicação" ou origem não confirmada), sem link. `message-dto.ts` remove o identificador do clique e as URLs, também das mensagens antigas. Ver `marketing.md`.

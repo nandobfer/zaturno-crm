@@ -14,12 +14,14 @@ describe('normalizeInbound', () => {
       buttonPayload: null,
       optOutText: 'Olá',
       reaction: null,
+      referral: null,
     })
   })
 
-  it('citação, encaminhamento e origem de anúncio vão para o envelope', () => {
-    const result = normalizeInbound({ ...base, type: 'text', text: { body: 'x' }, context: { id: 'wamid.0', forwarded: true }, referral: { headline: 'Promo', source_url: 'https://ad', ctwa_clid: 'c1' } })
-    expect(result.conteudo).toMatchObject({ citacao: { canalMessageId: 'wamid.0' }, encaminhada: true, origemAnuncio: { headline: 'Promo', sourceUrl: 'https://ad', ctwaClid: 'c1' } })
+  it('citação, encaminhamento e o contexto do anúncio vão para o envelope; clique e links ficam só no referral', () => {
+    const result = normalizeInbound({ ...base, type: 'text', text: { body: 'x' }, context: { id: 'wamid.0', forwarded: true }, referral: { headline: 'Promo', source_type: 'ad', source_id: 'ad-1', source_url: 'https://ad', ctwa_clid: 'c1' } })
+    expect(result.conteudo).toEqual({ texto: 'x', citacao: { canalMessageId: 'wamid.0' }, encaminhada: true, origemAnuncio: { headline: 'Promo', sourceType: 'ad' } })
+    expect(result.referral).toMatchObject({ ctwaClid: 'c1', sourceId: 'ad-1' })
   })
 
   it('mídia nasce pendente com o id da Meta; áudio ogg é voz; legenda vira texto', () => {

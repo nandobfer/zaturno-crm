@@ -317,3 +317,7 @@ raio do check-in, ciclo por importância, motivos de "Sem venda", formulário da
 (componente compartilhado `NotificationTemplateSection`, extraído do Resumo matinal) e "Relato pelos canais"
 Em desenvolvimento. Alteração com `settings.portfolio.visits`; auditoria `ConfiguracaoCarteira`. Ver
 `visits.md`.
+
+## Aba Marketing (ZC-93)
+
+`/{empresa}/configuracoes/marketing` (`marketing.view` ou `marketing.configure`): interruptor, finalidades, textos de autorização com versões, prazos globais só para leitura e limites da atribuição. Ver `marketing.md`.

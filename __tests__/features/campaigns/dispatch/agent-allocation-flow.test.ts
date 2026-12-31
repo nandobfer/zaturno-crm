@@ -59,9 +59,11 @@ vi.mock('@/features/whatsapp/inbound/routing', () => ({
     roteamento: { motivo: 'numero_da_empresa' },
   }),
 }))
+// ZC-93: Marketing desligado, como nasce em toda empresa.
+vi.mock('@/features/marketing/services/settings-service', () => ({ isCollectionEnabled: async () => false }))
 vi.mock('@/features/whatsapp/services/opt-out-service', () => ({ applyOptOut: vi.fn(), optOutOrigin: vi.fn(), priceContextFor: async () => null }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: vi.fn(async () => ({ status: 'sent', providerMessageId: 'wamid.sys' })) }))
-vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn() }))
+vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn(async () => ({ lead: null, created: false })) }))
 vi.mock('@/features/conversations/services/message-media-service', () => ({ downloadInboundMedia: vi.fn() }))
 vi.mock('@/features/conversations/services/transcription-service', () => ({ initialTranscription: vi.fn(), transcribeInboundAudio: vi.fn() }))
 vi.mock('@/features/sales-agent/services/settings-service', () => ({

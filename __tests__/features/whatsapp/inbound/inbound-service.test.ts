@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   pending: null as Record<string, unknown> | null,
   stored: {} as Record<string, unknown>,
+  collection: vi.fn(async () => false),
 }))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -27,7 +28,7 @@ vi.mock('@/lib/db/models/Company', () => ({
     },
   },
 }))
-vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), findOneAndUpdate: vi.fn((_filter: unknown, update: { $setOnInsert?: Record<string, unknown> }) => ({ lean: async () => (update.$setOnInsert ? { _id: new Types.ObjectId(), ...update.$setOnInsert } : mocks.pending) })), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn(async () => ({ modifiedCount: 1 })) } }))
+vi.mock('@/lib/db/models/Message', () => ({ Message: { exists: mocks.exists, findOne: (filter: Record<string, unknown>) => ({ select: () => ({ lean: async () => null }), lean: async () => ('encaminhamento' in filter ? mocks.pending : null) }), findById: () => ({ lean: async () => mocks.pending }), findOneAndUpdate: vi.fn((_filter: unknown, update: { $setOnInsert?: Record<string, unknown> }) => ({ lean: async () => (update.$setOnInsert ? { _id: new Types.ObjectId(), ...update.$setOnInsert } : mocks.pending) })), create: vi.fn(async (doc: Record<string, unknown>) => ({ toObject: () => ({ ...doc, _id: new Types.ObjectId() }) })), updateOne: vi.fn(async () => ({ modifiedCount: 1 })) } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { updateOne: vi.fn(), findById: () => ({ lean: async () => mocks.stored }) } }))
 vi.mock('@/features/whatsapp/inbound/routing', () => ({ routeInboundInCompany: mocks.route }))
 vi.mock('@/features/clients/utils/phone', () => ({ canonicalizeChannelNumber: (value: string) => value }))
@@ -38,7 +39,10 @@ vi.mock('@/features/conversations/utils/transcription', () => ({ isTranscribable
 vi.mock('@/features/conversations/utils/window', () => ({ WINDOW_MS: 86_400_000 }))
 vi.mock('@/features/conversations/utils/opt-out', () => ({ consentReply: vi.fn(), detectOptOut: () => mocks.optOut(), OPT_OUT_CONFIRMATION: 'Pronto, você não recebe mais mensagens.' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({ incrementUnread: vi.fn(), publishConversationUpdated: vi.fn(), publishToConversation: vi.fn(), recordConversationEvent: vi.fn() }))
-vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn() }))
+vi.mock('@/features/funnel/services/lead-automation', () => ({ onInboundMessage: vi.fn(async () => ({ lead: null, created: false })) }))
+// ZC-93: Marketing desligado por padrão; a leitura que falha não pode segurar o atendimento.
+vi.mock('@/features/marketing/services/settings-service', () => ({ isCollectionEnabled: mocks.collection }))
+vi.mock('@/features/marketing/services/attribution-service', async (original) => ({ ...(await original<object>()), associateOrigin: vi.fn(async () => null) }))
 vi.mock('@/features/conversations/services/conversation-assignment', () => ({ evaluateConversationOwner: vi.fn(async () => undefined) }))
 vi.mock('@/features/conversations/services/campaign-reservation', () => ({ startCampaignReservation: vi.fn() }))
 vi.mock('@/features/sales-agent/services/turn-service', () => ({ handleInboundForAgent: vi.fn() }))
@@ -102,6 +106,19 @@ describe('processInboundEvent', () => {
     expect(mocks.companyFind).toHaveBeenCalledWith({ _id: { $in: [B] }, ativa: true })
     mocks.numbers = mocks.numbers.map((number) => ({ ...number, ativo: false }))
     expect(await processInboundEvent(event)).toEqual({ outcome: 'descartada', companies: 0, failures: 0 })
+  })
+
+  it('ZC-93: falha ao ler o Marketing não impede a entrega e não guarda a evidência', async () => {
+    mocks.companies = [{ _id: B }]
+    const { handleInboundForAgent } = await import('@/features/sales-agent/services/turn-service')
+    vi.mocked(handleInboundForAgent).mockResolvedValueOnce('ignorada')
+    mocks.collection.mockRejectedValueOnce(new Error('banco indisponível'))
+    const text = { id: 'wamid.93', from: '5541999999999', type: 'text', text: { body: 'Oi' }, referral: { source_type: 'ad', source_id: '120', ctwa_clid: 'CLIQUE-SECRETO' } }
+    expect(await processInboundEvent({ ...event, message: text })).toEqual({ outcome: 'processada', companies: 1, failures: 0 })
+    const { Message } = await import('@/lib/db/models/Message')
+    const saved = vi.mocked(Message.create).mock.calls[0]![0] as unknown as { marketing: { evidencia: unknown } }
+    expect(saved.marketing.evidencia).toBeNull()
+    expect(JSON.stringify(saved)).not.toContain('CLIQUE-SECRETO')
   })
 
   it('número não cadastrado em nenhuma empresa → descartada, sem roteamento', async () => {

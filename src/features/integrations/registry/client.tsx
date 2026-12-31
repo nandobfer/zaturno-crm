@@ -32,6 +32,7 @@ import { AI_TABS } from "@/features/ai/constants"
 import { useAiFeatureRealtime } from "@/features/ai/hooks/useAi"
 import { StorageEditorForm } from "@/features/storage/components/StorageEditorForm"
 import { CrmEditorForm } from "../components/detail/CrmEditorForm"
+import { MarketingEditorForm } from "../components/marketing/MarketingEditorForm"
 import { MetaEditorForm } from "../components/meta/MetaEditorForm"
 import { useUrlTab } from "../components/tabs/useUrlTab"
 import { PLANOS_CLIENT_OPTIONS } from "../components/planos/plans-module"
@@ -48,6 +49,7 @@ import { integrationsRegistry } from "./definitions"
 const EDITORS: Partial<Record<IntegrationId, IntegrationClientAdapter["editor"]>> = {
     storage_s3: StorageEditorForm,
     meta: MetaEditorForm,
+    marketing: MarketingEditorForm,
 }
 
 /** Aviso de alterações não salvas do CRM no editor dos termos. */

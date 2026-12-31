@@ -34,7 +34,7 @@ export interface MetaWebhookMessage {
     reaction?: { message_id?: string; emoji?: string }
     order?: { catalog_id?: string; text?: string; product_items?: Array<{ product_retailer_id?: string; quantity?: number | string; item_price?: number | string; currency?: string }> }
     context?: { id?: string; from?: string; forwarded?: boolean; frequently_forwarded?: boolean }
-    referral?: { source_url?: string; source_type?: string; headline?: string; body?: string; thumbnail_url?: string; ctwa_clid?: string }
+    referral?: { source_url?: string; source_type?: string; source_id?: string; headline?: string; body?: string; thumbnail_url?: string; ctwa_clid?: string }
 }
 
 export interface MetaMediaFile {

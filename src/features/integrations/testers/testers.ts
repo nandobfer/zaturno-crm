@@ -9,6 +9,8 @@ import { dbConnect } from "@/lib/db"
 import { getRawPusherServer } from "@/lib/pusher/server"
 import { PUBLIC_API_SPEC_PATH } from "@/lib/public-api/paths"
 import { lookupCep } from "@/lib/cep"
+import { RETENTION_FIELDS, RETENTION_LABELS } from "@/features/marketing/constants"
+import { getPolicyDto } from "@/features/marketing/services/policy-service"
 import { testMeta } from "@/features/whatsapp/meta/tester"
 import { testEvolution } from "@/features/whatsapp/evolution/server/tester"
 import { describeFetchError, fail, stepSignal, type IntegrationTester } from "./types"
@@ -160,6 +162,17 @@ const testAtendimento: IntegrationTester = async ({ emit }) => {
     return "Preferências do atendimento carregadas"
 }
 
+// ---------------------------------------------------------------------------
+// Marketing: só a política de prazos (sem serviço externo)
+// ---------------------------------------------------------------------------
+
+const testMarketing: IntegrationTester = async ({ emit }) => {
+    const policy = await getPolicyDto()
+    for (const field of RETENTION_FIELDS) emit("info", `${RETENTION_LABELS[field]}: ${policy.prazos[field]} dias`)
+    if (policy.pendente) emit("warn", "Limpeza da última redução ainda em andamento")
+    return "Prazos de Marketing carregados"
+}
+
 /** Testes das integrações próprias do CRM (as dos módulos da biblioteca vêm com o módulo). */
 export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegrationId>, IntegrationTester> = {
     pusher: testPusher,
@@ -171,4 +184,5 @@ export const INTEGRATION_TESTERS: Record<Exclude<IntegrationId, ModuleIntegratio
     atendimento: testAtendimento,
     meta: testMeta,
     evolution: testEvolution,
+    marketing: testMarketing,
 }

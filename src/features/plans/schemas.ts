@@ -24,11 +24,15 @@ export const planBenefitSchema = z
     .superRefine((benefit, ctx) => {
         const def = PLAN_FEATURES[benefit.feature]
         if (benefit.valor === null) {
-            if (!def.allowsUnlimited) ctx.addIssue({ code: "custom", path: ["valor"], message: "Informe o preço da vaga adicional" })
+            if (!def.allowsUnlimited) ctx.addIssue({ code: "custom", path: ["valor"], message: def.kind === "disponibilidade" ? "Diga se o plano inclui o recurso" : "Informe o preço da vaga adicional" })
             return
         }
         if (def.kind === "preco" || def.kind === "gasto") {
             if (!twoDecimals(benefit.valor)) ctx.addIssue({ code: "custom", path: ["valor"], message: "Use no máximo dois decimais" })
+            return
+        }
+        if (def.kind === "disponibilidade") {
+            if (benefit.valor !== 0 && benefit.valor !== 1) ctx.addIssue({ code: "custom", path: ["valor"], message: "Use 1 (incluído) ou 0 (não incluído)" })
             return
         }
         if (!Number.isInteger(benefit.valor)) ctx.addIssue({ code: "custom", path: ["valor"], message: "Use um número inteiro" })

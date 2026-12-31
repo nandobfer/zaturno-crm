@@ -79,6 +79,8 @@ cadastro do cliente (ou é unido ao contato de mesmo celular).
 - Cliente já com lead em andamento → **mescla**: os `LeadEvent` vão para o lead do cliente, o lead
   do contato é removido (AuditLog `EXCLUIR` com `mescladoEm`, evento `mescla`, `lead-updated`
   com `removido`), e o responsável do contato só entra se o do cliente estiver vazio.
+- Dois vínculos simultâneos do mesmo contato: só o primeiro vale; o outro recebe 409 `ALREADY_LINKED` e nada dele é gravado
+  no contato, na conversa ou no lead.
 - "Vincular e converter": o lead resultante na coluna de entrada vai para a de `resposta` (caminho
   `vinculo`); sem lead nenhum, cria o do cliente já na coluna de resposta (sem ela, na de entrada). Opt-out
   pendente do contato passa ao cliente e move o lead para Opt-out.
@@ -768,3 +770,7 @@ o `client-updated` dos escritores em `__tests__/app/api/{clients,clients-import}
 `__tests__/app/api/{leads,leads-import,quotes,quote-send}.test.ts`, `__tests__/features/funnel/offer-window.test.ts`,
 `__tests__/lib/db/{funnel-lead-entries,funnel-columns,funnel-move-justification}-migration.test.ts` e
 `__tests__/lib/db/lead-open-flag.test.ts` (ganchos e índices de `emAndamento`).
+
+## Origem publicitária (ZC-93)
+
+Com `marketing.view`, o card mostra o selo da aquisição e os filtros ganham **Origem**, **Campanha publicitária** e **Momento da origem** (`origem`, `campanhaPub` e `interacao` na URL; `origemMarketing`, `campanhaMarketing` e `tipoInteracao` na API). Valem no Kanban, na Lista, nas contagens e nas ações por filtro, sobre a mesma interação, e são independentes de "Campanha de origem" (campanha interna). Filtrar sem a permissão responde 403. O lead sem cliente mostra a seção "Origem e jornada" no diálogo. Ver `marketing.md`.

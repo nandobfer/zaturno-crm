@@ -9,7 +9,7 @@ import { MoneyInput } from "@/components/crm/money-input"
 import { NumberInput } from "@/components/crm/number-input"
 import { numberToTextBR } from "@/lib/number-mask"
 import { PLAN_BENEFIT_MAX } from "@/features/plans/constants"
-import { PLAN_FEATURE_IDS, PLAN_FEATURES, type PlanFeatureId } from "@/features/plans/features"
+import { initialFeatureValue, PLAN_FEATURE_IDS, PLAN_FEATURES, type PlanFeatureId } from "@/features/plans/features"
 import type { PlanBenefitInput } from "@/features/plans/schemas"
 
 export interface BenefitErrors {
@@ -30,11 +30,6 @@ interface PlanBenefitRowProps {
 }
 
 const parseInteger = (text: string): number => Number(text.replace(/\./g, "").replace(",", ".")) || 0
-
-/** Valor inicial ao trocar de feature: o mínimo dela (ou 0 de preço). */
-function initialValue(feature: PlanFeatureId): number {
-    return PLAN_FEATURES[feature].min
-}
 
 /** Um benefício: rótulo exibido, a feature real (cada uma no máximo uma vez) e o valor (ou "Ilimitado"). */
 export function PlanBenefitRow({ index, value, usedFeatures, errors, canRemove, onChange, onRemove }: PlanBenefitRowProps) {
@@ -66,12 +61,14 @@ export function PlanBenefitRow({ index, value, usedFeatures, errors, canRemove, 
                     error={errors?.feature?.message}
                     onValueChange={(next) => {
                         const feature = next as PlanFeatureId
-                        onChange({ ...value, feature, valor: initialValue(feature) })
+                        onChange({ ...value, feature, valor: initialFeatureValue(feature) })
                     }}
                 />
-                <Field id={`plan-beneficio-${index}-valor`} label={def.kind === "preco" ? "Preço por usuário/mês" : def.kind === "gasto" ? "Valor por mês (R$)" : "Valor"} error={errors?.valor?.message}>
+                <Field id={`plan-beneficio-${index}-valor`} label={def.kind === "preco" ? "Preço por usuário/mês" : def.kind === "gasto" ? "Valor por mês (R$)" : def.kind === "disponibilidade" ? "Disponibilidade" : "Valor"} error={errors?.valor?.message}>
                     <div className="flex flex-col gap-075">
-                        {def.kind === "preco" ? (
+                        {def.kind === "disponibilidade" ? (
+                            <Checkbox id={`plan-beneficio-${index}-valor`} label="Incluído neste plano" checked={value.valor === 1} onCheckedChange={(checked) => onChange({ ...value, valor: checked === true ? 1 : 0 })} />
+                        ) : def.kind === "preco" ? (
                             <MoneyInput id={`plan-beneficio-${index}-valor`} value={value.valor ?? 0} onChange={(valor) => onChange({ ...value, valor })} />
                         ) : def.kind === "gasto" ? (
                             unlimited ? (

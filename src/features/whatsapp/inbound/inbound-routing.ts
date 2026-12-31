@@ -14,6 +14,7 @@ import { releaseReturnedConversation } from "@/features/sales-agent/services/ses
 import { isReturnedAwaitingClient } from "@/features/sales-agent/utils/rules"
 import { assignCampaignLeadsOfReply } from "@/features/campaigns/services/campaign-lead-owner"
 import { recordCampaignReply } from "@/features/campaigns/dispatch/reply-attribution"
+import { settleOpportunity, settleOrigin } from "@/features/marketing/services/recovery-service"
 import { applyOptOut, optOutOrigin, priceContextFor } from "../services/opt-out-service"
 import { sendOutbound } from "../outbound"
 
@@ -195,7 +196,7 @@ export async function routeAndSettle(companyId: string, conversation: IConversat
 /**
  * Retoma o encaminhamento de uma mensagem gravada da etapa em que parou, com a reserva tomada antes de qualquer efeito
  * (sem reserva — outro executor nela —, não faz nada): aplica o descadastro se faltava, liga à campanha se faltava e
- * encaminha. Não grava a mensagem de novo nem repete o funil. Devolve se a conversa ficou com destino.
+ * encaminha. Não grava a mensagem de novo; o lead só é resolvido se a entrega parou antes disso (ZC-93). Devolve se a conversa ficou com destino.
  */
 export async function resumeInboundRouting(message: RoutingMessage, now: Date = new Date()): Promise<boolean> {
     const companyId = String(message.companyId)
@@ -213,12 +214,15 @@ export async function resumeInboundRouting(message: RoutingMessage, now: Date = 
         if (current.encaminhamento === "descadastro") {
             const contact = (await Contact.findOne({ _id: conversation.contactId, companyId }).lean()) as IContact | null
             if (kind && contact?.celular) await applyInboundOptOut(companyId, conversation, contact, current._id, kind, contact.celular)
+            // Oportunidade que a entrega não chegou a resolver (ZC-93); já resolvida, não faz nada.
+            await settleOpportunity(current, contact, { skip: Boolean(kind) })
             if (!(await advanceRouting(current, "descadastro", "atribuir_campanha", token))) return false
             current = { ...current, encaminhamento: "atribuir_campanha" }
         }
         if (current.encaminhamento === "atribuir_campanha" && !(await attributeInboundReply(companyId, conversation, current, token))) return false
         const fresh = ((await Message.findById(current._id).lean()) as IMessage | null) ?? current
         const settled = await routeAndSettle(companyId, conversation, fresh, kind, token)
+        if (fresh.marketing?.estado === "pendente") await settleOrigin(fresh._id, fresh.companyId, { recovering: true, now })
         const updated = (await Conversation.findById(conversation._id).lean()) as IConversation | null
         if (updated) await publishConversationUpdated(updated)
         loggerFor({ companyId }).info({ conversationId: String(conversation._id), messageId: String(current._id), settled }, "[whatsapp] Encaminhamento da mensagem retomado")
