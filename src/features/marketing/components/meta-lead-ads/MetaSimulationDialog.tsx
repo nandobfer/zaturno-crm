@@ -50,6 +50,7 @@ export function MetaSimulationDialog({ formId, onClose }: { formId: string; onCl
                 <Skeleton shape="rect" height="12rem" />
             ) : (
                 <form
+                    noValidate
                     id="meta-simulation"
                     className="space-y-4"
                     onSubmit={(event) => {
