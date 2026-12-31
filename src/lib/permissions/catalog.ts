@@ -217,6 +217,41 @@ export const PERMISSION_TREE = [
         ],
     },
     {
+        // ZC-93: cada capacidade num subgrupo sem `viewKey` comum — ver, configurar e gerir envios são concedidos à parte.
+        id: "marketing",
+        label: "Marketing",
+        children: [
+            {
+                id: "marketing-jornada",
+                label: "Origem e jornada",
+                viewKey: "marketing.view",
+                scopes: ["filial", "carteira"],
+                children: [{ key: "marketing.view", label: "Ver a origem publicitária e a jornada dos leads que a pessoa já alcança" }],
+            },
+            {
+                id: "marketing-contato",
+                label: "Autorização e privacidade do contato",
+                scopes: ["filial", "carteira"],
+                children: [
+                    { key: "marketing.consent", label: "Registrar autorização, recusa e revogação publicitária do contato", sensitive: true },
+                    { key: "marketing.privacy", label: "Consultar e eliminar os dados publicitários do contato", sensitive: true },
+                ],
+            },
+            {
+                id: "marketing-configuracao",
+                label: "Configuração",
+                scopes: ["filial"],
+                children: [{ key: "marketing.configure", label: "Ligar, desligar e configurar o Marketing (exige acesso a todas as filiais)", sensitive: true }],
+            },
+            {
+                id: "marketing-envios",
+                label: "Envios publicitários",
+                scopes: ["filial"],
+                children: [{ key: "marketing.manage_sends", label: "Gerir os envios a plataformas de anúncios (em desenvolvimento)", sensitive: true }],
+            },
+        ],
+    },
+    {
         id: "campanhas",
         label: "Campanhas",
         viewKey: "campaigns.view",
@@ -628,6 +663,15 @@ export const PERMISSION_TREE = [
                     { key: "integrations.meta.view", label: "Visualizar" },
                     { key: "integrations.meta.edit", label: "Editar o token de verificação do webhook, o modo da mídia recebida e o App do Zaturno", sensitive: true },
                     { key: "integrations.meta.explore", label: "Explorar a API" },
+                ],
+            },
+            {
+                id: "integracao-marketing",
+                label: "Marketing",
+                viewKey: "integrations.marketing.view",
+                children: [
+                    { key: "integrations.marketing.view", label: "Visualizar" },
+                    { key: "integrations.marketing.edit", label: "Alterar os prazos de autorização e retenção dos dados publicitários", sensitive: true },
                 ],
             },
             {

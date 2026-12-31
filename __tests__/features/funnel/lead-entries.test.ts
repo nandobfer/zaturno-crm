@@ -41,6 +41,8 @@ vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: mocks.publish, us
 vi.mock('@/features/users/services/company-members', () => ({ isCompanyMember: mocks.isMember, memberNames: vi.fn(async () => new Map()) }))
 vi.mock('@/features/funnel/services/lead-query', () => ({ getLeadCard: vi.fn(async (_ctx: unknown, id: string) => ({ id })) }))
 vi.mock('@/features/clients/services/client-access', () => ({ findScopedClient: mocks.findScopedClient }))
+// Jornada publicitária (ZC-93): coberta em __tests__/features/marketing.
+vi.mock('@/features/marketing/services/journey-merge', () => ({ linkJourney: vi.fn(), mergeJourney: vi.fn() }))
 vi.mock('@/lib/db/models/LeadEvent', () => ({ LeadEvent: { create: mocks.leadEventCreate, updateMany: mocks.leadEventUpdateMany } }))
 vi.mock('@/lib/db/models/Branch', () => ({ Branch: { exists: mocks.branchExists } }))
 vi.mock('@/lib/db/models/Client', () => ({ Client: { findOne: (...a: unknown[]) => chain(mocks.clientFindOne(...a)) } }))
@@ -176,6 +178,22 @@ describe('entrada por mensagem (onInboundMessage)', () => {
     await onInboundMessage(IDS.companyA, { _id: CONTACT as never, clientId: null, optOutEm: null })
     expect(mocks.leadNew).not.toHaveBeenCalled()
   })
+
+  it('retomada depois de o lead original ser encerrado: volta a ele, sem cair no lead B nem abrir outro (ZC-93)', async () => {
+    const MESSAGE = OID(9)
+    const original = { _id: 'lead-a', clientId: null, contactId: CONTACT, etapa: 'perdido', mensagemOrigemId: MESSAGE }
+    openLeads = [{ _id: 'lead-b', clientId: null, contactId: CONTACT, etapa: 'prospeccao', respondeuEm: new Date() }]
+    mocks.leadFindOne.mockImplementation((filter: Record<string, unknown>) => {
+      const byMessage = filter.$or as Array<Record<string, unknown>> | undefined
+      if (byMessage) return byMessage.some((item) => String(item.mensagemOrigemId ?? '') === MESSAGE) ? original : null
+      return filter.emAndamento === true ? matchesOpen(filter) : { ordem: 100 }
+    })
+    const contact = { _id: CONTACT as never, clientId: null, optOutEm: null }
+    expect(await onInboundMessage(IDS.companyA, contact, new Date(), MESSAGE as never)).toMatchObject({ created: true, lead: { _id: 'lead-a' } })
+    expect(mocks.leadNew).not.toHaveBeenCalled()
+    // Outra mensagem do mesmo contato segue no lead em andamento, sem contar como criação.
+    expect(await onInboundMessage(IDS.companyA, contact, new Date(), OID(8) as never)).toMatchObject({ created: false, lead: { _id: 'lead-b' } })
+  })
 })
 
 describe('POST /api/{slug}/leads (criação manual)', () => {
@@ -273,8 +291,8 @@ describe('vínculo do contato ao cliente', () => {
     ]
     const result = await attachContactLeadToClient(companyCtx(['gerente']), { ...base, converter: true })
     expect(result).toEqual({ leadId: 'lead-client', mesclado: true })
-    expect(mocks.leadEventUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-temp' }), { $set: { leadId: 'lead-client' } })
-    expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp' }))
+    expect(mocks.leadEventUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-temp' }), { $set: { leadId: 'lead-client' } }, expect.anything())
+    expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp' }), expect.anything())
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Lead', entidadeId: 'lead-temp', acao: 'EXCLUIR' }))
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'mescla' }))
   })

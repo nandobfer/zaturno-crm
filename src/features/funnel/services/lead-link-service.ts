@@ -5,6 +5,8 @@ import { recordAudit } from "@/lib/audit/record"
 import { createAuditContext } from "@/lib/db/plugins/audit.plugin"
 import { publishCompanyEvent } from "@/lib/pusher/channels"
 import type { CompanyContext } from "@/lib/auth/context"
+import { inTransaction } from "@/lib/db/transaction"
+import { linkJourney, mergeJourney } from "@/features/marketing/services/journey-merge"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { autoMove } from "./lead-automation"
 import { createLead, findOpenLead } from "./lead-creation-service"
@@ -46,16 +48,20 @@ async function publishLeadRemoved(lead: ILead) {
 }
 
 async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promise<ILead> {
-    await LeadEvent.updateMany({ companyId: ctx.companyId, leadId: temp._id }, { $set: { leadId: target._id } })
-    await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId })
-    let merged = target
-    if (!target.responsavelId && temp.responsavelId) {
-        merged = (await Lead.findOneAndUpdate(
+    // O temporário só sai junto com a troca dos vínculos dele (ZC-93): ou tudo é gravado, ou nada.
+    const merged = await inTransaction(async (session) => {
+        await LeadEvent.updateMany({ companyId: ctx.companyId, leadId: temp._id }, { $set: { leadId: target._id } }, { session })
+        await mergeJourney(ctx.companyId, temp._id, { leadId: target._id, clientId: target.clientId }, session)
+        await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId }, { session })
+        const absorbed = [...(temp.mensagemOrigemId ? [temp.mensagemOrigemId] : []), ...(temp.mensagensAbsorvidas ?? [])]
+        if (absorbed.length > 0) await Lead.updateOne({ _id: target._id, companyId: ctx.companyId }, { $addToSet: { mensagensAbsorvidas: { $each: absorbed } } }, { session })
+        if (target.responsavelId || !temp.responsavelId) return target
+        return (await Lead.findOneAndUpdate(
             { _id: target._id, companyId: ctx.companyId },
             { $set: { responsavelId: temp.responsavelId }, _auditContext: createAuditContext(ctx.auth.authId) },
-            { returnDocument: "after" },
+            { returnDocument: "after", session },
         ).lean()) as ILead
-    }
+    })
     await recordLeadEvent({ companyId: ctx.companyId, leadId: target._id, tipo: "mescla", de: String(temp._id), para: String(target._id), caminho: "vinculo", userId: ctx.auth.userId })
     await recordAudit({
         companyId: ctx.companyId,
@@ -74,14 +80,18 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promi
 
 async function transfer(ctx: CompanyContext, temp: ILead, input: AttachLeadInput): Promise<ILead> {
     const responsavelId = temp.responsavelId ?? input.client.vendedorId ?? null
-    const updated = (await Lead.findOneAndUpdate(
-        { _id: temp._id, companyId: ctx.companyId, clientId: null },
-        {
-            $set: { clientId: input.client._id, contactId: input.targetContactId, filialId: input.client.filialId, responsavelId },
-            _auditContext: createAuditContext(ctx.auth.authId),
-        },
-        { returnDocument: "after" },
-    ).lean()) as ILead
+    const updated = await inTransaction(async (session) => {
+        const lead = (await Lead.findOneAndUpdate(
+            { _id: temp._id, companyId: ctx.companyId, clientId: null },
+            {
+                $set: { clientId: input.client._id, contactId: input.targetContactId, filialId: input.client.filialId, responsavelId },
+                _auditContext: createAuditContext(ctx.auth.authId),
+            },
+            { returnDocument: "after", session },
+        ).lean()) as ILead
+        await linkJourney(ctx.companyId, temp._id, { clientId: input.client._id, contactId: input.targetContactId }, session)
+        return lead
+    })
     await recordLeadEvent({ companyId: ctx.companyId, leadId: temp._id, tipo: "vinculo", de: null, para: String(input.client._id), caminho: "vinculo", userId: ctx.auth.userId })
     await recordAudit({
         companyId: ctx.companyId,

@@ -176,6 +176,8 @@ export const PORTFOLIO_IMPORTANCE_JOB_ID = "carteira-importancia"
 export const CONVERSATION_RESERVATION_JOB_ID = "conversa-reserva-vencida"
 /** Retoma o encaminhamento das mensagens recebidas que parou no meio (ZC-90). */
 export const INBOUND_ROUTING_JOB_ID = "atendimento-encaminhamento-pendente"
+/** Prazos, retomada das associações e saneamento da origem publicitária (ZC-93). */
+export const MARKETING_JOB_ID = "marketing-retencao"
 export const MORNING_SUMMARY_JOB_ID = "resumo-matinal"
 export const VISITS_JOB_ID = "visitas"
 export const ALERTS_JOB_ID = "central-de-alertas"
@@ -321,6 +323,15 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         label: "Retomar o encaminhamento das mensagens recebidas (Agente Atendente ou carteira)",
         kind: "internal",
         schedule: { type: "interval", minutes: 1 },
+        enabled: true,
+    },
+    {
+        // Origem publicitária (ZC-93): retoma associações paradas (mesmo com o encaminhamento concluído), aplica os
+        // prazos e saneia as mensagens antigas. O que venceu já não aparece nas telas antes desta limpeza.
+        id: MARKETING_JOB_ID,
+        label: "Aplicar os prazos e retomar as origens pendentes do Marketing",
+        kind: "internal",
+        schedule: { type: "interval", minutes: 5 },
         enabled: true,
     },
     {

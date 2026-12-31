@@ -7,6 +7,7 @@
  * - `semanal`: consumo na janela de 7 dias contada desde a entrada no plano (ZC-50, Agente Garimpeiro).
  * - `preco`: só exibido (R$/mês), sem limitar nada.
  * - `gasto`: valor em R$ consumido no ciclo mensal (ZC-45, gasto com WhatsApp estimado pelos preços da integração Meta).
+ * - `disponibilidade`: 1 = o plano inclui o recurso, 0 = não inclui; sem consumo nem alerta (ZC-93, Marketing).
  */
 
 export const PLAN_FEATURE_IDS = [
@@ -27,11 +28,12 @@ export const PLAN_FEATURE_IDS = [
     "garimpeiro_execucoes_dia",
     "garimpeiro_execucoes_semana",
     "garimpeiro_execucoes_mes",
+    "marketing",
     "vaga_adicional",
 ] as const
 export type PlanFeatureId = (typeof PLAN_FEATURE_IDS)[number]
 
-export type PlanFeatureKind = "total" | "mensal" | "semanal" | "diario" | "preco" | "gasto"
+export type PlanFeatureKind = "total" | "mensal" | "semanal" | "diario" | "preco" | "gasto" | "disponibilidade"
 
 export interface PlanFeatureDef {
     id: PlanFeatureId
@@ -111,12 +113,13 @@ export const PLAN_FEATURES: Record<PlanFeatureId, PlanFeatureDef> = {
         "execuções do Agente Garimpeiro por semana",
     ),
     garimpeiro_execucoes_mes: periodFeature("garimpeiro_execucoes_mes", "mensal", "Agente Garimpeiro: execuções por mês", "execuções do Agente Garimpeiro por mês"),
+    marketing: { id: "marketing", kind: "disponibilidade", label: "Marketing (origem publicitária)", resource: "Marketing", min: 0, allowsUnlimited: false },
     vaga_adicional: { id: "vaga_adicional", kind: "preco", label: "Vaga adicional de usuário", resource: "vaga adicional", min: 0, allowsUnlimited: false },
 }
 
 /** As features numéricas (limitáveis), na ordem do Meu plano. */
-export const PLAN_LIMIT_FEATURE_IDS = PLAN_FEATURE_IDS.filter((id) => PLAN_FEATURES[id].kind !== "preco") as Exclude<PlanFeatureId, "vaga_adicional">[]
-export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional">
+export const PLAN_LIMIT_FEATURE_IDS = PLAN_FEATURE_IDS.filter((id) => PLAN_FEATURES[id].kind !== "preco" && PLAN_FEATURES[id].kind !== "disponibilidade") as PlanLimitFeatureId[]
+export type PlanLimitFeatureId = Exclude<PlanFeatureId, "vaga_adicional" | "marketing">
 
 /** Features por período (contador em `company_plan_usage`). */
 export type PlanPeriodFeatureId = Extract<
@@ -152,5 +155,8 @@ export function isPeriodFeature(id: PlanFeatureId): id is PlanPeriodFeatureId {
     const kind = PLAN_FEATURES[id].kind
     return kind === "mensal" || kind === "semanal" || kind === "diario"
 }
+
+/** Valor de um benefício novo: o mínimo, ou "incluído" nas features de disponibilidade. */
+export const initialFeatureValue = (id: PlanFeatureId): number => (PLAN_FEATURES[id].kind === "disponibilidade" ? 1 : PLAN_FEATURES[id].min)
 
 export const PLAN_FEATURE_OPTIONS = PLAN_FEATURE_IDS.map((id) => ({ value: id, label: PLAN_FEATURES[id].label }))

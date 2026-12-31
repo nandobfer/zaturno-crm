@@ -29,6 +29,13 @@ export function isBareVisualMedia(message: MessageDto): boolean {
     return message.tipo === "media" && Boolean(media && VISUAL.has(media.mediaType) && !media.caption)
 }
 
+/** Só o tipo informado pela Meta decide o rótulo; sem ele, nada é presumido. */
+function originText(sourceType: string | undefined): string {
+    if (sourceType === "ad") return "Veio de um anúncio"
+    if (sourceType === "post") return "Veio de uma publicação"
+    return "Origem não confirmada"
+}
+
 /** Texto do balão (legenda, corpo da interativa ou texto) — vazio quando o cartão já diz tudo. */
 function bodyText(message: MessageDto): string {
     const content = message.conteudo
@@ -56,19 +63,13 @@ export function MessageBody({ message, slug, conversationId, contactName, button
     return (
         <>
             {content.origemAnuncio && (
-                <a
-                    href={content.origemAnuncio.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mb-1 flex items-center gap-2 rounded-md bg-black/5 p-1.5 text-xs hover:bg-black/10"
-                    aria-label="Anúncio de origem da conversa"
-                >
+                <div className="mb-1 flex items-center gap-2 rounded-md bg-black/5 p-1.5 text-xs">
                     <Megaphone className="h-4 w-4 shrink-0 text-wa-header" aria-hidden />
                     <span className="min-w-0">
-                        <span className="block font-semibold text-wa-text">Veio de um anúncio</span>
+                        <span className="block font-semibold text-wa-text">{originText(content.origemAnuncio.sourceType)}</span>
                         {content.origemAnuncio.headline && <span className="block truncate text-wa-muted">{content.origemAnuncio.headline}</span>}
                     </span>
-                </a>
+                </div>
             )}
             {content.encaminhada && (
                 <p className="mb-0.5 flex items-center gap-1 text-[11px] italic text-wa-muted">

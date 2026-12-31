@@ -27,9 +27,12 @@ function quotedDto(message: IMessage, names: Names): QuotedMessageDto {
     }
 }
 
-/** Conteúdo do balão: a transcrição vai sem o motivo técnico da falha. */
+/** Conteúdo do balão: a transcrição vai sem o motivo técnico da falha e a origem (ZC-93), só com tipo e título. */
 function contentDto(message: IMessage): MessageContent {
-    const content = message.conteudo ?? {}
+    const stored = message.conteudo ?? {}
+    const { headline, sourceType } = stored.origemAnuncio ?? {}
+    // Mensagem antiga ainda pode ter o id do clique e os links gravados: nunca saem do servidor.
+    const content = stored.origemAnuncio ? { ...stored, origemAnuncio: { ...(headline ? { headline } : {}), ...(sourceType ? { sourceType } : {}) } } : stored
     const transcricao = content.midia?.transcricao
     if (!transcricao || !content.midia) return content
     return { ...content, midia: { ...content.midia, transcricao: { status: transcricao.status, texto: transcricao.texto ?? null, tentativas: transcricao.tentativas, origem: transcricao.origem } } }

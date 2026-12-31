@@ -1,0 +1,47 @@
+import { Types } from "mongoose"
+import { Client } from "@/lib/db/models/Client"
+import { Contact, type IContact } from "@/lib/db/models/Contact"
+import { Conversation } from "@/lib/db/models/Conversation"
+import { Lead } from "@/lib/db/models/Lead"
+import { DomainError } from "@/lib/auth/company-route"
+import type { CompanyContext } from "@/lib/auth/context"
+import { AuthorizationError } from "@/lib/auth/errors"
+import type { PermissionKey } from "@/lib/permissions/catalog"
+import { dbConnect } from "@/lib/db"
+import { clientScopeFilter } from "@/features/clients/services/client-access"
+import { conversationScopeFilter } from "@/features/conversations/services/conversation-access"
+import { leadScopeFilter } from "@/features/funnel/services/lead-access"
+
+/**
+ * Acesso aos dados de Marketing (ZC-93): a permissão de Marketing nunca amplia o que a pessoa já vê. O contato precisa
+ * estar ao alcance dela por um cliente, um lead ou uma conversa do escopo (filial e carteira); senão, 404.
+ */
+export const canViewMarketing = (ctx: Pick<CompanyContext, "can">) => ctx.can("marketing.view")
+
+export function assertMarketing(ctx: CompanyContext, ...keys: PermissionKey[]): void {
+    if (!keys.some((key) => ctx.can(key))) throw new AuthorizationError(403)
+}
+
+export const assertCanReadSettings = (ctx: CompanyContext) => assertMarketing(ctx, "marketing.view", "marketing.configure")
+
+export async function assertCanConfigureMarketing(ctx: CompanyContext): Promise<void> {
+    assertMarketing(ctx, "marketing.configure")
+    const scope = await ctx.scope("marketing.configure")
+    const filial = scope.allowed ? scope.dimensions.filial : undefined
+    if (!scope.allowed || (filial && filial.kind !== "global")) throw new DomainError(403, "Configurar o Marketing exige acesso a todas as filiais da empresa", "MARKETING_SCOPE")
+}
+
+export async function findMarketingContact(ctx: CompanyContext, contactId: string): Promise<IContact> {
+    const notFound = () => new DomainError(404, "Contato não encontrado")
+    if (!Types.ObjectId.isValid(contactId)) throw notFound()
+    await dbConnect()
+    const contact = (await Contact.findOne({ _id: contactId, companyId: ctx.companyId }).lean()) as IContact | null
+    if (!contact) throw notFound()
+    if (contact.clientId && ctx.can("clients.view") && (await Client.exists({ $and: [await clientScopeFilter(ctx), { _id: contact.clientId }] }))) return contact
+    if (ctx.can("funnel.view")) {
+        const owner = contact.clientId ? { clientId: contact.clientId } : { clientId: null, contactId: contact._id }
+        if (await Lead.exists({ $and: [await leadScopeFilter(ctx), owner] })) return contact
+    }
+    if (ctx.can("conversations.view") && (await Conversation.exists({ $and: [await conversationScopeFilter(ctx), { contactId: contact._id }] }))) return contact
+    throw notFound()
+}

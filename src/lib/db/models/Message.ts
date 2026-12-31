@@ -1,4 +1,6 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
+import type { OriginClass } from "@/features/marketing/constants"
+import type { EncryptedSecret } from "@/lib/crypto/secretBox"
 
 /**
  * Mensagem (`messages`). `entregue`/`lida`/falha posterior chegam pelo canal WhatsApp (nunca
@@ -123,8 +125,8 @@ export interface MessageContent {
     /** Mensagem citada (`context.messageId` na entrada, `replyToMessageId` na saída). */
     citacao?: { canalMessageId: string }
     encaminhada?: boolean
-    /** Anúncio Click-to-WhatsApp ou post que originou a conversa. */
-    origemAnuncio?: { headline?: string; body?: string; sourceUrl?: string; sourceType?: string; thumbnailUrl?: string; ctwaClid?: string }
+    /** Anúncio ou publicação que originou a conversa (ZC-93): só o contexto do atendimento, sem link nem id do clique. */
+    origemAnuncio?: { headline?: string; sourceType?: string }
     /** Carrinho recebido do catálogo. */
     pedido?: { catalogId?: string; itens: Array<{ productRetailerId: string; quantity: number; itemPrice: number; currency: string }> }
     /** Resposta de Flow. */
@@ -150,6 +152,23 @@ export interface MessageRobotCheck {
     motivo: "nao_suportada" | "repetida" | "menu" | "ia" | null
     ia?: { fonte: "jev" | "agente" | "provedor"; modelo: string | null; resposta: "sim" | "nao" | "incerto" | "indisponivel"; valor: number | null; falha: string | null } | null
     em: Date
+}
+
+/**
+ * ZC-93: oportunidade e origem publicitária da mensagem recebida, só no servidor (nunca no DTO). Grava a oportunidade
+ * resolvida e guarda a evidência cifrada até a associação terminar, para a retomada não recriar nem trocar a aquisição.
+ */
+export interface MessageMarketing {
+    estado: "pendente" | "feito"
+    /** A oportunidade já foi resolvida (`leadId: null` = nenhuma elegível). */
+    resolvida: boolean
+    leadId: Types.ObjectId | null
+    /** Esta mensagem criou a oportunidade. */
+    criado: boolean
+    /** Origem recebida; `null` = a coleta não se aplica (sem módulo, sem plano ou outro canal). */
+    origem: { classificacao: OriginClass; titulo: string | null; registravel: boolean } | null
+    evidencia: EncryptedSecret | null
+    tentativas: number
 }
 
 export interface IMessage {
@@ -194,6 +213,7 @@ export interface IMessage {
     encaminhamento?: InboundRoutingStage
     /** ZC-90: reserva de quem executa as etapas (um executor por vez; expira para outro retomar se ele cair). */
     encaminhamentoReserva?: { token: string; ate: Date } | null
+    marketing?: MessageMarketing | null
     enviadaEm: Date
     recebidaEm: Date | null
 }
@@ -238,6 +258,7 @@ const messageSchema = new Schema<IMessage>(
         agenteRobo: { type: Schema.Types.Mixed, default: undefined },
         encaminhamento: { type: String, enum: [...INBOUND_ROUTING_STAGES], default: undefined },
         encaminhamentoReserva: { type: new Schema({ token: { type: String, required: true }, ate: { type: Date, required: true } }, { _id: false }), default: undefined },
+        marketing: { type: Schema.Types.Mixed, default: undefined },
         enviadaEm: { type: Date, default: Date.now },
         recebidaEm: { type: Date, default: null },
     },
@@ -249,5 +270,7 @@ messageSchema.index({ companyId: 1, transcricaoBusca: 1 }, { partialFilterExpres
 messageSchema.index({ companyId: 1, canalMessageId: 1 }, { unique: true, partialFilterExpression: { canalMessageId: { $type: "string" } } })
 // Rotina do encaminhamento pendente (ZC-90): só as mensagens com encaminhamento por terminar.
 messageSchema.index({ companyId: 1, encaminhamento: 1, recebidaEm: 1 }, { partialFilterExpression: { encaminhamento: { $in: ["descadastro", "atribuir_campanha", "encaminhar"] } } })
+// Associação publicitária por terminar (ZC-93) e as mensagens ligadas a uma oportunidade com pendência (mescla).
+messageSchema.index({ companyId: 1, "marketing.estado": 1, recebidaEm: 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
 
 export const Message: Model<IMessage> = (mongoose.models.Message as Model<IMessage>) || mongoose.model<IMessage>("Message", messageSchema)

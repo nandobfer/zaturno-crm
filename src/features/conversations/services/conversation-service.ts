@@ -2,6 +2,8 @@ import { runAfterResponse } from "@/lib/after-response"
 import { sendReadReceiptOnOpen } from "@/features/whatsapp/inbound/read-on-open"
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { inTransaction } from "@/lib/db/transaction"
+import { mergeContactMarketing, mergeConversationJourney } from "@/features/marketing/services/journey-merge"
 import { Client, type IClient } from "@/lib/db/models/Client"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
@@ -200,18 +202,23 @@ export async function linkContact(
     const targetConversationIds: Types.ObjectId[] = conversations.map((item) => item._id)
 
     if (existing) {
-        for (const [index, conversation] of conversations.entries()) {
-            const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id, whatsappNumberId: conversation.whatsappNumberId ?? null }).lean()) as IConversation | null
-            if (target) {
-                await Message.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
-                await ConversationEvent.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } })
-                await Conversation.deleteOne({ _id: conversation._id })
-                targetConversationIds[index] = target._id
-            } else {
-                await Conversation.updateOne({ _id: conversation._id }, { $set: { contactId: existing._id } })
+        await inTransaction(async (session) => {
+            for (const [index, conversation] of conversations.entries()) {
+                const target = (await Conversation.findOne({ companyId: ctx.companyId, contactId: existing._id, whatsappNumberId: conversation.whatsappNumberId ?? null }, null, { session }).lean()) as IConversation | null
+                if (target) {
+                    await Message.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } }, { session })
+                    await ConversationEvent.updateMany({ companyId: ctx.companyId, conversationId: conversation._id }, { $set: { conversationId: target._id } }, { session })
+                    await mergeConversationJourney(ctx.companyId, conversation._id, target._id, session)
+                    await Conversation.deleteOne({ _id: conversation._id }, { session })
+                    targetConversationIds[index] = target._id
+                } else {
+                    await Conversation.updateOne({ _id: conversation._id }, { $set: { contactId: existing._id } }, { session })
+                }
             }
-        }
-        await Contact.deleteOne({ _id: contact._id })
+            // Autorizações e jornada seguem o contato que fica, sem valer além do que cada um autorizou (ZC-93).
+            await mergeContactMarketing(ctx.companyId, contact._id, existing._id, session)
+            await Contact.deleteOne({ _id: contact._id }, { session })
+        })
     } else {
         const hasPrincipal = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, principal: true })
         await Contact.updateOne({ _id: contact._id }, { $set: { clientId: client._id, filialId: client.filialId, principal: !hasPrincipal, optOutEm: null } })

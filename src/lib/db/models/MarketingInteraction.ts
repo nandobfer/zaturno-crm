@@ -1,0 +1,87 @@
+import mongoose, { Schema, type Model, type Types } from "mongoose"
+import { INTERACTION_KINDS, RECORDED_ORIGIN_CLASSES, type InteractionKind, type OriginClass } from "@/features/marketing/constants"
+
+/**
+ * Jornada publicitária (`marketing_interactions`, ZC-93): uma interação por ocorrência identificada na origem (`chave`,
+ * ex.: `message:<id>`), única na empresa. Sem identificador de clique: ele fica cifrado em `marketing_evidence`.
+ * Campanha, conjunto e anúncio só existem quando a origem os comprova.
+ */
+export interface IMarketingReference {
+    id: string
+    nome: string | null
+}
+
+export interface IMarketingInteraction {
+    _id: Types.ObjectId
+    companyId: Types.ObjectId
+    chave: string
+    leadId: Types.ObjectId
+    contactId: Types.ObjectId | null
+    clientId: Types.ObjectId | null
+    conversationId: Types.ObjectId | null
+    whatsappNumberId: Types.ObjectId | null
+    messageId: Types.ObjectId | null
+    canal: "whatsapp"
+    fonte: "meta"
+    classificacao: OriginClass
+    natureza: InteractionKind
+    titulo: string | null
+    campanha: IMarketingReference | null
+    conjunto: IMarketingReference | null
+    anuncio: IMarketingReference | null
+    ocorridaEm: Date
+    recebidaEm: Date
+    processadaEm: Date
+    politicaVersao: number
+    venceEm: Date
+    consentId: Types.ObjectId
+    /** Retrato da autorização: a interação deixa de valer quando ela vence. */
+    autorizacao: { manifestadaEm: Date; validaAte: Date; politicaVersao: number }
+    /** Autorização revogada, recusada ou em conflito: não volta a aparecer. */
+    bloqueadaEm: Date | null
+}
+
+const referenceSchema = new Schema<IMarketingReference>({ id: { type: String, required: true }, nome: { type: String, default: null } }, { _id: false })
+
+const interactionSchema = new Schema<IMarketingInteraction>(
+    {
+        companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+        chave: { type: String, required: true },
+        leadId: { type: Schema.Types.ObjectId, ref: "Lead", required: true },
+        contactId: { type: Schema.Types.ObjectId, ref: "Contact", default: null },
+        clientId: { type: Schema.Types.ObjectId, ref: "Client", default: null },
+        conversationId: { type: Schema.Types.ObjectId, ref: "Conversation", default: null },
+        whatsappNumberId: { type: Schema.Types.ObjectId, default: null },
+        messageId: { type: Schema.Types.ObjectId, ref: "Message", default: null },
+        canal: { type: String, enum: ["whatsapp"], required: true },
+        fonte: { type: String, enum: ["meta"], required: true },
+        classificacao: { type: String, enum: RECORDED_ORIGIN_CLASSES, required: true },
+        natureza: { type: String, enum: INTERACTION_KINDS, required: true },
+        titulo: { type: String, default: null },
+        campanha: { type: referenceSchema, default: null },
+        conjunto: { type: referenceSchema, default: null },
+        anuncio: { type: referenceSchema, default: null },
+        ocorridaEm: { type: Date, required: true },
+        recebidaEm: { type: Date, required: true },
+        processadaEm: { type: Date, required: true },
+        politicaVersao: { type: Number, required: true },
+        venceEm: { type: Date, required: true },
+        consentId: { type: Schema.Types.ObjectId, ref: "MarketingConsent", required: true },
+        autorizacao: {
+            type: new Schema({ manifestadaEm: { type: Date, required: true }, validaAte: { type: Date, required: true }, politicaVersao: { type: Number, required: true } }, { _id: false }),
+            required: true,
+        },
+        bloqueadaEm: { type: Date, default: null },
+    },
+    { collection: "marketing_interactions" },
+)
+interactionSchema.index({ companyId: 1, chave: 1 }, { unique: true })
+interactionSchema.index({ companyId: 1, leadId: 1, ocorridaEm: -1 })
+interactionSchema.index({ companyId: 1, contactId: 1 })
+interactionSchema.index({ companyId: 1, consentId: 1 })
+interactionSchema.index({ companyId: 1, classificacao: 1, natureza: 1, leadId: 1 })
+interactionSchema.index({ companyId: 1, "campanha.id": 1 }, { partialFilterExpression: { "campanha.id": { $type: "string" } } })
+interactionSchema.index({ venceEm: 1 })
+
+export const MarketingInteraction: Model<IMarketingInteraction> =
+    (mongoose.models.MarketingInteraction as Model<IMarketingInteraction>) || mongoose.model<IMarketingInteraction>("MarketingInteraction", interactionSchema)

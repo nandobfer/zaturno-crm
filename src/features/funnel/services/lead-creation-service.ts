@@ -34,6 +34,8 @@ export interface CreateLeadInput {
     campanhaOrigemId?: Types.ObjectId | string | null
     /** Execução do Agente Garimpeiro que trouxe o lead (origem `garimpeiro`). */
     garimpagemRunId?: Types.ObjectId | string | null
+    /** Mensagem recebida que criou o lead (origem `inbound`, ZC-93). */
+    mensagemOrigemId?: Types.ObjectId | string | null
     origem: LeadOrigin
     /** Usuário que criou; `null` = sistema (entrada de mensagem). */
     userId: string | null
@@ -59,6 +61,12 @@ export async function findOpenLead(companyId: string, key: { clientId?: Types.Ob
     return (await Lead.findOne(openLeadFilter(companyId, key)).lean()) as ILead | null
 }
 
+/** Lead que a mensagem criou, em qualquer etapa; depois de uma mescla, o que absorveu o original (ZC-93). */
+export async function findLeadCreatedBy(companyId: string, messageId: Types.ObjectId | string): Promise<ILead | null> {
+    const id = oid(messageId)
+    return (await Lead.findOne({ companyId: new Types.ObjectId(companyId), $or: [{ mensagemOrigemId: id }, { mensagensAbsorvidas: id }] }).lean()) as ILead | null
+}
+
 export async function createLead(input: CreateLeadInput): Promise<CreateLeadResult> {
     if (!input.clientId && !input.contactId) throw new Error("Lead precisa de cliente ou de contato")
     const existing = await findOpenLead(input.companyId, input)
@@ -80,6 +88,7 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
             respondeuEm: input.respondeuEm ?? null,
             campanhaOrigemId: oid(input.campanhaOrigemId),
             ...(input.garimpagemRunId ? { garimpagem: { runId: oid(input.garimpagemRunId), em: now, desqualificacao: null } } : {}),
+            ...(input.mensagemOrigemId ? { mensagemOrigemId: oid(input.mensagemOrigemId) } : {}),
             ultimaMovimentacaoEm: now,
         })
         doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
@@ -87,7 +96,7 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
     } catch (error) {
         // Corrida: outro processo criou o lead em andamento no mesmo instante.
         if ((error as { code?: number }).code === 11000) {
-            const raced = await findOpenLead(input.companyId, input)
+            const raced = (input.mensagemOrigemId ? await findLeadCreatedBy(input.companyId, input.mensagemOrigemId) : null) ?? (await findOpenLead(input.companyId, input))
             if (raced) return { lead: raced, created: false }
         }
         throw error
