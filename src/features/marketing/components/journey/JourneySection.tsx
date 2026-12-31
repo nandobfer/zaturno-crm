@@ -130,7 +130,7 @@ function Edge({ label, interaction }: { label: string; interaction: MarketingInt
     )
 }
 
-/** Formulário, página, plataforma, campanha, conjunto e anúncio, só quando a plataforma os informou. */
+/** Formulário, página, plataforma, site, campanha, conjunto e anúncio, só quando a origem os informou. */
 function References({ interaction }: { interaction: MarketingInteractionDto }) {
     const items = [
         ["Formulário", interaction.formulario],
@@ -139,6 +139,10 @@ function References({ interaction }: { interaction: MarketingInteractionDto }) {
         ["Campanha", interaction.campanha],
         ["Conjunto", interaction.conjunto],
         ["Anúncio", interaction.anuncio],
+        ["Site", interaction.site],
+        ["Meio", interaction.meio],
+        ["Termo", interaction.termo],
+        ["Conteúdo", interaction.conteudo],
     ].filter(([, value]) => value)
     if (items.length === 0) return null
     return <p className="wrap-anywhere text-muted-foreground">{items.map(([label, value]) => `${label}: ${value}`).join(" · ")}</p>

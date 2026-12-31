@@ -48,6 +48,12 @@ export async function readHeld<T extends QueueItem>(model: Model<T>, item: T, to
     return current
 }
 
+/** Grava num item ainda reservado; sem a reserva, desiste. */
+export async function updateHeld<T extends QueueItem>(model: Model<T>, item: T, token: string, $set: object, session?: ClientSession): Promise<void> {
+    const result = await model.updateOne(held(item, token) as never, { $set } as never, { session, ...QUEUE_WRITE })
+    if (result.matchedCount === 0) throw new LostReservation()
+}
+
 export async function finish<T extends QueueItem>(model: Model<T>, item: T, token: string, extra: { $set?: object; $pull?: object } = {}, session?: ClientSession): Promise<void> {
     const result = await model.updateOne(held(item, token) as never, { ...extra, $set: { ...extra.$set, ...DONE } } as never, { session, ...QUEUE_WRITE })
     if (result.matchedCount === 0) throw new LostReservation()

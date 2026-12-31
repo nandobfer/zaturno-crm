@@ -234,7 +234,7 @@ describe('vincular contato não identificado', () => {
     expect(result).toEqual({ clientId: 'cl9', conversationId: CONV, leadId: 'lead-1', leadMesclado: false })
     expect(mocks.attachLead).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ contactId: 'ct1', targetContactId: 'ct1', converter: false }))
     expect(mocks.contactUpdateOne.mock.calls[0]![1].$set).toMatchObject({ clientId: 'cl9', filialId: IDS.branch1 })
-    expect(mocks.convUpdateOne).toHaveBeenCalledWith({ _id: CONV }, { $set: expect.objectContaining({ clientId: 'cl9', filialId: IDS.branch1 }) })
+    expect(mocks.convUpdateOne).toHaveBeenCalledWith({ _id: CONV }, { $set: expect.objectContaining({ clientId: 'cl9', filialId: IDS.branch1 }) }, { session: undefined })
     expect(mocks.convDeleteOne).not.toHaveBeenCalled()
   })
 

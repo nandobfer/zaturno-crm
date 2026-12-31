@@ -55,7 +55,7 @@ export const journeyQuerySchema = z.object({ page: z.coerce.number().int().min(1
 /** Filtros publicitários do funil (Kanban, Lista e ações por filtro). */
 export const marketingFilterShape = {
     origemMarketing: z.enum(ORIGIN_CLASSES).optional().describe("Origem publicitária do lead"),
-    campanhaMarketing: z.string().trim().min(1).max(100).optional().describe("Campanha publicitária (id de marketing_campanhas_listar)"),
+    campanhaMarketing: z.string().trim().min(1).max(210).optional().describe("Campanha publicitária (id de marketing_campanhas_listar)"),
     formularioMarketing: z.string().trim().min(1).max(100).optional().describe("Formulário da Meta (id de marketing_formularios_listar)"),
     tipoInteracao: z.enum(INTERACTION_KINDS).optional().describe("Se a origem ou a campanha é da aquisição ou de uma interação posterior"),
 }

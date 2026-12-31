@@ -4,7 +4,9 @@ import type { PermissionKey } from "@/lib/permissions/catalog"
 import { consentRegisterSchema, consentRevokeSchema, journeyQuerySchema, marketingSettingsPatchSchema, policyImpactSchema, policyUpdateSchema } from "@/features/marketing/schemas"
 import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eventUpdateSchema } from "@/features/marketing/conversions/schemas"
 import { metaFormActiveSchema, metaFormConfigureSchema, metaFormSimulateSchema, metaReceiptQuerySchema } from "@/features/marketing/meta-lead-ads/schemas"
+import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { marketingSiteTools } from "./marketing-sites"
 
 /**
  * Marketing (ZC-93): origem publicitária e jornada do lead, autorização e privacidade do contato e configuração da
@@ -37,7 +39,7 @@ const leadId = { id: objectIdParam("Id do lead") }
 const eventsRoute = () => import("@/app/api/[slug]/marketing/events/route")
 const eventRoute = () => import("@/app/api/[slug]/marketing/events/[eventId]/route")
 
-/** Eventos comerciais e conversões (ZC-95): só simulação local, nada é enviado a plataformas de anúncios. */
+/** Eventos comerciais e conversões (ZC-95), com a situação em cada destino externo. */
 const conversionTools: McpToolDef[] = [
     routeTool({
         name: "marketing_eventos_listar",
@@ -114,7 +116,7 @@ const conversionTools: McpToolDef[] = [
     routeTool({
         name: "marketing_conversoes_listar",
         title: "Conversões do lead",
-        description: "Marcos comerciais reconhecidos na oportunidade, do mais recente para o mais antigo, com a situação e os impedimentos. Simulado = avaliado só no CRM; nada foi enviado a plataformas de anúncios. Valores só para quem vê cotações.",
+        description: "Marcos comerciais reconhecidos na oportunidade, do mais recente para o mais antigo, com a situação e os impedimentos. Simulado = avaliado só no CRM. destinos traz a situação em cada vínculo da Meta: aceito = a Meta recebeu, não quer dizer atribuído ao anúncio. Valores só para quem vê cotações.",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],
@@ -301,14 +303,156 @@ const leadAdsTools: McpToolDef[] = [
     }),
 ]
 
+const META = "/[slug]/marketing/meta-whatsapp/connections"
+const connectionId = { connectionId: objectIdParam("Id do vínculo (marketing_meta_whatsapp_listar)") }
+const conversionId = { ...leadId, conversionId: objectIdParam("Id da conversão") }
+
+/** Meta Ads — WhatsApp (ZC-100). A credencial, a comprovação e a conferência de um resultado incerto ficam só na tela. */
+const metaWhatsAppTools: McpToolDef[] = [
+    routeTool({
+        name: "marketing_meta_whatsapp_listar",
+        title: "Vínculos da Meta Ads — WhatsApp",
+        description: "Vínculos da empresa para devolver à Meta os resultados de anúncios que abrem conversa no WhatsApp: ativos, modo (simulacao, transmissao, pausado), verificação, eventos ligados e pendencias para ativar. Tela: /{empresa}/configuracoes/marketing/meta-whatsapp.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: META,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_ler",
+        title: "Vínculo da Meta Ads — WhatsApp",
+        description: "Um vínculo com a revisao usada para alterar, ativar e pausar. A credencial nunca é devolvida.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object(connectionId),
+        method: "GET",
+        path: `${META}/[connectionId]`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_opcoes",
+        title: "Opções do vínculo da Meta",
+        description: "Números oficiais da empresa e eventos comerciais compatíveis com cada evento da Meta.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view", "marketing.configure"],
+        input: z.object({}),
+        method: "GET",
+        path: `${META}/options`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/options/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_configurar",
+        title: "Alterar vínculo da Meta",
+        description: "Altera nome, número, conta de anúncios, conjunto de dados e eventos de um vínculo existente. Envie todos os campos e a revisao lida. Trocar um ativo pausa a transmissão e exige verificar e ativar de novo. Cadastrar um vínculo ou trocar a credencial só na tela: nunca peça o token na conversa. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object({ ...connectionId, ...shapeOf(connectionUpdateSchema) }),
+        method: "PUT",
+        path: `${META}/[connectionId]`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_diagnostico",
+        title: "Diagnóstico do vínculo da Meta",
+        description: "Marcos dos últimos 30 dias por situação e os impedimentos mais comuns, com a orientação de cada um. Aceito = a Meta recebeu; não quer dizer atribuído ao anúncio.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object(connectionId),
+        method: "GET",
+        path: `${META}/[connectionId]/diagnostics`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/diagnostics/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_verificar",
+        title: "Verificar vínculo da Meta",
+        description: "Confere na Meta o número, a conta do WhatsApp, o conjunto de dados, a conta de anúncios e as permissões. Não ativa a transmissão; se algo não se confirmar, um vínculo ativo é pausado.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.configure"],
+        input: z.object(connectionId),
+        method: "POST",
+        path: `${META}/[connectionId]/verify`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/verify/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_simular",
+        title: "Simular envio à Meta",
+        description: "Avalia uma conversão do lead para um vínculo, sem gravar nem enviar nada, e explica o que falta.",
+        dominio: "marketing",
+        risco: "read",
+        permissoes: ["marketing.view"],
+        input: z.object({ ...conversionId, ...shapeOf(metaSimulateSchema) }),
+        method: "POST",
+        path: `${CONVERSIONS}/[conversionId]/meta/simulate`,
+        load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/[conversionId]/meta/simulate/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_testar",
+        title: "Enviar evento de teste à Meta",
+        description: "Envia um evento de teste com clique fictício. Envie a revisao lida. O codigoTeste vem da aba Testar eventos do Gerenciador de Eventos: peça à pessoa, nunca invente. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.manage_sends"],
+        input: z.object({ ...connectionId, ...shapeOf(connectionTestSchema) }),
+        method: "POST",
+        path: `${META}/[connectionId]/test`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/test/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_ativar",
+        title: "Ativar transmissão à Meta",
+        description: "Passa a enviar à Meta os resultados comprovados a partir de agora; nada anterior é enviado. Só com pendencias vazias e a revisao lida. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.manage_sends"],
+        input: z.object({ ...connectionId, ...shapeOf(connectionRevisionSchema) }),
+        method: "POST",
+        path: `${META}/[connectionId]/activate`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_pausar",
+        title: "Pausar transmissão à Meta",
+        description: "Interrompe novas transmissões do vínculo e preserva o histórico. Envie a revisao lida. Exige acesso a todas as filiais.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.manage_sends"],
+        input: z.object({ ...connectionId, ...shapeOf(connectionRevisionSchema) }),
+        method: "POST",
+        path: `${META}/[connectionId]/pause`,
+        load: () => import("@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/pause/route"),
+    }),
+    routeTool({
+        name: "marketing_meta_whatsapp_reprocessar",
+        title: "Reprocessar envio à Meta",
+        description: "Avalia de novo um envio bloqueado ou com falha (destinos com podeReprocessar em marketing_conversao_ler). Comprovar em qual conversa o resultado aconteceu e conferir um resultado incerto são decisões da pessoa, só na tela.",
+        dominio: "marketing",
+        risco: "destructive",
+        permissoes: ["marketing.manage_sends"],
+        input: z.object({ ...conversionId, deliveryId: objectIdParam("Id do destino em marketing_conversao_ler") }),
+        method: "POST",
+        path: `${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`,
+        load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/[conversionId]/meta/[deliveryId]/reprocess/route"),
+    }),
+]
+
 export const marketingTools: McpToolDef[] = [
     ...leadAdsTools,
     ...conversionTools,
+    ...metaWhatsAppTools,
+    ...marketingSiteTools,
     routeTool({
         name: "marketing_jornada_ler",
         title: "Origem e jornada do lead",
         description:
-            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios e publicações, da mais recente para a mais antiga (page e limit). Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
+            "Origem publicitária de um lead: aquisição, primeira e última origens conhecidas e as interações com anúncios, publicações e links de campanha do site (com site, meio, termo e conteúdo), da mais recente para a mais antiga (page e limit). Origem desconhecida não quer dizer orgânica; origem restrita = contato sem autorização válida. Não confundir com a campanha interna do CRM.",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],
@@ -320,7 +464,7 @@ export const marketingTools: McpToolDef[] = [
     routeTool({
         name: "marketing_campanhas_listar",
         title: "Campanhas publicitárias",
-        description: "Campanhas publicitárias dos leads que a pessoa alcança; o id serve ao filtro campanhaMarketing de funil_listar_leads e funil_tabela_leads. Não são as campanhas de WhatsApp do CRM (campanhas_listar).",
+        description: "Campanhas publicitárias dos leads que a pessoa alcança; inclui as que vieram só com o nome no link do site; o id serve ao filtro campanhaMarketing de funil_listar_leads e funil_tabela_leads. Não são as campanhas de WhatsApp do CRM (campanhas_listar).",
         dominio: "marketing",
         risco: "read",
         permissoes: ["marketing.view"],

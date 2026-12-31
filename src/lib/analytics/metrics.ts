@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_lead_ads" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -13,6 +13,19 @@ type ConversionOutcome = Exclude<ConversionResult, "duplicado">
 /** Formulários da Meta (ZC-96): fatos e pendências, uma vez por transição gravada. */
 const LEAD_ADS_FACTS = ["recebido", "consultado", "criado", "reaproveitado", "recuperado", "acesso", "mapeamento", "identificacao", "destino", "opt_out", "temporaria", "expirado"] as const
 export type LeadAdsFact = (typeof LEAD_ADS_FACTS)[number]
+/** Meta Ads — WhatsApp (ZC-100): categorias fixas. */
+type MetaOutcome = "aceito" | "simulado" | "aguardando" | "bloqueado" | "expirado" | "incerto" | "falha"
+const META_OUTCOMES: readonly MetaOutcome[] = ["aceito", "simulado", "aguardando", "bloqueado", "expirado", "incerto", "falha"]
+const META_BLOCKS = ["comprovacao", "autorizacao", "vinculo", "origem", "evidencia", "duplicidade", "configuracao"] as const
+type MetaBlock = (typeof META_BLOCKS)[number]
+type MetaHttp = "aceito" | "falha" | "incerto"
+/** Formulários dos sites (ZC-94): categorias fixas, sem site, campo ou empresa. */
+const FORM_RESULTS = ["nova", "reaproveitada", "pendente", "bloqueada"] as const
+export type FormResult = (typeof FORM_RESULTS)[number]
+const FORM_REJECTIONS = ["validacao", "configuracao", "credencial", "abuso"] as const
+export type FormRejection = (typeof FORM_REJECTIONS)[number]
+const FORM_PENDING_REASONS = ["sem_celular", "telefone_fixo", "numero_em_varios_cadastros", "contato_arquivado", "filial_invalida", "etapa_invalida", "falha_processamento"] as const
+export type FormPendingReason = (typeof FORM_PENDING_REASONS)[number]
 const DELAY_LIMITS = [30, 60, 120, 300, 900, 3600, 21_600, 86_400]
 const LIMITS = [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]
 
@@ -49,6 +62,37 @@ export class Metrics {
         })
     }
 
+    private readonly meta = new Map<string, number>()
+    private readonly metaDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    /** `series` = nome e rótulos já montados com categorias fixas. */
+    countMeta(series: string): void {
+        this.meta.set(series, (this.meta.get(series) ?? 0) + 1)
+    }
+
+    observeMetaDelay(seconds: number): void {
+        this.metaDelay.count++
+        this.metaDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.metaDelay.buckets[i]++
+        })
+    }
+
+    private renderMeta(): string[] {
+        const lines: string[] = []
+        for (const name of ["fatos", "bloqueios", "tentativas", "http"]) {
+            const metric = `zaturno_ads_meta_whatsapp_${name}_total`
+            lines.push(`# TYPE ${metric} counter`)
+            for (const [series, count] of this.meta) if (series.startsWith(`${name}{`)) lines.push(`${metric}${series.slice(name.length)} ${count}`)
+        }
+        lines.push("# TYPE zaturno_ads_meta_whatsapp_aceitos_total counter", `zaturno_ads_meta_whatsapp_aceitos_total ${this.meta.get("aceitos") ?? 0}`)
+        const delay = "zaturno_ads_meta_whatsapp_atraso_seconds"
+        lines.push(`# TYPE ${delay} histogram`)
+        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.metaDelay.buckets[i]}`))
+        lines.push(`${delay}_bucket{le="+Inf"} ${this.metaDelay.count}`, `${delay}_sum ${this.metaDelay.sum}`, `${delay}_count ${this.metaDelay.count}`)
+        return lines
+    }
+
     countConversionFact(result: ConversionResult): void {
         this.conversionFacts.set(result, (this.conversionFacts.get(result) ?? 0) + 1)
     }
@@ -63,6 +107,30 @@ export class Metrics {
         DELAY_LIMITS.forEach((limit, i) => {
             if (seconds <= limit) this.conversionDelay.buckets[i]++
         })
+    }
+
+    private readonly formCounts = new Map<string, number>()
+
+    /** `formulario` só recebe os valores fixos acima. */
+    countForm(group: "recebidos" | "resultado" | "rejeicao" | "pendencia" | "instalacao", value = ""): void {
+        const key = `${group}:${value}`
+        this.formCounts.set(key, (this.formCounts.get(key) ?? 0) + 1)
+    }
+
+    private renderForms(): string[] {
+        const count = (key: string) => this.formCounts.get(key) ?? 0
+        return [
+            "# TYPE zaturno_ads_formulario_recebidos_total counter",
+            `zaturno_ads_formulario_recebidos_total ${count("recebidos:")}`,
+            "# TYPE zaturno_ads_formulario_instalacoes_total counter",
+            `zaturno_ads_formulario_instalacoes_total ${count("instalacao:")}`,
+            "# TYPE zaturno_ads_formulario_resultados_total counter",
+            ...FORM_RESULTS.map((value) => `zaturno_ads_formulario_resultados_total{resultado="${value}"} ${count(`resultado:${value}`)}`),
+            "# TYPE zaturno_ads_formulario_rejeicoes_total counter",
+            ...FORM_REJECTIONS.map((value) => `zaturno_ads_formulario_rejeicoes_total{motivo="${value}"} ${count(`rejeicao:${value}`)}`),
+            "# TYPE zaturno_ads_formulario_pendencias_total counter",
+            ...FORM_PENDING_REASONS.map((value) => `zaturno_ads_formulario_pendencias_total{motivo="${value}"} ${count(`pendencia:${value}`)}`),
+        ]
     }
 
     countOriginAbsence(reason: OriginAbsence): void {
@@ -114,6 +182,8 @@ export class Metrics {
             DELAY_LIMITS.forEach((limit, i) => lines.push(`${name}_bucket{le="${limit}"} ${delay.buckets[i]}`))
             lines.push(`${name}_bucket{le="+Inf"} ${delay.count}`, `${name}_sum ${delay.sum}`, `${name}_count ${delay.count}`)
         }
+        lines.push(...this.renderMeta())
+        lines.push(...this.renderForms())
         const duration = "zaturno_operation_duration_seconds"
         lines.push(`# TYPE ${duration} histogram`)
         for (const [operation, series] of this.series) {
@@ -200,4 +270,90 @@ export function observeLeadAdsOpportunity(criado: boolean, seconds: number): voi
         metrics.countLeadAds(criado ? "criado" : "reaproveitado")
         metrics.observeLeadAdsDelay(seconds)
     })
+}
+
+const BLOCK_OF: Record<string, MetaBlock> = {
+    sem_comprovacao: "comprovacao",
+    outro_canal: "comprovacao",
+    mensagem_divergente: "comprovacao",
+    contato_nao_identificado: "autorizacao",
+    atribuicao_ausente: "autorizacao",
+    compartilhamento_ausente: "autorizacao",
+    autorizacao_em_conflito: "autorizacao",
+    autorizacao_encerrada: "autorizacao",
+    autorizacao_expirada: "autorizacao",
+    vinculo_inconclusivo: "vinculo",
+    conta_divergente: "vinculo",
+    numero_divergente: "vinculo",
+    anunciante_nao_comprovado: "vinculo",
+    anunciante_divergente: "vinculo",
+    numero_indisponivel: "vinculo",
+    canal_incompativel: "origem",
+    origem_incompativel: "origem",
+    clique_ausente: "origem",
+    interacao_divergente: "origem",
+    evidencia_indisponivel: "evidencia",
+    ja_transmitido: "duplicidade",
+    revisao_transmitida: "duplicidade",
+    resultado_incerto: "duplicidade",
+}
+const metaOutcome = (situacao: string) => META_OUTCOMES.find((item) => item === situacao) ?? null
+
+/** ZC-100: o marco no fim de uma transmissão. "Aguardando" é um estado de passagem e não entra; duração desconhecida é `null`. */
+export function observeMetaFact(situacao: string, happenedAt: Date, seconds: number | null): void {
+    const outcome = metaOutcome(situacao)
+    if (!outcome || outcome === "aguardando") return
+    measured((metrics) => {
+        metrics.countMeta(`fatos{resultado="${outcome}"}`)
+        if (seconds !== null) metrics.observe("ads_meta_whatsapp", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
+        metrics.observeMetaDelay(secondsSince(happenedAt))
+    })
+}
+
+/** ZC-100: o primeiro aceite de um resultado, mesmo que a primeira conclusão dele tenha sido outra. */
+export function observeMetaAcceptance(): void {
+    measured((metrics) => metrics.countMeta("aceitos"))
+}
+
+export function observeMetaBlocks(impediments: readonly string[]): void {
+    measured((metrics) => {
+        for (const block of new Set(impediments.map((item) => BLOCK_OF[item] ?? "configuracao"))) metrics.countMeta(`bloqueios{categoria="${block}"}`)
+    })
+}
+
+export function observeMetaAttempt(modo: "simulacao" | "validacao_externa" | "transmissao", situacao: string): void {
+    const outcome = metaOutcome(situacao) ?? (situacao === "pendente" ? "falha" : situacao === "validado" ? "aceito" : null)
+    if (outcome && outcome !== "aguardando") measured((metrics) => metrics.countMeta(`tentativas{modo="${modo}",resultado="${outcome}"}`))
+}
+
+export function observeMetaHttp(result: MetaHttp): void {
+    measured((metrics) => metrics.countMeta(`http{resultado="${result}"}`))
+}
+
+/** ZC-94: envio único aceito e gravado. Repetição e teste não contam. */
+export function observeFormReceived(): void {
+    measured((metrics) => metrics.countForm("recebidos"))
+}
+
+/** Primeira comunicação válida do script de um site. */
+export function observeFormInstallation(): void {
+    measured((metrics) => metrics.countForm("instalacao"))
+}
+
+export function observeFormRejection(reason: FormRejection): void {
+    measured((metrics) => metrics.countForm("rejeicao", reason))
+}
+
+/** Uma vez por resultado comercial gravado. `receivedAt` só no primeiro: a pendência resolvida depois não entra na latência. */
+export function observeFormResult(result: FormResult, receivedAt: Date | null, reason?: FormPendingReason): void {
+    measured((metrics) => {
+        metrics.countForm("resultado", result)
+        if (reason) metrics.countForm("pendencia", reason)
+        if (receivedAt) metrics.observe("ads_formulario", result === "nova" || result === "reaproveitada" ? "success" : "rejected", secondsSince(receivedAt))
+    })
+}
+
+/** Cada retomada da rotina, à parte do fato comercial. */
+export function observeFormRecovery(outcome: "success" | "error"): void {
+    measured((metrics) => metrics.observe("ads_formulario_retomada", outcome, 0))
 }

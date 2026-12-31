@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ list: {} as Record<string, unknown>, detail: {
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/marketing/components/conversions/LeadSearchPicker', () => ({ LeadSearchPicker: ({ onPick }: { onPick: (id: string) => void }) => <button onClick={() => onPick('l9')}>escolher lead</button> }))
+vi.mock('@/features/marketing/components/conversions/ConversionDestinations', () => ({ ConversionDestinations: () => null }))
 vi.mock('@/features/marketing/hooks/useMarketingEvents', () => ({ useConversionEvents: () => ({ isLoading: false, isError: false, data: { eventos: [] } }) }))
 vi.mock('@/features/marketing/hooks/useMarketingConversions', () => ({
   useLeadConversions: () => mocks.list,
@@ -22,6 +23,7 @@ import { ConversionSimulationDialog } from '@/features/marketing/components/conv
 const conversion = {
   id: 'c1', eventos: [{ nome: 'Venda', versao: 2 }], acontecimento: 'venda', origemFato: 'Cotação aceita', ocorridaEm: '2026-12-20T12:00:00.000Z', previstaPara: null, valor: 1500, moeda: 'BRL',
   situacao: 'bloqueado', impedimentos: [{ codigo: 'atribuicao_ausente', texto: 'Falta a autorização.' }], revisao: 1,
+  destinos: [{ id: 'd1', conexaoNome: 'Matriz', situacao: 'aguardando' }],
 }
 const loaded = (data: unknown) => ({ isLoading: false, isError: false, data, refetch: vi.fn() })
 
@@ -32,7 +34,7 @@ beforeEach(() => {
   mocks.detail = loaded({
     ...conversion, origemPublicitaria: null, proximaTentativaEm: null,
     revisoes: [{ numero: 1, tipo: 'registro', motivo: 'fato', ocorridaEm: conversion.ocorridaEm, registradaEm: conversion.ocorridaEm, valor: 1500, moeda: 'BRL', ajusteExterno: 'nenhum' }],
-    tentativas: [{ numero: 1, revisao: 1, resultado: 'bloqueado', em: conversion.ocorridaEm }],
+    tentativas: [{ processamentoId: 'local', numero: 1, revisao: 1, resultado: 'bloqueado', em: conversion.ocorridaEm }, { processamentoId: 'd1', numero: 1, revisao: 1, resultado: 'falha', em: conversion.ocorridaEm }],
   })
 })
 afterEach(() => cleanup())
@@ -40,11 +42,13 @@ afterEach(() => cleanup())
 describe('Conversões na ficha', () => {
   it('lista o marco com valor e situação e abre o diagnóstico', () => {
     render(<ConversionHistorySection leadId="l1" />)
-    expect(screen.getByText(/nenhum dado é enviado/)).toBeTruthy()
+    expect(screen.getByText(/Só há envio nos destinos que a empresa ativou/)).toBeTruthy()
+    expect(screen.getByText(/^Matriz: Aguardando/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Venda.*Cotação aceita.*1\.500,00.*Bloqueado/ }))
     expect(screen.getByText('Falta a autorização.')).toBeTruthy()
     expect(screen.getByText('Venda (versão 2)')).toBeTruthy()
     expect(screen.getByText(/Fato reconhecido/)).toBeTruthy()
+    expect(screen.getByText(/Falha.* · Matriz$/)).toBeTruthy()
   })
 
   it('sem o valor na resposta, nenhum valor aparece', () => {

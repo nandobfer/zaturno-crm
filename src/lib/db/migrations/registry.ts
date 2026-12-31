@@ -84,6 +84,8 @@ import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
 import { marketingMetaLeadAdsMigration } from "./marketing-meta-lead-ads"
+import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
+import { marketingSitesMigration } from "./marketing-sites"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -181,4 +183,8 @@ registerMigrations(
     marketingConversionsMigration,
     // ZC-96: unicidade da submissão, da página e do formulário antes de o webhook dos formulários receber eventos.
     marketingMetaLeadAdsMigration,
+    // ZC-100: unicidade do envio lógico à Meta antes de qualquer transmissão.
+    marketingMetaWhatsAppMigration,
+    // ZC-94: unicidade dos envios de formulário e do lead que cada um cria, antes de abrir o recebimento.
+    marketingSitesMigration,
 )

@@ -1,14 +1,16 @@
 "use client"
 
-import { CircleHelp, FileImage, Leaf, Lock, Megaphone, type LucideIcon } from "lucide-react"
+import { CircleHelp, ClipboardList, FileImage, Globe, Leaf, Lock, Megaphone, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ORIGIN_HINTS, type OriginClass } from "../../constants"
 import type { LeadOriginBadgeDto } from "../../types"
 
 const ICONS: Record<OriginClass, LucideIcon> = {
     anuncio_whatsapp: Megaphone,
+    formulario_meta: ClipboardList,
     publicacao: FileImage,
     organica: Leaf,
+    campanha_site: Globe,
     desconhecida: CircleHelp,
     nao_confirmada: CircleHelp,
     restrita: Lock,

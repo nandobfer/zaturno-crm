@@ -63,10 +63,11 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead, juntoC
         await LeadEvent.updateMany({ companyId: ctx.companyId, leadId: temp._id }, { $set: { leadId: target._id } }, { session })
         await mergeJourney(ctx.companyId, temp._id, { leadId: target._id, clientId: target.clientId }, session)
         const absorbed = [...(temp.mensagemOrigemId ? [temp.mensagemOrigemId] : []), ...(temp.mensagensAbsorvidas ?? [])]
+        const forms = [...(temp.submissaoOrigemId ? [temp.submissaoOrigemId] : []), ...(temp.submissoesAbsorvidas ?? [])]
         // Redirecionamento durável: uma mensagem em processamento ainda pode gravar o id do temporário depois daqui.
         await Lead.updateOne(
             { _id: target._id, companyId: ctx.companyId },
-            { $addToSet: { leadsAbsorvidos: { $each: [temp._id, ...(temp.leadsAbsorvidos ?? [])] }, ...(absorbed.length > 0 ? { mensagensAbsorvidas: { $each: absorbed } } : {}) } },
+            { $addToSet: { leadsAbsorvidos: { $each: [temp._id, ...(temp.leadsAbsorvidos ?? [])] }, ...(absorbed.length > 0 ? { mensagensAbsorvidas: { $each: absorbed } } : {}), ...(forms.length > 0 ? { submissoesAbsorvidas: { $each: forms } } : {}) } },
             { session },
         )
         await recordLeadEvent({ companyId: ctx.companyId, leadId: target._id, tipo: "mescla", de: String(temp._id), para: String(target._id), caminho: "vinculo", userId: ctx.auth.userId }, session)

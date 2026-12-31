@@ -18,7 +18,7 @@ import { recordLeadEvent } from "./lead-access"
  */
 
 /** `garimpeiro`: empresa trazida pelo Agente Garimpeiro (ZC-50), na coluna de destino configurada. */
-export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha" | "garimpeiro" | "meta_lead_ads"
+export type LeadOrigin = "inbound" | "manual" | "importacao" | "campanha" | "garimpeiro" | "formulario" | "meta_lead_ads"
 
 export interface CreateLeadInput {
     companyId: string
@@ -37,6 +37,8 @@ export interface CreateLeadInput {
     garimpagemRunId?: Types.ObjectId | string | null
     /** Mensagem recebida que criou o lead (origem `inbound`, ZC-93). */
     mensagemOrigemId?: Types.ObjectId | string | null
+    /** Envio de formulário do site que criou o lead (origem `formulario`, ZC-94). */
+    submissaoOrigemId?: Types.ObjectId | string | null
     origem: LeadOrigin
     /** Usuário que criou; `null` = sistema (entrada de mensagem). */
     userId: string | null
@@ -70,6 +72,12 @@ export async function findLeadCreatedBy(companyId: string, messageId: Types.Obje
     return (await Lead.findOne({ companyId: new Types.ObjectId(companyId), $or: [{ mensagemOrigemId: id }, { mensagensAbsorvidas: id }] }).lean()) as ILead | null
 }
 
+/** Lead que o envio de formulário criou, em qualquer etapa; depois de uma mescla, o que absorveu o original (ZC-94). */
+export async function findLeadCreatedBySubmission(companyId: string, submissionId: Types.ObjectId | string): Promise<ILead | null> {
+    const id = oid(submissionId)
+    return (await Lead.findOne({ companyId: new Types.ObjectId(companyId), $or: [{ submissaoOrigemId: id }, { submissoesAbsorvidas: id }] }).lean()) as ILead | null
+}
+
 export async function createLead(input: CreateLeadInput): Promise<CreateLeadResult> {
     if (!input.clientId && !input.contactId) throw new Error("Lead precisa de cliente ou de contato")
     const existing = await findOpenLead(input.companyId, input)
@@ -94,6 +102,7 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
                 campanhaOrigemId: oid(input.campanhaOrigemId),
                 ...(input.garimpagemRunId ? { garimpagem: { runId: oid(input.garimpagemRunId), em: now, desqualificacao: null } } : {}),
                 ...(input.mensagemOrigemId ? { mensagemOrigemId: oid(input.mensagemOrigemId) } : {}),
+                ...(input.submissaoOrigemId ? { submissaoOrigemId: oid(input.submissaoOrigemId) } : {}),
                 ultimaMovimentacaoEm: now,
             })
             doc.set("_auditContext", createAuditContext(input.authId ?? input.userId))
@@ -105,7 +114,10 @@ export async function createLead(input: CreateLeadInput): Promise<CreateLeadResu
     } catch (error) {
         // Corrida: outro processo criou o lead em andamento no mesmo instante.
         if ((error as { code?: number }).code === 11000) {
-            const raced = (input.mensagemOrigemId ? await findLeadCreatedBy(input.companyId, input.mensagemOrigemId) : null) ?? (await findOpenLead(input.companyId, input))
+            const raced =
+                (input.mensagemOrigemId ? await findLeadCreatedBy(input.companyId, input.mensagemOrigemId) : null) ??
+                (input.submissaoOrigemId ? await findLeadCreatedBySubmission(input.companyId, input.submissaoOrigemId) : null) ??
+                (await findOpenLead(input.companyId, input))
             if (raced) return { lead: raced, created: false }
         }
         throw error

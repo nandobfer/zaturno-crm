@@ -16,7 +16,9 @@ vi.mock('@/features/marketing/components/consent/ContactMarketingCard', () => ({
 vi.mock('@/features/marketing/components/conversions/ConversionHistorySection', () => ({ ConversionHistorySection: ({ leadId }: { leadId: string }) => <p>{`conversões de ${leadId}`}</p> }))
 
 import { JourneySection } from '@/features/marketing/components/journey/JourneySection'
+import { OriginBadge } from '@/features/marketing/components/journey/OriginBadge'
 import { OriginFilters } from '@/features/marketing/components/journey/OriginFilters'
+import { ORIGIN_CLASSES, ORIGIN_LABELS } from '@/features/marketing/constants'
 
 const interaction = (id: string, titulo: string, natureza: string) => ({ id, classificacao: 'anuncio_whatsapp', label: 'Anúncio do WhatsApp', natureza, titulo, canal: 'WhatsApp', fonte: 'Meta', campanha: null, conjunto: null, anuncio: null, ocorridaEm: '2026-12-01T12:00:00.000Z' })
 const first = interaction('a', 'Anúncio A', 'aquisicao')
@@ -54,6 +56,11 @@ describe('Origem e jornada', () => {
     view.unmount()
     mocks.perms = new Set()
     expect(render(<JourneySection leadId="l1" contacts={contacts} />).container.textContent).toBe('')
+  })
+
+  it.each(ORIGIN_CLASSES)('o selo de origem renderiza a classe %s', (classificacao) => {
+    render(<OriginBadge origin={{ classificacao, label: ORIGIN_LABELS[classificacao] } as never} />)
+    expect(screen.getByTestId('origin-badge').querySelector('svg')).toBeTruthy()
   })
 
   it('filtros do funil só com marketing.view', () => {

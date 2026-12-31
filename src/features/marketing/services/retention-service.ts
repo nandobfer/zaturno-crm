@@ -4,6 +4,7 @@ import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/l
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
+import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { Message } from "@/lib/db/models/Message"
@@ -13,6 +14,7 @@ import { logger } from "@/lib/logger"
 import { DEFAULT_RETENTION_TERMS, RETENTION_FIELDS } from "../constants"
 import { DAY_MS, effectiveExpiry, expiredCondition, reductionsOf, type RetentionPolicy } from "../utils/expiration"
 import { clearExpiredAppointmentMarks, closeConversions, deleteConversions } from "../conversions/services/conversion-privacy"
+import { recoverSubmissions } from "../sites/services/recovery-service"
 import { closeInteractions } from "./consent-effects"
 import { closing } from "./consent-service"
 import { publishLeadOrigin } from "./events"
@@ -91,6 +93,7 @@ async function deleteExpired(policy: RetentionPolicy, now: Date): Promise<{ evid
 /** Conversões e datas de marco dos compromissos pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
 async function deleteExpiredConversions(policy: RetentionPolicy, now: Date): Promise<number> {
     await MarketingConversionAttempt.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
+    await MarketingConversionEvidence.deleteMany(expiredCondition(policy, "retencaoEvidencias", CONVERSION_PATHS, now))
     await clearExpiredAppointmentMarks(policy, now)
     const rows = (await MarketingConversion.find(expiredCondition(policy, "retencaoJornada", CONVERSION_PATHS, now)).select("_id").limit(BATCH).lean()) as Array<Pick<IMarketingConversion, "_id">>
     return deleteConversions(rows.map((row) => row._id))
@@ -136,11 +139,12 @@ async function run(now: Date): Promise<string> {
     }
     const recovered = await recoverPendingOrigins(now)
     const formularios = await expireReceipts(now)
+    const forms = await recoverSubmissions(policy, now, deadline)
     const saneadas = await sanitizeLegacyMessages()
     const removed = total.evidencias + total.interacoes + total.comprovantes + total.expiradas + total.conversoes
     if (removed > 0) await recordAudit({ userId: SYSTEM_USER, entidade: "MarketingRetencao", entidadeId: MARKETING_POLICY_ID, acao: "EXECUTAR", depois: total })
-    logger.info({ antecipados, ...total, ...recovered, formularios, saneadas }, "[marketing] Rotina de prazos concluída")
-    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); formulários expirados: ${formularios}; mensagens saneadas: ${saneadas}`
+    logger.info({ antecipados, ...total, ...recovered, envios: forms, formularios, saneadas }, "[marketing] Rotina de prazos concluída")
+    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); envios de formulário retomados: ${forms.retomados} (vencidos: ${forms.descartados}); formulários expirados: ${formularios}; mensagens saneadas: ${saneadas}`
 }
 
 /** Uma execução por vez no processo (o agendador e a redução recém-confirmada podem coincidir). */

@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { DELIVERY_STATUSES, type DeliveryStatus } from "@/features/marketing/conversions/constants"
+import { SEND_REASONS, type SendReason } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
 
 /** Tentativa de um processamento (`marketing_conversion_attempts`, ZC-95): evidência técnica, sem conteúdo nem erro bruto. */
 export interface IMarketingConversionAttempt {
@@ -10,6 +11,8 @@ export interface IMarketingConversionAttempt {
     revisao: number
     numero: number
     resultado: DeliveryStatus
+    /** Categoria fixa da falha externa; nunca o texto da plataforma. */
+    motivo: SendReason | null
     em: Date
     politicaVersao: number
     venceEm: Date
@@ -23,6 +26,7 @@ const attemptSchema = new Schema<IMarketingConversionAttempt>(
         revisao: { type: Number, required: true },
         numero: { type: Number, required: true },
         resultado: { type: String, enum: DELIVERY_STATUSES, required: true },
+        motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
         em: { type: Date, required: true },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },

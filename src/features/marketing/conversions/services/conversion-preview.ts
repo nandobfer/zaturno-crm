@@ -95,7 +95,7 @@ export async function simulateLeadConversion(ctx: CompanyContext, leadId: string
     const covered = eventos.some((event) => String(event.definitionId) === String(definition._id))
     const eventoAtivo = covered ? await isAnyEventActive({ companyId, eventos }) : definition.ativo
     const signals = await loadLeadSignals(lead, policy, now)
-    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo, contactId: signals.contactId, consents: signals.consents, policy, ocorridaEm: fact.ocorridaEm, now })
+    const { impedimentos, autorizacoes } = assessEligibility({ availability, eventoAtivo, contactId: signals.contactId, consents: signals.consents, submissoes: signals.submissoes, policy, ocorridaEm: fact.ocorridaEm, now })
     const attributed = autorizacoes.some((record) => record.finalidade === "atribuicao")
     return {
         evento,

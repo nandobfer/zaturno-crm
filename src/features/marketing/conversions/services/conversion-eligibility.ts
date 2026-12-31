@@ -5,6 +5,7 @@ import type { IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import type { IConversionAuthorization } from "@/lib/db/models/MarketingConversion"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
+import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES, type ConsentPurpose } from "../../constants"
 import { loadConsents } from "../../services/consent-service"
@@ -26,6 +27,8 @@ export interface EligibilityInput {
     eventoAtivo: boolean
     contactId: Types.ObjectId | null
     consents: readonly IMarketingConsent[]
+    /** Envios de formulário do lead (ZC-94): a autorização dada neles vale para ele. */
+    submissoes: ReadonlySet<string>
     policy: RetentionPolicy
     ocorridaEm: Date
     now: Date
@@ -37,7 +40,7 @@ export interface Eligibility {
     autorizacoes: IMarketingConsent[]
 }
 
-export function assessEligibility({ availability, eventoAtivo, contactId, consents, policy, ocorridaEm, now }: EligibilityInput): Eligibility {
+export function assessEligibility({ availability, eventoAtivo, contactId, consents, submissoes, policy, ocorridaEm, now }: EligibilityInput): Eligibility {
     const impedimentos: Impediment[] = []
     // Religar o Marketing não recupera o que aconteceu antes.
     const indisponivel = availability.impedimento ?? (recognizes(availability, ocorridaEm) ? null : "marketing_desligado")
@@ -49,7 +52,7 @@ export function assessEligibility({ availability, eventoAtivo, contactId, consen
     const autorizacoes: IMarketingConsent[] = []
     for (const finalidade of CONSENT_PURPOSES) {
         const records = consents.filter((record) => record.finalidade === finalidade)
-        const covering = consentCovering(records, policy, ocorridaEm, now)
+        const covering = consentCovering(records, policy, ocorridaEm, now, submissoes)
         if (!availability.finalidades.includes(finalidade)) impedimentos.push(MISSING[finalidade].disabled)
         else if (covering) autorizacoes.push(covering)
         else impedimentos.push(currentConsent(records, policy, now).conflito ? "autorizacao_em_conflito" : MISSING[finalidade].absent)
@@ -65,23 +68,28 @@ export const toAuthorization = (record: IMarketingConsent): IConversionAuthoriza
     politicaVersao: record.politicaVersao,
 })
 
+const isFormOriginPending = async ({ companyId, submissaoOrigemId }: Pick<ILead, "companyId" | "submissaoOrigemId">, session?: ClientSession) =>
+    Boolean(submissaoOrigemId && (await MarketingSubmission.findOne({ _id: submissaoOrigemId, companyId, estado: "processando", "atribuicao.estado": "pendente" }, "_id", { session }).lean()))
+
 export interface LeadSignals {
     /** Contato comprovado da oportunidade; `null` = nenhum ou mais de um possível. */
     contactId: Types.ObjectId | null
     consents: IMarketingConsent[]
+    submissoes: ReadonlySet<string>
     /** Aquisição ainda disponível. */
     interacao: IMarketingInteraction | null
     /** A origem ainda está sendo associada (E01): diferente de não ter origem. */
     origemPendente: boolean
 }
 
-export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "contactId" | "mensagemOrigemId">, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<LeadSignals> {
+export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "contactId" | "mensagemOrigemId" | "submissaoOrigemId" | "submissoesAbsorvidas">, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<LeadSignals> {
     const { companyId } = lead
     const message = lead.mensagemOrigemId
         ? ((await Message.findOne({ _id: lead.mensagemOrigemId, companyId }, "conversationId marketing.estado", { session }).lean()) as { conversationId: Types.ObjectId; marketing?: { estado: string } | null } | null)
         : null
     const conversation = message ? ((await Conversation.findOne({ _id: message.conversationId, companyId }, "contactId", { session }).lean()) as { contactId: Types.ObjectId } | null) : null
-    const interacao = (await MarketingInteraction.findOne({ companyId, leadId: lead._id, natureza: "aquisicao", $and: visibleInteractions(policy, now) }, null, { session }).lean()) as IMarketingInteraction | null
+    const interacao = (await MarketingInteraction.findOne({ companyId, leadId: lead._id, natureza: "aquisicao", $and: visibleInteractions(policy, now) }, null, { session, sort: { ocorridaEm: 1 } }).lean()) as IMarketingInteraction | null
+    const forms = [lead.submissaoOrigemId, ...(lead.submissoesAbsorvidas ?? []), ...(await MarketingInteraction.distinct("web.submissaoId", { companyId, leadId: lead._id, "web.submissaoId": { $type: "objectId" } }, { session }))]
     // Lead aberto por um formulário da Meta (ZC-96): não há mensagem, a associação pendente fica no recebimento.
     const formularioPendente = Boolean(await MarketingMetaReceipt.exists({ companyId, leadId: lead._id, criado: true, origemPendente: true }).session(session ?? null))
     // Fontes que divergem não são resolvidas por escolha: o contato fica sem identificação.
@@ -90,7 +98,8 @@ export async function loadLeadSignals(lead: Pick<ILead, "_id" | "companyId" | "c
     return {
         contactId,
         consents: contactId ? await loadConsents(String(companyId), contactId, undefined, session) : [],
+        submissoes: new Set(forms.filter(Boolean).map(String)),
         interacao: contactId ? interacao : null,
-        origemPendente: message?.marketing?.estado === "pendente" || formularioPendente,
+        origemPendente: message?.marketing?.estado === "pendente" || formularioPendente || (await isFormOriginPending(lead, session)),
     }
 }

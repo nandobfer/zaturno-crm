@@ -26,15 +26,24 @@ export const assertCanReadSettings = (ctx: CompanyContext) => assertMarketing(ct
 
 /** Configurar vale para a empresa inteira: exige a permissão e todas as filiais. */
 export async function canConfigureMarketing(ctx: CompanyContext): Promise<boolean> {
-    if (!ctx.can("marketing.configure")) return false
-    const scope = await ctx.scope("marketing.configure")
+    return reachesCompany(ctx, "marketing.configure")
+}
+
+async function reachesCompany(ctx: CompanyContext, key: PermissionKey): Promise<boolean> {
+    if (!ctx.can(key)) return false
+    const scope = await ctx.scope(key)
     return scope.allowed && (!scope.dimensions.filial || scope.dimensions.filial.kind === "global")
 }
 
-export async function assertCanConfigureMarketing(ctx: CompanyContext): Promise<void> {
-    assertMarketing(ctx, "marketing.configure")
-    if (!(await canConfigureMarketing(ctx))) throw new DomainError(403, "Configurar o Marketing exige acesso a todas as filiais da empresa", "MARKETING_SCOPE")
+async function assertCompanyWide(ctx: CompanyContext, key: PermissionKey, message: string): Promise<void> {
+    assertMarketing(ctx, key)
+    if (!(await reachesCompany(ctx, key))) throw new DomainError(403, message, "MARKETING_SCOPE")
 }
+
+export const assertCanConfigureMarketing = (ctx: CompanyContext) => assertCompanyWide(ctx, "marketing.configure", "Configurar o Marketing exige acesso a todas as filiais da empresa")
+
+/** Ligar, pausar e testar os envios vale para a empresa inteira (ZC-100). */
+export const assertCanManageSends = (ctx: CompanyContext) => assertCompanyWide(ctx, "marketing.manage_sends", "Gerir os envios publicitários exige acesso a todas as filiais da empresa")
 
 export async function findMarketingContact(ctx: CompanyContext, contactId: string): Promise<IContact> {
     const notFound = () => new DomainError(404, "Contato não encontrado")

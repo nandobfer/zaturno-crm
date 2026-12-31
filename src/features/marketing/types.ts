@@ -26,6 +26,12 @@ export interface MarketingInteractionDto {
     formulario: string | null
     pagina: string | null
     plataforma: string | null
+    /** Só nas visitas ao site (ZC-94): nome do site e o que o link de campanha informou. */
+    site: string | null
+    origem: string | null
+    meio: string | null
+    termo: string | null
+    conteudo: string | null
     ocorridaEm: string
 }
 

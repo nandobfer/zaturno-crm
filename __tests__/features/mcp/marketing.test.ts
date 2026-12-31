@@ -11,6 +11,8 @@ const CONTACT = '/[slug]/contacts/[contactId]/marketing'
 const LEAD_ADS = '/[slug]/marketing/meta-lead-ads'
 const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
+const META = '/[slug]/marketing/meta-whatsapp/connections'
+const SITES = '/[slug]/marketing/sites'
 const EXPECTED = [
   ['marketing_meta_paginas_listar', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}`],
   ['marketing_meta_pagina_verificar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/verify`],
@@ -33,6 +35,29 @@ const EXPECTED = [
   ['marketing_conversoes_listar', 'read', 'marketing.view', `GET ${CONVERSIONS}`],
   ['marketing_conversao_ler', 'read', 'marketing.view', `GET ${CONVERSIONS}/[conversionId]`],
   ['marketing_conversao_simular', 'read', 'marketing.view', `POST ${CONVERSIONS}/simulate`],
+  ['marketing_meta_whatsapp_listar', 'read', 'marketing.view,marketing.configure', `GET ${META}`],
+  ['marketing_meta_whatsapp_ler', 'read', 'marketing.view,marketing.configure', `GET ${META}/[connectionId]`],
+  ['marketing_meta_whatsapp_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${META}/options`],
+  ['marketing_meta_whatsapp_configurar', 'destructive', 'marketing.configure', `PUT ${META}/[connectionId]`],
+  ['marketing_meta_whatsapp_diagnostico', 'read', 'marketing.view', `GET ${META}/[connectionId]/diagnostics`],
+  ['marketing_meta_whatsapp_verificar', 'destructive', 'marketing.configure', `POST ${META}/[connectionId]/verify`],
+  ['marketing_meta_whatsapp_simular', 'read', 'marketing.view', `POST ${CONVERSIONS}/[conversionId]/meta/simulate`],
+  ['marketing_meta_whatsapp_testar', 'destructive', 'marketing.manage_sends', `POST ${META}/[connectionId]/test`],
+  ['marketing_meta_whatsapp_ativar', 'destructive', 'marketing.manage_sends', `POST ${META}/[connectionId]/activate`],
+  ['marketing_meta_whatsapp_pausar', 'destructive', 'marketing.manage_sends', `POST ${META}/[connectionId]/pause`],
+  ['marketing_meta_whatsapp_reprocessar', 'destructive', 'marketing.manage_sends', `POST ${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`],
+  ['marketing_sites_listar', 'read', 'marketing.view,marketing.configure', `GET ${SITES}`],
+  ['marketing_site_diagnostico', 'read', 'marketing.view,marketing.configure', `GET ${SITES}/[siteId]`],
+  ['marketing_site_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${SITES}/options`],
+  ['marketing_site_criar', 'destructive', 'marketing.configure', `POST ${SITES}`],
+  ['marketing_site_configurar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]`],
+  ['marketing_site_ativar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]`],
+  ['marketing_formulario_criar', 'destructive', 'marketing.configure', `POST ${SITES}/[siteId]/forms`],
+  ['marketing_formulario_configurar', 'destructive', 'marketing.configure', `PATCH ${SITES}/[siteId]/forms/[formId]`],
+  ['marketing_formulario_testar', 'read', 'marketing.configure', `POST ${SITES}/[siteId]/forms/[formId]/test`],
+  ['marketing_pendencias_listar', 'read', 'marketing.view,marketing.configure', 'GET /[slug]/marketing/submissions'],
+  ['marketing_pendencia_reprocessar', 'destructive', 'marketing.configure,funnel.create', 'POST /[slug]/marketing/submissions/[submissionId]/reprocess'],
+  ['marketing_link_gerar', 'read', 'marketing.view,marketing.configure', 'POST /[slug]/marketing/links'],
   ['marketing_jornada_ler', 'read', 'marketing.view', 'GET /[slug]/leads/[id]/marketing'],
   ['marketing_campanhas_listar', 'read', 'marketing.view', 'GET /[slug]/marketing/campaigns'],
   ['marketing_config_ler', 'read', '', 'GET /[slug]/marketing/settings'],
@@ -61,6 +86,22 @@ describe('ferramentas de Marketing', () => {
       return ['marketing_eventos_listar', 'marketing_eventos_opcoes', 'marketing_evento_ler', 'marketing_evento_versoes'].filter((name) => personCanUse(tool(name), auth)).length
     }
     expect([offered('marketing.view'), offered('marketing.configure'), offered('funnel.view'), offered()]).toEqual([4, 4, 0, 0])
+  })
+
+  it('nenhuma ferramenta da Meta recebe a credencial, comprova o canal ou confere um resultado incerto (ZC-100)', () => {
+    const tools = marketingTools.filter((item) => item.name.startsWith('marketing_meta_whatsapp_')) as RouteToolDef[]
+    expect(tools).toHaveLength(11)
+    for (const item of tools) {
+      expect(Object.keys(item.input.shape), item.name).not.toEqual(expect.arrayContaining(['credencial']))
+      expect(item.path).not.toMatch(/reconnect|evidence|resolve/)
+      if (item.risco === 'destructive') expect(toolDescriptor(item).inputSchema.required as string[], item.name).toContain('confirmar')
+    }
+  })
+
+  it('nenhuma ferramenta alcança a credencial do site nem abre os dados de um recebimento (ZC-94)', () => {
+    const paths = MCP_TOOLS.filter((item): item is RouteToolDef => item.kind === 'route').map((item) => item.path)
+    expect(paths.filter((path) => path.startsWith(SITES) && path.includes('credential'))).toEqual([])
+    expect(paths.filter((path) => /marketing\/submissions\/\[submissionId\](\/resolve)?$/.test(path))).toEqual([])
   })
 
   it('os prazos globais exigem a permissão da integração, também na execução', async () => {

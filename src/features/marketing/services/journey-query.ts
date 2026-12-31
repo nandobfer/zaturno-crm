@@ -4,7 +4,7 @@ import { MarketingInteraction, type IMarketingInteraction, type IMarketingRefere
 import type { CompanyContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { findScopedLead, leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { INTERACTION_CHANNEL_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
+import { INTERACTION_CHANNEL_LABELS, INTERACTION_SOURCE_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
 import type { MarketingLeadFilter } from "../schemas"
 import type { LeadJourneyDto, LeadOriginBadgeDto, MarketingInteractionDto, OriginReferenceDto } from "../types"
 import { activeConditions, isExpired, type RetentionPolicy } from "../utils/expiration"
@@ -31,13 +31,18 @@ export function toInteractionDto(doc: IMarketingInteraction): MarketingInteracti
         natureza: doc.natureza,
         titulo: doc.titulo,
         canal: INTERACTION_CHANNEL_LABELS[doc.canal],
-        fonte: "Meta",
+        fonte: doc.fonte === "outra" ? (doc.web?.origem ?? "Link de campanha") : INTERACTION_SOURCE_LABELS[doc.fonte],
         campanha: referenceName(doc.campanha, "Campanha sem nome"),
         conjunto: referenceName(doc.conjunto, "Conjunto sem nome"),
         anuncio: referenceName(doc.anuncio, "Anúncio sem nome"),
         formulario: referenceName(doc.formulario, "Formulário sem nome"),
         pagina: doc.pagina ?? null,
         plataforma: doc.plataforma ?? null,
+        site: doc.web?.siteNome ?? null,
+        origem: doc.web?.origem ?? null,
+        meio: doc.web?.meio ?? null,
+        termo: doc.web?.termo ?? null,
+        conteudo: doc.web?.conteudo ?? null,
         ocorridaEm: doc.ocorridaEm.toISOString(),
     }
 }
@@ -147,6 +152,11 @@ export async function getLeadJourney(ctx: CompanyContext, leadId: string, { page
     }
 }
 
+/** Campanha que só tem nome (UTM sem `utm_id`): o filtro usa o próprio nome, com este prefixo (ZC-94). */
+const BY_NAME = "nome:"
+const campaignKey = ({ id, nome }: IMarketingReference) => id ?? `${BY_NAME}${nome}`
+const campaignCondition = (key: string) => (key.startsWith(BY_NAME) ? { "campanha.id": null, "campanha.nome": key.slice(BY_NAME.length) } : { "campanha.id": key })
+
 /** Classes que não têm interação registrada: só a aquisição do resumo as guarda. */
 const SUMMARY_ONLY: readonly OriginClass[] = ["desconhecida", "restrita"]
 
@@ -171,7 +181,7 @@ export async function marketingLeadCondition(ctx: CompanyContext, filter: Market
     const leadIds = await MarketingInteraction.distinct("leadId", {
         companyId: company,
         ...(origemMarketing ? { classificacao: origemMarketing } : {}),
-        ...(campanhaMarketing ? { "campanha.id": campanhaMarketing } : {}),
+        ...(campanhaMarketing ? campaignCondition(campanhaMarketing) : {}),
         ...(formularioMarketing ? { "formulario.id": formularioMarketing } : {}),
         ...(tipoInteracao ? { natureza: tipoInteracao } : {}),
         $and: visible,
@@ -188,7 +198,8 @@ async function listReferences(ctx: CompanyContext, field: "campanha" | "formular
     assertMarketing(ctx, "marketing.view")
     await dbConnect()
     const policy = await getRetentionPolicy()
-    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), [`${field}.id`]: { $type: "string" }, $and: visibleInteractions(policy, now) })
+    const informed = field === "campanha" ? { $or: [{ "campanha.id": { $type: "string" } }, { "campanha.nome": { $type: "string" } }] } : { "formulario.id": { $type: "string" } }
+    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), ...informed, $and: visibleInteractions(policy, now) })
         .select(`leadId ${field}`)
         .lean()) as Array<Pick<IMarketingInteraction, "leadId" | "campanha" | "formulario">>
     if (docs.length === 0) return []
@@ -196,7 +207,9 @@ async function listReferences(ctx: CompanyContext, field: "campanha" | "formular
     const names = new Map<string, string>()
     for (const doc of docs) {
         const reference = doc[field]
-        if (reference && reachable.has(String(doc.leadId))) names.set(reference.id, reference.nome || names.get(reference.id) || semNome)
+        if (!reference || !reachable.has(String(doc.leadId))) continue
+        const key = field === "campanha" ? campaignKey(reference) : reference.id!
+        names.set(key, reference.nome || names.get(key) || semNome)
     }
     return [...names].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
 }

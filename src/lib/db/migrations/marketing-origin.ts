@@ -14,22 +14,26 @@ import type { Migration } from "./index"
  * antigas roda em lotes na rotina de Marketing, não aqui.
  */
 interface IndexInfo {
+    name?: string
     key?: Record<string, unknown>
     unique?: boolean
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 type IndexKey = Record<string, 1 | -1>
 export interface IndexSpec {
     key: IndexKey
     unique?: true
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 
 export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
     return (
         JSON.stringify(Object.entries(index.key ?? {})) === JSON.stringify(Object.entries(spec.key)) &&
         Boolean(index.unique) === Boolean(spec.unique) &&
-        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null)
+        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null) &&
+        (index.expireAfterSeconds ?? null) === (spec.expireAfterSeconds ?? null)
     )
 }
 
@@ -44,13 +48,23 @@ async function listIndexes(model: Model<never>): Promise<IndexInfo[]> {
     }
 }
 
+/**
+ * Muda a expiração no próprio índice (`collMod`, MongoDB 5.1 ou mais novo). Remover e recriar não serve: outro processo no
+ * boot, com uma leitura antiga, apagaria o índice já corrigido.
+ */
+async function setExpiry(model: Model<never>, name: string, expireAfterSeconds: number): Promise<void> {
+    const { db } = model.db
+    if (!db) throw new Error("Banco não conectado")
+    await db.command({ collMod: model.collection.collectionName, index: { name, expireAfterSeconds } })
+}
+
 /** Os índices declarados nos modelos de Marketing, mais os dos campos novos de `leads` e `messages`. */
 export function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean): IndexSpec[] {
     return model.schema.indexes().flatMap(([key, options]) => {
         const indexKey = key as IndexKey
         if (only && !only(indexKey)) return []
-        const { unique, partialFilterExpression } = options as { unique?: boolean; partialFilterExpression?: Record<string, unknown> }
-        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}) }]
+        const { unique, partialFilterExpression, expireAfterSeconds } = options as Omit<IndexInfo, "key">
+        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}), ...(expireAfterSeconds !== undefined ? { expireAfterSeconds } : {}) }]
     })
 }
 
@@ -65,13 +79,17 @@ export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexS
     ]
 }
 
-/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito. */
+/** Cria e aguarda o que falta; índice equivalente com outro nome é aceito, e o que está sem a expiração declarada é ajustado no lugar. */
 export async function ensureIndexes(plan: Array<{ model: Model<never>; specs: IndexSpec[] }>): Promise<void> {
     for (const { model, specs } of plan) {
         const existing = await listIndexes(model)
         for (const { key, ...options } of specs) {
-            if (existing.some((index) => isEquivalentIndex(index, { key, ...options }))) continue
-            await model.collection.createIndex(key, options)
+            const spec = { key, ...options }
+            if (existing.some((index) => isEquivalentIndex(index, spec))) continue
+            // Só a expiração difere: criar de novo seria recusado pelo Mongo.
+            const outdated = spec.expireAfterSeconds === undefined ? undefined : existing.find((index) => isEquivalentIndex(index, { ...spec, expireAfterSeconds: index.expireAfterSeconds }))
+            if (outdated?.name && spec.expireAfterSeconds !== undefined) await setExpiry(model, outdated.name, spec.expireAfterSeconds)
+            else await model.collection.createIndex(key, options)
         }
     }
 }

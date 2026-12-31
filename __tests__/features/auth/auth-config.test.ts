@@ -87,11 +87,16 @@ describe('configuração do Auth.js', () => {
     await expect(config.callbacks!.signIn!({ account: { provider: 'credentials' }, user: {} } as unknown as SignInArgs)).resolves.toBe(true)
     expect(mocks.google).not.toHaveBeenCalled()
     const jwt = config.callbacks!.jwt! as unknown as (a: unknown) => Promise<Record<string, unknown>>
-    await expect(jwt({ token: {}, user: { id: USER_ID } })).resolves.toEqual({ id: USER_ID, sv: 2 })
+    await expect(jwt({ token: {}, user: { id: USER_ID } })).resolves.toEqual({ id: USER_ID, sv: 2, sid: expect.any(String) })
+    // ZC-100: cada login tem a própria identidade, que se mantém nas leituras seguintes e chega à sessão.
+    const [one, other] = [await jwt({ token: {}, user: { id: USER_ID } }), await jwt({ token: {}, user: { id: USER_ID } })]
+    expect(one.sid).not.toBe(other.sid)
+    await expect(jwt({ token: one })).resolves.toMatchObject({ sid: one.sid })
     // Id que não é de perfil do CRM (ex.: o "sub" do Google) nunca entra no token.
     await expect(jwt({ token: {}, user: { id: 'google-sub' } })).resolves.toEqual({})
     const session = config.callbacks!.session! as unknown as (a: unknown) => Promise<{ user: { id?: string } }>
     await expect(session({ session: { user: {} }, token: { id: USER_ID, sv: 2 } })).resolves.toMatchObject({ user: { id: USER_ID, sessionVersion: 2 } })
+    await expect(session({ session: { user: {} }, token: { id: USER_ID, sv: 2, sid: 's1' } })).resolves.toMatchObject({ user: { loginId: 's1' } })
   })
 
   it('ZC-71: e-mail e senha desligado na integração — o servidor recusa sem conferir a senha', async () => {

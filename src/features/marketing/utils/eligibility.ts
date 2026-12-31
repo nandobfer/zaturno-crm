@@ -11,6 +11,9 @@ export interface ConsentRecord {
     politicaVersao: number
     /** Veio de outro cadastro de contato na mescla: fica no histórico, sem valer para o contato que recebeu. */
     herdada?: boolean
+    /** Autorização de um envio de formulário (ZC-94): não decide a situação geral do contato. */
+    submissaoId?: unknown
+    encerramento?: { por: string | null } | null
     /** Conflito de manifestações na mescla: bloqueada até uma manifestação nova. */
     conflitoEm?: Date | null
 }
@@ -28,7 +31,7 @@ export function compareConsents(a: ConsentRecord, b: ConsentRecord): number {
 
 /** Situação atual de uma finalidade: vale a manifestação mais recente do próprio contato. */
 export function currentConsent<T extends ConsentRecord>(records: readonly T[], policy: RetentionPolicy, now: Date): CurrentConsent<T> {
-    const latest = [...records].filter((record) => !(record.herdada && record.estado === "autorizada")).sort(compareConsents).at(-1) ?? null
+    const latest = [...records].filter((record) => !record.submissaoId && !(record.herdada && record.estado === "autorizada")).sort(compareConsents).at(-1) ?? null
     if (!latest) return { estado: "desconhecida", registro: null, validaAte: null, conflito: false }
     if (latest.estado !== "autorizada" || !latest.validaAte) return { estado: latest.estado === "autorizada" ? "desconhecida" : latest.estado, registro: latest, validaAte: null, conflito: false }
     const record = { marco: latest.manifestadaEm, venceEm: latest.validaAte, versao: latest.politicaVersao }
@@ -37,18 +40,47 @@ export function currentConsent<T extends ConsentRecord>(records: readonly T[], p
     return { estado: "autorizada", registro: latest, validaAte: effectiveExpiry(policy, "validadeAutorizacao", record), conflito: false }
 }
 
+/**
+ * O contato recusou ou revogou diretamente à empresa? Então a manifestação feita num formulário não vale. A revogação
+ * feita no próprio site (sem autor) não impede uma autorização nova lá. Espera os registros de uma finalidade só.
+ */
+export function isWebBlocked(records: readonly ConsentRecord[]): boolean {
+    const latest = records
+        .filter((record) => !record.submissaoId || record.conflitoEm || (record.estado === "revogada" && Boolean(record.encerramento?.por)))
+        .sort(compareConsents)
+        .at(-1)
+    return Boolean(latest && (latest.estado === "recusada" || latest.estado === "revogada" || latest.conflitoEm))
+}
+
+/** Autorização dada nos envios de formulário do próprio lead (ZC-94): vale só para ele. */
+function submissionCovering<T extends ConsentRecord>(records: readonly T[], policy: RetentionPolicy, occurredAt: Date, now: Date, submissions: ReadonlySet<string>): T | null {
+    if (submissions.size === 0 || isWebBlocked(records)) return null
+    const covering = records.filter(
+        (record) =>
+            record.estado === "autorizada" &&
+            submissions.has(String(record.submissaoId ?? "")) &&
+            record.validaAte &&
+            record.manifestadaEm.getTime() <= occurredAt.getTime() &&
+            !isExpired(policy, "validadeAutorizacao", { marco: record.manifestadaEm, venceEm: record.validaAte, versao: record.politicaVersao }, now),
+    )
+    return [...covering].sort(compareConsents).at(-1) ?? null
+}
+
+const NO_SUBMISSIONS: ReadonlySet<string> = new Set()
+
 /** Autorização que cobre uma interação: válida agora e já manifestada quando a interação aconteceu (nunca retroativa). */
-export function consentCovering<T extends ConsentRecord>(records: readonly T[], policy: RetentionPolicy, occurredAt: Date, now: Date): T | null {
-    if (currentConsent(records, policy, now).estado !== "autorizada") return null
+export function consentCovering<T extends ConsentRecord>(records: readonly T[], policy: RetentionPolicy, occurredAt: Date, now: Date, submissions = NO_SUBMISSIONS): T | null {
+    if (currentConsent(records, policy, now).estado !== "autorizada") return submissionCovering(records, policy, occurredAt, now, submissions)
     // Com a autorização renovada, a interação anterior à renovação ainda é coberta pela que valia quando ela aconteceu.
     const covering = records.filter(
         (record) =>
             record.estado === "autorizada" &&
+            !record.submissaoId &&
             !record.herdada &&
             !record.conflitoEm &&
             record.validaAte &&
             record.manifestadaEm.getTime() <= occurredAt.getTime() &&
             !isExpired(policy, "validadeAutorizacao", { marco: record.manifestadaEm, venceEm: record.validaAte, versao: record.politicaVersao }, now),
     )
-    return [...covering].sort(compareConsents).at(-1) ?? null
+    return [...covering].sort(compareConsents).at(-1) ?? submissionCovering(records, policy, occurredAt, now, submissions)
 }

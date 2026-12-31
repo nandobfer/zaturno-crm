@@ -1,6 +1,6 @@
 /** Marketing (ZC-93): vocabulário da origem publicitária, da autorização e dos prazos. Módulo PURO: tela e servidor. */
 
-export const ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "desconhecida", "nao_confirmada", "restrita", "anunciante_nao_confirmado"] as const
+export const ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "desconhecida", "nao_confirmada", "restrita", "anunciante_nao_confirmado"] as const
 export type OriginClass = (typeof ORIGIN_CLASSES)[number]
 
 export const ORIGIN_LABELS: Record<OriginClass, string> = {
@@ -8,6 +8,7 @@ export const ORIGIN_LABELS: Record<OriginClass, string> = {
     formulario_meta: "Formulário da Meta",
     publicacao: "Publicação",
     organica: "Orgânica",
+    campanha_site: "Campanha no site",
     desconhecida: "Origem desconhecida",
     nao_confirmada: "Origem não confirmada",
     restrita: "Origem restrita",
@@ -19,22 +20,27 @@ export const ORIGIN_HINTS: Record<OriginClass, string> = {
     formulario_meta: "O contato preencheu um formulário instantâneo do Facebook ou do Instagram.",
     publicacao: "O contato chegou por uma publicação comum, sem anúncio pago.",
     organica: "A origem informada é orgânica, sem anúncio.",
-    desconhecida: "A mensagem chegou sem informação de origem. Isso não quer dizer que ela seja orgânica.",
+    campanha_site: "O contato visitou o site por um link de campanha e enviou um formulário.",
+    desconhecida: "O contato chegou sem informação de origem. Isso não quer dizer que ela seja orgânica.",
     nao_confirmada: "A informação de origem recebida é insuficiente ou contraditória.",
     restrita: "O contato não tem autorização publicitária válida: os dados da origem não ficam guardados.",
     anunciante_nao_confirmado: "Anúncio com anunciante não confirmado: este número de WhatsApp é usado por mais de uma empresa.",
 }
 
 /** Classes que só existem numa interação registrada (as demais vivem só no resumo do lead). */
-export const RECORDED_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "nao_confirmada", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
+export const RECORDED_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "nao_confirmada", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
 /** Classes que contam como origem conhecida na jornada (primeira e última). */
-export const KNOWN_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
+export const KNOWN_ORIGIN_CLASSES = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site", "anunciante_nao_confirmado"] as const satisfies readonly OriginClass[]
 /** Classes contadas como origem identificada na telemetria (sem ambiguidade). */
-export const IDENTIFIED_ORIGIN_CLASSES: readonly OriginClass[] = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica"]
+export const IDENTIFIED_ORIGIN_CLASSES: readonly OriginClass[] = ["anuncio_whatsapp", "formulario_meta", "publicacao", "organica", "campanha_site"]
 
-export const INTERACTION_CHANNELS = ["whatsapp", "formulario_meta"] as const
+export const INTERACTION_CHANNELS = ["whatsapp", "site", "formulario_meta"] as const
 export type InteractionChannel = (typeof INTERACTION_CHANNELS)[number]
-export const INTERACTION_CHANNEL_LABELS: Record<InteractionChannel, string> = { whatsapp: "WhatsApp", formulario_meta: "Formulário da Meta" }
+export const INTERACTION_CHANNEL_LABELS: Record<InteractionChannel, string> = { whatsapp: "WhatsApp", site: "Site", formulario_meta: "Formulário da Meta" }
+/** Plataforma comprovada pelo identificador de clique; `outra` = só a parametrização do link. */
+export const INTERACTION_SOURCES = ["meta", "google", "outra"] as const
+export type InteractionSource = (typeof INTERACTION_SOURCES)[number]
+export const INTERACTION_SOURCE_LABELS: Record<Exclude<InteractionSource, "outra">, string> = { meta: "Meta", google: "Google" }
 
 export const INTERACTION_KINDS = ["aquisicao", "posterior"] as const
 export type InteractionKind = (typeof INTERACTION_KINDS)[number]
@@ -48,7 +54,7 @@ export const CONSENT_PURPOSE_LABELS: Record<ConsentPurpose, string> = {
 }
 export const CONSENT_PURPOSE_HINTS: Record<ConsentPurpose, string> = {
     atribuicao: "Guardar de qual anúncio ou publicação o contato veio, para uso só da empresa.",
-    compartilhamento: "Registra a manifestação para uso futuro. Nenhum dado é enviado a plataformas de anúncios hoje.",
+    compartilhamento: "Enviar à plataforma de anúncios o resultado comercial do contato. Só acontece nos destinos que a empresa ativar.",
 }
 
 /** Estados gravados numa manifestação; `desconhecida` é a ausência dela. */

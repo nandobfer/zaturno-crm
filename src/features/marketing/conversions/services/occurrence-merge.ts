@@ -1,6 +1,7 @@
 import { Types, type ClientSession } from "mongoose"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
+import { mergeDispatches } from "./meta-dispatch"
 import { closePendingDeliveries } from "./occurrence-service"
 
 /** Vale o marco vigente; entre dois iguais, o que aconteceu primeiro. */
@@ -31,6 +32,9 @@ export async function mergeConversions(companyId: string, from: Types.ObjectId, 
                 { session },
             )
             await closePendingDeliveries(company, [loser._id], "substituido", now, session)
+            await mergeDispatches(company, loser._id, winner._id, session)
+            const counted = { ...(loser.metaContadaEm && !winner.metaContadaEm ? { metaContadaEm: loser.metaContadaEm } : {}), ...(loser.metaAceitaEm && !winner.metaAceitaEm ? { metaAceitaEm: loser.metaAceitaEm } : {}) }
+            if (Object.keys(counted).length > 0) await MarketingConversion.updateOne({ _id: winner._id, companyId: company }, { $set: counted }, { session })
         }
         if (winner === doc) await MarketingConversion.updateOne({ _id: doc._id, companyId: company }, { $set: { ...moved.$set, identidade }, $addToSet: moved.$addToSet }, { session })
     }

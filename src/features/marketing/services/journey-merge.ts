@@ -2,9 +2,11 @@ import { Types, type ClientSession } from "mongoose"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
+import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
+import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES } from "../constants"
 import { currentConsent } from "../utils/eligibility"
@@ -36,7 +38,9 @@ export async function mergeJourney(companyId: string, from: Types.ObjectId, to: 
 
 /** Conversas do mesmo número unidas: as interações seguem a conversa que ficou. */
 export async function mergeConversationJourney(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession): Promise<void> {
-    await MarketingInteraction.updateMany({ companyId: new Types.ObjectId(companyId), conversationId: from }, { $set: { conversationId: to } }, { session })
+    const where = { companyId: new Types.ObjectId(companyId), conversationId: from }
+    await MarketingInteraction.updateMany(where, { $set: { conversationId: to } }, { session })
+    await MarketingConversionEvidence.updateMany(where, { $set: { conversationId: to } }, { session })
 }
 
 /** A eliminação pedida por um lado vale para o contato que fica. Chamada ANTES de apagar o de origem, na mesma transação. */
@@ -58,9 +62,10 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
         for (const finalidade of CONSENT_PURPOSES) {
             const sides = [from, to].map((id) => currentConsent(consents.filter((item) => item.finalidade === finalidade && String(item.contactId) === String(id)), policy, now))
             const denied = sides.some((side) => side.estado === "recusada" || side.estado === "revogada" || side.conflito)
-            const granted = sides.filter((side) => side.estado === "autorizada")
-            if (!denied || granted.length === 0) continue
             const ids = consents.filter((item) => item.finalidade === finalidade && item.estado === "autorizada").map((item) => item._id)
+            // Conta também a autorização dada num formulário, que não decide a situação geral (ZC-94).
+            const granted = sides.some((side) => side.estado === "autorizada") || consents.some((item) => item.finalidade === finalidade && item.estado === "autorizada" && item.submissaoId)
+            if (!denied || !granted) continue
             await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: company }, { $set: { conflitoEm: now } }, { session })
             await closeInteractions(companyId, ids, now, session)
             await closeConversions(companyId, ids, "autorizacao_em_conflito", session)
@@ -68,7 +73,10 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
         await MarketingConsent.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to, herdada: true } }, { session })
     }
     await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingSubmission.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingSubmission.updateMany({ companyId: company, contatoEscolhidoId: from }, { $set: { contatoEscolhidoId: to } }, { session })
     await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingMetaReceipt.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingConversionEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }
