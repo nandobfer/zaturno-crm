@@ -35,18 +35,24 @@ export const DEFINITION_STATUSES = ["ativo", "desativado", "atencao", "indisponi
 export type DefinitionStatus = (typeof DEFINITION_STATUSES)[number]
 export const DEFINITION_STATUS_LABELS: Record<DefinitionStatus, string> = { ativo: "Ativo", desativado: "Desativado", atencao: "Requer atenção", indisponivel: "Indisponível" }
 
-/** Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`: só destinos externos, ainda indisponíveis. */
-export const DELIVERY_STATUSES = ["pendente", "simulado", "validado", "enviado", "aceito", "processado", "atribuido", "bloqueado", "falha", "cancelado", "substituido"] as const
+/**
+ * Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`, só destinos externos, como
+ * `aguardando` (falta comprovar o canal), `expirado` (passou do prazo da plataforma) e `incerto` (ela pode ter recebido).
+ */
+export const DELIVERY_STATUSES = ["pendente", "aguardando", "simulado", "validado", "enviado", "aceito", "processado", "atribuido", "bloqueado", "expirado", "incerto", "falha", "cancelado", "substituido"] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
 export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
     pendente: "Pendente",
+    aguardando: "Aguardando comprovação",
     simulado: "Simulado",
     validado: "Validado",
     enviado: "Enviado",
-    aceito: "Aceito",
+    aceito: "Recebido pela plataforma",
     processado: "Processado",
     atribuido: "Atribuído",
     bloqueado: "Bloqueado",
+    expirado: "Prazo encerrado",
+    incerto: "Resultado incerto",
     falha: "Falha",
     cancelado: "Cancelado",
     substituido: "Substituído",
@@ -64,6 +70,25 @@ export const IMPEDIMENTS = [
     "autorizacao_em_conflito",
     "autorizacao_encerrada",
     "autorizacao_expirada",
+    // Destinos externos (ZC-100).
+    "sem_comprovacao",
+    "outro_canal",
+    "canal_incompativel",
+    "origem_incompativel",
+    "clique_ausente",
+    "vinculo_inconclusivo",
+    "evidencia_indisponivel",
+    "interacao_divergente",
+    "conta_divergente",
+    "numero_divergente",
+    "numero_indisponivel",
+    "vinculo_pausado",
+    "vinculo_atencao",
+    "valor_ausente",
+    "prazo_vencido",
+    "ja_transmitido",
+    "revisao_transmitida",
+    "resultado_incerto",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -78,6 +103,24 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     autorizacao_em_conflito: "Há manifestações divergentes do contato: registre uma nova.",
     autorizacao_encerrada: "A autorização do contato foi encerrada.",
     autorizacao_expirada: "A autorização do contato expirou.",
+    sem_comprovacao: "Falta comprovar em qual conversa do WhatsApp o resultado aconteceu.",
+    outro_canal: "O resultado aconteceu fora do WhatsApp.",
+    canal_incompativel: "A conversa é do WhatsApp Web, que não informa a origem do anúncio.",
+    origem_incompativel: "A interação não veio de um anúncio que abre conversa no WhatsApp.",
+    clique_ausente: "A Meta não informou o identificador do clique no anúncio.",
+    vinculo_inconclusivo: "Não é possível confirmar o anunciante deste número.",
+    evidencia_indisponivel: "O identificador do clique venceu ou foi eliminado.",
+    interacao_divergente: "A interação com o anúncio não corresponde a esta oportunidade e conversa.",
+    conta_divergente: "A conta do WhatsApp que recebeu o clique não é a do vínculo.",
+    numero_divergente: "A conversa é de outro número de WhatsApp.",
+    numero_indisponivel: "O número do vínculo foi removido ou está desativado.",
+    vinculo_pausado: "O vínculo está pausado.",
+    vinculo_atencao: "O vínculo com a Meta requer atenção.",
+    valor_ausente: "A compra não tem valor ou moeda válidos.",
+    prazo_vencido: "Passou o prazo da Meta para receber este resultado.",
+    ja_transmitido: "Este resultado já foi enviado à Meta.",
+    revisao_transmitida: "Uma versão anterior deste resultado já foi enviada à Meta.",
+    resultado_incerto: "A Meta pode já ter recebido este resultado.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const
@@ -103,6 +146,9 @@ export const CONVERSION_CURRENCY = "BRL"
 export const CONVERSIONS_PAGE_SIZE = 10
 
 export const SIMULATION_NOTICE = "Simulação local: nenhum dado é enviado às plataformas de anúncios."
+
+/** Nas telas com o histórico real (ZC-100): a avaliação é do CRM e o envio depende do destino. */
+export const LOCAL_EVALUATION_NOTICE = "A avaliação é feita no CRM. Só há envio nos destinos que a empresa ativou."
 
 /** Parâmetros da rotina `marketing-conversoes`. */
 export const PROCESSING = {

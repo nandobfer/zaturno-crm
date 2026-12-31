@@ -2,7 +2,7 @@
 
 Eventos comerciais configuráveis e histórico de conversões (ZC-95, E04 do épico Marketing). Código em `src/features/marketing/conversions`; telas em `src/features/marketing/components/{settings,conversions}`. Origem, autorização e prazos: `marketing.md`.
 
-**Só simulação local: nenhum dado é enviado a plataformas de anúncios.** Google Ads (E05), Meta (E06, E07) e Conversion Leads (E10) usam o contrato de `destination-contract.ts`.
+A avaliação local nunca envia nada. O primeiro destino externo é a Meta Ads — WhatsApp (ZC-100, `marketing-meta-whatsapp.md`), que só transmite depois de ativada. Google Ads (E05), Meta sites (E06) e Conversion Leads (E10) usam o mesmo contrato, `destination-contract.ts`.
 
 ## Eventos
 
@@ -26,7 +26,7 @@ Cada empresa escolhe nome, descrição e o fato do CRM que o evento representa. 
 2. **Ocorrência** (`marketing_conversions`). Única por `companyId + identidade`, que depende só do fato. Dois eventos sobre o mesmo fato dividem a ocorrência.
 3. **Avaliação** (`marketing_conversion_deliveries`, tentativas em `marketing_conversion_attempts`). Confere plano, Marketing ligado, evento ativo, contato único e as autorizações de atribuição **e** de compartilhamento, válidas no instante do fato e agora.
 
-Situações: Pendente, Simulado, Bloqueado (com os impedimentos), Falha, Cancelado e Substituído.
+Situações: Pendente, Simulado, Bloqueado (com os impedimentos), Falha, Cancelado e Substituído. Nos destinos externos, também Aguardando comprovação, Prazo encerrado, Recebido pela plataforma e Resultado incerto. A situação da ocorrência é a da avaliação local; a de cada destino vem em `destinos`.
 
 ### Correções
 
@@ -49,7 +49,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 ## Permissões
 
-`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` segue reservada.
+`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` controla os envios (`marketing-meta-whatsapp.md`).
 
 ## Telas, rotas e ferramentas
 
@@ -63,14 +63,14 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 Cada destino implementa `DestinationConnector` (destino, modo, capacidades e `processar`) e recebe um `DeliveryRequest`, montado por `services/delivery-request.ts`; nunca os documentos do banco. O simulador local (`LOCAL_CONNECTOR`) usa o mesmo caminho.
 
-- `envelope`: identidade estável, revisão, fato, valor, origem por referência e ajuste.
+- `envelope`: identidade estável, revisão, fato, valor, origem por referência e ajuste. Na versão 2, `origem.caminhoRegistro` é como o fato entrou no CRM e `origem.canalConversao`, o canal comprovado (`null` = sem comprovação).
 - `avaliacao`: elegibilidade, impedimentos, autorizações por referência, sinais ausentes e prazo, conforme as `capacidades` do destino.
 - `execucao`: modo, situação, número da tentativa e histórico da revisão no destino, por modo.
 - `revalidar()`: relê tudo e devolve `envelope` e `avaliacao` novos; obrigatório logo antes de cada transmissão, que usa só esse envelope. `null` = a revisão deixou de valer.
 
-Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina desta entrega só pega processamentos em simulação.
+Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina pega o destino local em simulação e os processamentos com vínculo (`conexaoId`).
 
-Destino (canal, conexão, conta e ação) e modo fazem parte da chave do processamento: conectar uma plataforma depois não transmite as simulações antigas. `validacao_externa` e `transmissao` estão previstos e nenhum caminho os aceita. Resultado `incerto` precisa ser conferido na plataforma antes de repetir.
+Destino (canal, conexão, conta e ação) e modo fazem parte da chave do processamento: conectar uma plataforma depois não transmite as simulações antigas. `validacao_externa` é só o teste manual do vínculo e não gera processamento. Resultado `incerto` precisa ser conferido na plataforma antes de repetir.
 
 ## Testes
 

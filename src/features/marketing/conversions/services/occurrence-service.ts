@@ -7,6 +7,7 @@ import type { IMarketingEventVersion } from "@/lib/db/models/MarketingEventVersi
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { ConversionFact, DeliveryStatus, RevisionReason } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
+import { enqueueMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
 import { newMarker } from "../marker"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
 
@@ -80,6 +81,7 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
         [{ companyId, conversionId, revisao, destino: destinationKey(LOCAL_DESTINATION), modo: "simulacao", situacao: "pendente", impedimentos: [], criadaEm: now, concluidaEm: null, marketing: newMarker(now) }],
         { session },
     )
+    await enqueueMetaDeliveries({ companyId, conversionId, revisao, acontecimento: fact.acontecimento, eventos, ocorridaEm: fact.ocorridaEm }, now, session)
     return "registrada"
 }
 

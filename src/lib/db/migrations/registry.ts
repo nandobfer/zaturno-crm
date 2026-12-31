@@ -83,6 +83,7 @@ import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulatio
 import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index"
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
+import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
 
 registerMigrations(
     bootstrapRolesMigration,
@@ -178,4 +179,6 @@ registerMigrations(
     marketingOriginMigration,
     // ZC-95: unicidade das ocorrências, revisões e processamentos antes de a rotina de conversões rodar.
     marketingConversionsMigration,
+    // ZC-100: unicidade do envio lógico à Meta antes de qualquer transmissão.
+    marketingMetaWhatsAppMigration,
 )

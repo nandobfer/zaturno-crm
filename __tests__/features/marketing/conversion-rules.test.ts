@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Types } from 'mongoose'
 import { PROCESSING } from '@/features/marketing/conversions/constants'
-import { assessForDestination, AVAILABLE_MODES, destinationKey, LOCAL_CONNECTOR, LOCAL_DESTINATION } from '@/features/marketing/conversions/destination-contract'
+import { assessForDestination, destinationKey, LOCAL_CONNECTOR, LOCAL_DESTINATION } from '@/features/marketing/conversions/destination-contract'
 import { eventCreateSchema, eventUpdateSchema } from '@/features/marketing/conversions/schemas'
 import { assessEligibility, type EligibilityInput } from '@/features/marketing/conversions/services/conversion-eligibility'
 import { resolveReference } from '@/features/marketing/conversions/services/event-options-service'
@@ -85,8 +85,8 @@ describe('novas tentativas e destino', () => {
     expect([exhausted(19), exhausted(20)]).toEqual([false, true])
   })
 
-  it('só a simulação está disponível e a conta faz parte do destino', () => {
-    expect(AVAILABLE_MODES).toEqual(['simulacao'])
+  it('o avaliador local só simula, e a conta faz parte do destino', () => {
+    expect(LOCAL_CONNECTOR.modo).toBe('simulacao')
     expect(destinationKey({ ...LOCAL_DESTINATION, contaId: 'a' })).not.toBe(destinationKey({ ...LOCAL_DESTINATION, contaId: 'b' }))
   })
 })

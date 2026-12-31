@@ -6,10 +6,11 @@ import { ErrorState } from "@/components/feedback/ErrorState"
 import { Modal } from "@/components/zaturno/modal"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { apiErrorMessage } from "@/lib/api"
-import { DELIVERY_STATUS_LABELS, FACT_LABELS, REVISION_KIND_LABELS, REVISION_REASON_LABELS, SIMULATION_NOTICE } from "../../conversions/constants"
+import { DELIVERY_STATUS_LABELS, FACT_LABELS, REVISION_KIND_LABELS, REVISION_REASON_LABELS, LOCAL_EVALUATION_NOTICE } from "../../conversions/constants"
 import type { ConversionDetailDto } from "../../conversions/types"
 import { useLeadConversion } from "../../hooks/useMarketingConversions"
 import { conversionName } from "./ConversionHistoryItem"
+import { ConversionDestinations } from "./ConversionDestinations"
 import { ConversionStatus, formatMoney, formatWhen, Impediments } from "./ConversionStatus"
 
 /** Diagnóstico de uma conversão: regra usada, origem autorizada, impedimentos, correções e tentativas. */
@@ -17,19 +18,20 @@ export function ConversionDetailsDialog({ leadId, conversionId, onClose }: { lea
     const conversion = useLeadConversion(leadId, conversionId)
     const data = conversion.data
     return (
-        <Modal open onOpenChange={(open) => !open && onClose()} icon={Activity} title={data ? conversionName(data) : "Conversão"} description={SIMULATION_NOTICE}>
+        <Modal open onOpenChange={(open) => !open && onClose()} icon={Activity} title={data ? conversionName(data) : "Conversão"} description={LOCAL_EVALUATION_NOTICE}>
             {conversion.isLoading ? (
                 <Skeleton shape="rect" height="14rem" />
             ) : conversion.isError || !data ? (
                 <ErrorState title="Não foi possível carregar a conversão" description={apiErrorMessage(conversion.error, "Tente novamente.")} onRetry={() => void conversion.refetch()} />
             ) : (
-                <Details data={data} />
+                <Details leadId={leadId} data={data} />
             )}
         </Modal>
     )
 }
 
-function Details({ data }: { data: ConversionDetailDto }) {
+function Details({ leadId, data }: { leadId: string; data: ConversionDetailDto }) {
+    const names = new Map(data.destinos.map((item) => [item.id, item.conexaoNome]))
     const valor = formatMoney(data)
     return (
         <div className="space-y-4 text-sm">
@@ -47,6 +49,7 @@ function Details({ data }: { data: ConversionDetailDto }) {
                 <Fact label="Origem publicitária">{data.origemPublicitaria ?? "Não disponível"}</Fact>
                 <Fact label="Regra usada">{data.eventos.map((event) => `${event.nome} (versão ${event.versao})`).join(", ")}</Fact>
             </dl>
+            <ConversionDestinations leadId={leadId} conversion={data} />
             <section className="space-y-2" aria-labelledby="conversao-revisoes">
                 <h3 id="conversao-revisoes" className="text-xs font-semibold text-muted-foreground">
                     Histórico comercial
@@ -77,8 +80,9 @@ function Details({ data }: { data: ConversionDetailDto }) {
                 ) : (
                     <ul className="space-y-1 text-xs text-muted-foreground">
                         {data.tentativas.map((item) => (
-                            <li key={`${item.revisao}-${item.numero}`}>
+                            <li key={`${item.processamentoId}-${item.numero}`}>
                                 {formatWhen(item.em)} · {DELIVERY_STATUS_LABELS[item.resultado]}
+                                {names.has(item.processamentoId) ? ` · ${names.get(item.processamentoId)}` : ""}
                             </li>
                         ))}
                     </ul>

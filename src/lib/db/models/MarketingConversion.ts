@@ -51,6 +51,8 @@ export interface IMarketingConversion {
     revisao: number
     situacao: DeliveryStatus
     impedimentos: Impediment[]
+    /** Última comprovação do canal (ZC-100). */
+    comprovadaEm: Date | null
     politicaVersao: number
     venceEm: Date
 }
@@ -99,6 +101,7 @@ const conversionSchema = new Schema<IMarketingConversion>(
         revisao: { type: Number, required: true },
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
+        comprovadaEm: { type: Date, default: null },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },
     },

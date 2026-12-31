@@ -21,7 +21,7 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## Autorização
 
-- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`); nada é enviado.
+- `marketing_consents`, por contato e finalidade: atribuição interna ou compartilhamento com plataformas. O compartilhamento só registra a manifestação e libera a simulação das conversões (`marketing-conversions.md`) e o envio aos destinos que a empresa ativar (`marketing-meta-whatsapp.md`).
 - A pessoa registra uma manifestação explícita já obtida, com fonte, data, versão do texto e onde está a prova. Clique, mensagem ou aceite de atendimento não autorizam.
 - Vale dali em diante. Revogar bloqueia na hora. Recusa, revogação e eliminação continuam disponíveis com o módulo desligado.
 - **Eliminar** apaga interações, evidências, conversões e o contexto do anúncio em todas as mensagens do contato; conversas, leads, cotações e propostas ficam.
@@ -45,7 +45,7 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 - `marketing_settings` por empresa nasce desligada. Ligar exige plano com Marketing, uma finalidade e o texto dela. Editar usa `versao` contra alteração simultânea.
 - Benefício `marketing` do plano: `0` indisponível, `1` disponível, ausente = sem bloqueio.
-- `marketing.view`, `configure`, `consent`, `privacy` e `manage_sends` (reservada), mais `integrations.marketing.view`/`edit`. Nenhuma foi concedida aos perfis existentes. O alcance do lead ou contato (filial e carteira) é conferido junto.
+- `marketing.view`, `configure`, `consent`, `privacy` e `manage_sends` (envios, `marketing-meta-whatsapp.md`), mais `integrations.marketing.view`/`edit`. Nenhuma foi concedida aos perfis existentes. O alcance do lead ou contato (filial e carteira) é conferido junto.
 
 ## Falhas e rotina
 

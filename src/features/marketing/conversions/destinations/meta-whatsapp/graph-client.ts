@@ -1,0 +1,68 @@
+import { GRAPH_HOST } from "@/features/whatsapp/meta/graph-client"
+import { META_ADS_API_VERSION } from "./constants"
+import type { MetaConversionEvent } from "./payload"
+
+/**
+ * Cliente da API publicitária da Meta (ZC-100), só servidor. Versão e credencial próprias, separadas do atendimento.
+ * Nunca lança e nunca devolve nem registra o texto da Meta: só categorias.
+ */
+
+const TIMEOUT_MS = 20_000
+const MAX_PAGES = 10
+/** A requisição não saiu: repetir é seguro. */
+const NEVER_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"])
+const RATE_LIMIT_CODES = new Set([4, 17, 32, 341, 613, 80004])
+
+export type MetaFailure = "credencial" | "permissao" | "limite" | "rede" | "ambiguo" | "recusado"
+export type MetaResponse = { ok: true; data: Record<string, unknown> } | { ok: false; falha: MetaFailure; esperarMs: number | null }
+
+/** Sem resposta ou com erro interno da Meta, ela pode ter processado: `ambiguo`. */
+export function classifyFailure(status: number, body: unknown): MetaFailure {
+    const error = body && typeof body === "object" ? (body as { error?: { code?: unknown } }).error : undefined
+    const code = typeof error?.code === "number" ? error.code : null
+    if (status === 429 || (code !== null && RATE_LIMIT_CODES.has(code))) return "limite"
+    if (status >= 500) return "ambiguo"
+    if (code === 190 || code === 102 || status === 401) return "credencial"
+    if (code === 3 || code === 10 || (code !== null && code >= 200 && code <= 299) || status === 403) return "permissao"
+    return "recusado"
+}
+
+async function call(path: string, token: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<MetaResponse> {
+    let response: Response
+    try {
+        response = await fetch(`${GRAPH_HOST}/${META_ADS_API_VERSION}/${path}`, {
+            method: init.method,
+            headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
+            body: init.body === undefined ? undefined : JSON.stringify(init.body),
+            cache: "no-store",
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+    } catch (error) {
+        const cause = error instanceof Error ? String((error.cause as { code?: unknown } | undefined)?.code ?? "") : ""
+        return { ok: false, falha: NEVER_SENT.has(cause) ? "rede" : "ambiguo", esperarMs: null }
+    }
+    const body: unknown = await response.json().catch(() => null)
+    if (response.ok) return { ok: true, data: body && typeof body === "object" ? (body as Record<string, unknown>) : {} }
+    const retryAfter = Number(response.headers.get("retry-after"))
+    return { ok: false, falha: classifyFailure(response.status, body), esperarMs: retryAfter > 0 ? retryAfter * 1000 : null }
+}
+
+export const metaGet = (path: string, token: string) => call(path, token, { method: "GET" })
+
+/** Procura um id numa lista paginada da Graph. */
+export async function metaListHas(path: string, token: string, id: string): Promise<{ ok: true; found: boolean } | Extract<MetaResponse, { ok: false }>> {
+    let after: string | null = null
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+        const response = await metaGet(`${path}?fields=id&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`, token)
+        if (!response.ok) return response
+        const items = Array.isArray(response.data.data) ? (response.data.data as Array<{ id?: unknown }>) : []
+        if (items.some((item) => String(item.id) === id)) return { ok: true, found: true }
+        const paging = response.data.paging as { next?: unknown; cursors?: { after?: unknown } } | undefined
+        if (!paging?.next || typeof paging.cursors?.after !== "string") break
+        after = paging.cursors.after
+    }
+    return { ok: true, found: false }
+}
+
+export const sendMetaEvent = (datasetId: string, token: string, event: MetaConversionEvent, testCode?: string) =>
+    call(`${datasetId}/events`, token, { method: "POST", body: { data: [event], ...(testCode ? { test_event_code: testCode } : {}) } })

@@ -43,6 +43,7 @@ const CLIENTS = "/{empresa}/clientes"
 const GARIMPEIRO = "/{empresa}/configuracoes/garimpeiro"
 const MARKETING = "/{empresa}/configuracoes/marketing"
 const MARKETING_CONVERSIONS = "/{empresa}/configuracoes/marketing/conversoes"
+const MARKETING_META = "/{empresa}/configuracoes/marketing/meta-whatsapp"
 const MARKETING_POLICY = "/administracao/integracoes/{id}"
 const AI_COSTS = "/administracao/integracoes/ia/custos"
 
@@ -143,6 +144,8 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "marketing.finalidades", rota: MARKETING, caminho: "Configurações › Marketing › Geral › finalidades e textos de autorização", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.eventos", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › eventos comerciais", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.evento-novo", rota: MARKETING_CONVERSIONS, caminho: "Configurações › Marketing › Conversões › botão Novo evento", permissoes: ["marketing.configure"] },
+    { id: "marketing.meta-vinculos", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › vínculos", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-novo", rota: MARKETING_META, caminho: "Configurações › Marketing › Meta Ads — WhatsApp › botão Novo vínculo", permissoes: ["marketing.configure"] },
     { id: "marketing.prazos", rota: MARKETING_POLICY, caminho: "Integrações › Marketing › prazos de autorização e retenção", permissoes: ["integrations.marketing.view"] },
     { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },
     { id: "garimpeiro.criterios", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › critérios e pesos", permissoes: ["garimpeiro.view"] },

@@ -1,0 +1,161 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Types } from 'mongoose'
+
+const mocks = vi.hoisted(() => ({
+  load: vi.fn(), begin: vi.fn(), settle: vi.fn(), send: vi.fn(), finish: vi.fn(), updateHeld: vi.fn(), readHeld: vi.fn(), registerFailure: vi.fn(), attempt: vi.fn(),
+  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), stale: [] as unknown[], calls: [] as string[],
+}))
+vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: () => 'token' }))
+vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); return result } }))
+vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateOne: mocks.consent } }))
+vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { updateOne: mocks.delivery, findOne: () => ({ lean: async () => delivery }) } }))
+vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: { find: () => ({ limit: () => ({ lean: async () => mocks.stale }) }) } }))
+vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { updateOne: mocks.connection } }))
+vi.mock('@/features/marketing/conversions/services/meta-dispatch', () => ({ beginDispatch: mocks.begin, settleDispatch: mocks.settle }))
+vi.mock('@/features/marketing/conversions/services/conversion-simulator', () => ({ recordAttempt: mocks.attempt }))
+vi.mock('@/features/marketing/conversions/services/delivery-request', () => ({ executionOf: async () => ({}) }))
+vi.mock('@/features/marketing/conversions/services/queue', () => ({ finish: mocks.finish, updateHeld: mocks.updateHeld, readHeld: mocks.readHeld, registerFailure: mocks.registerFailure, LostReservation: class extends Error {} }))
+vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ sendMetaEvent: mocks.send }))
+vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/delivery-case', async () => ({
+  META_CAPABILITIES: { prazoDias: 7, sinaisMinimos: [], ajustes: ['nenhum'] },
+  metaDestination: (connection: { _id: unknown; datasetId: string }, eventoMeta: string) => ({ canal: 'meta_whatsapp', conexaoId: String(connection._id), contaId: connection.datasetId, acaoId: eventoMeta }),
+  loadDeliveryCase: mocks.load,
+}))
+
+import { destinationKey } from '@/features/marketing/conversions/destination-contract'
+import { markInterruptedDispatches, processMetaDelivery } from '@/features/marketing/conversions/destinations/meta-whatsapp/delivery-service'
+
+/** Processamento de um envio (ZC-100): intenção gravada antes da chamada, revalidação e resultado nunca repetido às cegas. */
+
+const companyId = new Types.ObjectId()
+const connection = { _id: new Types.ObjectId(), datasetId: '777777', wabaId: 'w1', revisao: 3, credencial: {} }
+const LIMIT = new Date('2027-01-06T00:00:00Z')
+const delivery = {
+  _id: new Types.ObjectId(), companyId, conversionId: new Types.ObjectId(), revisao: 1, conexaoId: connection._id, eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'pendente', marketing: { tentativas: 0 },
+  destino: destinationKey({ canal: 'meta_whatsapp', conexaoId: String(connection._id), contaId: '777777', acaoId: 'Purchase' }),
+}
+const caseOf = (impedimentos: string[] = [], extra: object = {}) => ({
+  conversion: { ocorridaEm: new Date('2026-12-30T00:00:00Z') }, lead: { _id: 'l1' }, connection, evidence: {}, resolved: { ctwaClid: 'Clique==' },
+  evaluation: { signals: { origemPendente: false }, autorizacoes: [{ _id: 'c1' }, { _id: 'c2' }] },
+  snapshot: { envelope: { evento: { acontecimento: 'venda' }, momento: { ocorridaEm: new Date('2026-12-30T00:00:00Z') }, valor: { total: 10, moeda: 'BRL' } }, avaliacao: { impedimentos, elegivel: impedimentos.length === 0, prazo: { limiteEm: LIMIT, expirado: false } } },
+  ...extra,
+})
+const run = (item: object = delivery) => processMetaDelivery(item as never, 'fila-1', { availability: {}, policy: {}, now: new Date('2026-12-31T00:00:00Z') } as never)
+const saved = () => mocks.delivery.mock.calls.at(-1)![1].$set
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  mocks.calls = []
+  mocks.stale = []
+  mocks.load.mockResolvedValue(caseOf())
+  mocks.readHeld.mockImplementation(async (_model: unknown, item: unknown) => item)
+  mocks.begin.mockResolvedValue({ ok: true })
+  mocks.settle.mockResolvedValue(true)
+  mocks.consent.mockResolvedValue({ matchedCount: 1 })
+  mocks.connection.mockResolvedValue({ matchedCount: 1 })
+  mocks.registerFailure.mockResolvedValue({ definitiva: false })
+  mocks.send.mockImplementation(async () => { mocks.calls.push('meta'); return { ok: true, data: { events_received: 1 } } })
+})
+
+describe('envio', () => {
+  it('grava a intenção, chama a Meta fora da transação e só então grava o aceite', async () => {
+    await run()
+    expect(mocks.calls).toEqual(['abre', 'fecha', 'meta', 'abre', 'fecha'])
+    expect(mocks.consent).toHaveBeenCalledTimes(2)
+    expect(mocks.connection.mock.calls[0]![0]).toMatchObject({ revisao: 3, modo: 'transmissao', atencao: null })
+    expect(mocks.settle.mock.calls[0]![2]).toBe('aceita')
+    expect(saved()).toMatchObject({ situacao: 'aceito', 'marketing.estado': 'feito' })
+  })
+
+  it('revogação ou pausa durante a avaliação desfaz a intenção, sem chamada', async () => {
+    mocks.consent.mockResolvedValueOnce({ matchedCount: 0 })
+    await expect(run()).rejects.toThrow(/Autorização/)
+    mocks.connection.mockResolvedValueOnce({ matchedCount: 0 })
+    await expect(run()).rejects.toThrow(/Vínculo/)
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('o que mudou depois da intenção é visto antes da chamada, e a reserva é liberada', async () => {
+    mocks.load.mockResolvedValueOnce(caseOf()).mockResolvedValueOnce(caseOf(['autorizacao_encerrada']))
+    await run()
+    mocks.load.mockResolvedValueOnce(caseOf()).mockResolvedValueOnce(caseOf([], { connection: { ...connection, revisao: 4 } }))
+    await run()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre', 'livre'])
+    expect(saved()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['vinculo_atencao'] })
+  })
+
+  it('erro antes da chamada libera a reserva e volta para a fila', async () => {
+    mocks.load.mockResolvedValueOnce(caseOf()).mockRejectedValueOnce(new Error('banco'))
+    await expect(run()).rejects.toThrow('banco')
+    expect(mocks.settle.mock.calls[0]![2]).toBe('livre')
+  })
+})
+
+describe('sem envio', () => {
+  it('sem comprovação, espera até o fim do prazo', async () => {
+    mocks.load.mockResolvedValue(caseOf(['sem_comprovacao']))
+    await run()
+    expect(mocks.updateHeld.mock.calls[0]![3]).toMatchObject({ situacao: 'aguardando', 'marketing.proximaEm': LIMIT })
+    expect(mocks.begin).not.toHaveBeenCalled()
+  })
+
+  it('já enviado por outra rota Meta: bloqueia; envio em andamento: espera', async () => {
+    mocks.begin.mockResolvedValueOnce({ ok: false, impedimento: 'ja_transmitido' })
+    await run()
+    expect(mocks.finish.mock.calls[0]![3].$set).toMatchObject({ situacao: 'bloqueado', impedimentos: ['ja_transmitido'] })
+    mocks.begin.mockResolvedValueOnce({ ok: false, aguardar: true })
+    expect(await run()).toMatchObject({ passo: 'adiado' })
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('a simulação não reserva nem chama a Meta', async () => {
+    await run({ ...delivery, modo: 'simulacao' })
+    expect(mocks.finish.mock.calls[0]![3].$set).toMatchObject({ situacao: 'simulado' })
+    expect(mocks.begin).not.toHaveBeenCalled()
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('revisão substituída e origem ainda em associação', async () => {
+    mocks.load.mockResolvedValueOnce(null)
+    await run()
+    expect(mocks.finish.mock.calls[0]![3].$set).toMatchObject({ situacao: 'substituido' })
+    mocks.load.mockResolvedValueOnce(caseOf([], { evaluation: { signals: { origemPendente: true }, autorizacoes: [] } }))
+    expect(await run()).toMatchObject({ passo: 'adiado' })
+  })
+})
+
+describe('falhas', () => {
+  it('credencial recusada põe o vínculo em atenção', async () => {
+    mocks.send.mockResolvedValue({ ok: false, falha: 'credencial', esperarMs: null })
+    expect(await run()).toMatchObject({ atencao: true })
+    expect(mocks.connection.mock.calls.at(-1)![1].$set.atencao).toMatchObject({ codigo: 'credencial_invalida' })
+    expect(saved()).toMatchObject({ situacao: 'falha', motivo: 'credencial_invalida' })
+  })
+
+  it('limite volta para a fila e respeita a espera pedida', async () => {
+    mocks.send.mockResolvedValue({ ok: false, falha: 'limite', esperarMs: 3_600_000 })
+    await run()
+    expect(mocks.settle.mock.calls[0]![2]).toBe('livre')
+    expect(saved()).toMatchObject({ situacao: 'pendente', motivo: 'limite' })
+    expect(mocks.delivery.mock.calls.at(-1)![1].$max).toHaveProperty(['marketing.proximaEm'])
+  })
+
+  it('tempo esgotado fica incerto e sai da fila', async () => {
+    mocks.send.mockResolvedValue({ ok: false, falha: 'ambiguo', esperarMs: null })
+    await run()
+    expect(mocks.settle.mock.calls[0]![2]).toBe('incerta')
+    expect(mocks.registerFailure).not.toHaveBeenCalled()
+    expect(saved()).toMatchObject({ situacao: 'incerto', 'marketing.estado': 'feito' })
+  })
+
+  it('processo interrompido durante a chamada vira incerto, uma vez só', async () => {
+    mocks.stale = [{ companyId, deliveryId: delivery._id, token: 't1' }]
+    await markInterruptedDispatches({} as never)
+    expect(saved()).toMatchObject({ situacao: 'incerto', motivo: 'interrompido' })
+    mocks.delivery.mockClear()
+    mocks.settle.mockResolvedValue(false)
+    await markInterruptedDispatches({} as never)
+    expect(mocks.delivery).not.toHaveBeenCalled()
+  })
+})

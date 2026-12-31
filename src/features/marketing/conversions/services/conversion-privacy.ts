@@ -7,10 +7,13 @@ import { LeadEvent } from "@/lib/db/models/LeadEvent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
+import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingConversionRevision } from "@/lib/db/models/MarketingConversionRevision"
 import { Message } from "@/lib/db/models/Message"
 import { expiredByDate, type RetentionPolicy } from "../../utils/expiration"
 import { APPOINTMENT_MARK_PATH, type Impediment } from "../constants"
+import { wakeMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
+import { deleteDispatches } from "./meta-dispatch"
 import { QUEUE_WRITE } from "./queue"
 
 /** Efeitos da privacidade nas conversões (ZC-95), sempre na transação de quem encerra ou elimina. */
@@ -30,6 +33,10 @@ export async function closeConversions(companyId: string, consentIds: readonly T
             { session },
         )
     }
+    // Sem autorização, a comprovação perde o contato; os envios pendentes param já na próxima avaliação.
+    const unattributed = docs.filter((doc) => !doc.autorizacoes.some((item) => item.finalidade === "atribuicao" && !ended.has(String(item.consentId))))
+    await MarketingConversionEvidence.deleteMany({ companyId: company, conversionId: { $in: unattributed.map((doc) => doc._id) }, canal: "whatsapp" }, { session })
+    await wakeMetaDeliveries(company, docs.map((doc) => doc._id), new Date(), session)
     return docs.length > 0 ? ((await Lead.find({ companyId: company, _id: { $in: docs.map((doc) => doc.leadId) } }, "_id companyId filialId", { session }).lean()) as ILead[]) : []
 }
 
@@ -56,6 +63,8 @@ export async function deleteConversions(ids: readonly Types.ObjectId[], session?
     if (ids.length === 0) return 0
     const where = { conversionId: { $in: [...ids] } }
     await MarketingConversionAttempt.deleteMany(where, { session })
+    await MarketingConversionEvidence.deleteMany(where, { session })
+    await deleteDispatches(ids, session)
     await MarketingConversionDelivery.deleteMany(where, { session })
     await MarketingConversionRevision.deleteMany(where, { session })
     return (await MarketingConversion.deleteMany({ _id: { $in: [...ids] } }, { session })).deletedCount
