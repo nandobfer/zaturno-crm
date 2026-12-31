@@ -31,6 +31,7 @@ import { MarketingConversionEvidence } from '@/lib/db/models/MarketingConversion
 import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
 import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
+import { MarketingMetaDeparture } from '@/lib/db/models/MarketingMetaDeparture'
 import { MarketingMetaDispatch } from '@/lib/db/models/MarketingMetaDispatch'
 import { MarketingMetaWhatsAppConnection } from '@/lib/db/models/MarketingMetaWhatsAppConnection'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
@@ -43,10 +44,11 @@ import { wakeMetaDeliveries } from '@/features/marketing/conversions/destination
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
 import { closeConversions, deleteConversions } from '@/features/marketing/conversions/services/conversion-privacy'
 import { loadDestinations } from '@/features/marketing/conversions/services/conversion-destinations'
+import * as transactions from '@/lib/db/transaction'
 import { mergeConversions } from '@/features/marketing/conversions/services/occurrence-merge'
 import { awaitDepartures } from '@/features/marketing/conversions/services/meta-departure'
 import { countAcceptance, countConclusion } from '@/features/marketing/conversions/services/meta-fact'
-import { saveConnection } from '@/features/marketing/conversions/destinations/meta-whatsapp/connection-service'
+import { pauseConnection, saveConnection } from '@/features/marketing/conversions/destinations/meta-whatsapp/connection-service'
 import { beginDispatch, resolveUncertain } from '@/features/marketing/conversions/services/meta-dispatch'
 
 const companyId = new Types.ObjectId()
@@ -263,6 +265,42 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     await waiting
     expect(mocks.send).toHaveBeenCalledTimes(1)
     expect((await meta())[0]).toMatchObject({ situacao: 'aceito' })
+  })
+
+  it('envio parado depois do commit da saída, mescla com um já aceito e pausa: ela só conclui depois da chamada', async () => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    await prove(seeded)
+    const [delivery] = await meta()
+    const [kept, other] = [id(), id()]
+    const { _id: _lost, ...copy } = (await MarketingConversion.findById(delivery!.conversionId).lean())!
+    await MarketingConversion.collection.insertOne({ ...copy, _id: kept, leadId: other, identidade: `venda:${String(other)}`, ocorridaEm: at(0) } as never)
+    await MarketingMetaDispatch.create({ companyId, conversionIds: [kept], situacao: 'aceita', revisao: 1, deliveryId: id(), canal: 'meta_whatsapp', token: 'aceito', iniciadaEm: at(0), concluidaEm: at(0) })
+    const order: string[] = []
+    let paused: Promise<unknown> = Promise.resolve()
+    let held = false
+    const original = transactions.inTransaction
+    const spy = vi.spyOn(transactions, 'inTransaction').mockImplementation(async (run) => {
+      const result = await original(run)
+      // O commit da saída aconteceu e a resposta ainda não chegou a quem envia.
+      if (!held && (await MarketingMetaDeparture.countDocuments({ companyId })) > 0) {
+        held = true
+        await mergeConversions(String(companyId), seeded.leadId, other)
+        expect(await MarketingMetaDispatch.find({ companyId }).lean()).toMatchObject([{ token: 'aceito' }])
+        const ctx = { companyId: String(companyId), auth: { userId: 'a', authId: 'a' }, can: () => true, scope: async () => ({ allowed: true, dimensions: {} }) } as never
+        paused = pauseConnection(ctx, String(seeded.connectionId), 1).then(() => order.push('pausa concluída'))
+        await vi.waitFor(async () => expect(await MarketingMetaWhatsAppConnection.findById(seeded.connectionId).lean()).toMatchObject({ modo: 'pausado' }))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      }
+      return result
+    })
+    mocks.send.mockImplementation(async () => { order.push('meta'); return { ok: true, data: { events_received: 1 } } })
+    await runConversionsRoutine(later(5))
+    await paused
+    spy.mockRestore()
+    expect(order).toEqual(['meta', 'pausa concluída'])
+    expect(await MarketingMetaDeparture.countDocuments({ companyId })).toBe(0)
   })
 
   it('interrupção, mescla, recuperação e conferência: um marco e um aceite, na ocorrência que ficou', async () => {

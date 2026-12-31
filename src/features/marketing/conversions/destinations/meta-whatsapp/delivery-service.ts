@@ -17,7 +17,7 @@ import { marketingAvailability } from "../../services/availability"
 import { recordAttempt } from "../../services/conversion-simulator"
 import { executionOf, type DeliveryContext } from "../../services/delivery-request"
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
-import { DEPARTURE_START_MS, NOT_IN_COURSE, registerDeparture } from "../../services/meta-departure"
+import { DEPARTURE_START_MS, endDeparture, NOT_IN_COURSE, registerDeparture } from "../../services/meta-departure"
 import { countAcceptance, countConclusion } from "../../services/meta-fact"
 import { finish, LostReservation, readHeld, registerFailure, updateHeld } from "../../services/queue"
 import { ATTENTION_CODES, DISPATCH_STALE_MS, META_WHATSAPP_CHANNEL, SEND_REASONS, type AttentionCode, type DispatchState, type SendReason } from "./constants"
@@ -128,14 +128,14 @@ async function holdAuthorization(companyId: Types.ObjectId, item: DeliveryCase, 
 
 /**
  * A última gravação antes do POST. Sem a autorização ou a reserva da entrega, nada sai e não fica horário de envio. Daqui
- * até o resultado, quem pausar, desligar ou revogar espera esta chamada.
+ * até o fim da chamada, quem pausar, desligar ou revogar espera esta chamada.
  */
 async function authorizeSend(delivery: MetaDelivery, token: string, dispatchToken: string, item: DeliveryCase): Promise<void> {
     const started = performance.now()
     await inTransaction(async (session) => {
         await holdAuthorization(delivery.companyId, item, session)
         await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date() }, session)
-        await registerDeparture(delivery.companyId, dispatchToken, session)
+        await registerDeparture({ companyId: delivery.companyId, token: dispatchToken, conexaoId: item.connection!._id, consentIds: item.evaluation.autorizacoes.map(({ _id }) => _id) }, session)
     })
     // A confirmação do banco demorou: a espera de quem pausou pode acabar antes desta chamada, então ela não sai.
     if (performance.now() - started < DEPARTURE_START_MS) return
@@ -245,6 +245,8 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
         if (called) throw error
         await settleDispatch(claimed.companyId, dispatchToken, "livre", new Date())
         throw error
+    } finally {
+        await endDeparture(claimed.companyId, dispatchToken)
     }
     const saved = await settle(claimed, token, dispatchToken, outcome, context.policy, item.connection!.revisao)
     if (!saved) throw new LostReservation()

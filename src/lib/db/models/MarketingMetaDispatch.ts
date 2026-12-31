@@ -18,7 +18,7 @@ export interface IMarketingMetaDispatch {
     revisao: number
     token: string
     iniciadaEm: Date
-    /** Chamada autorizada: até aqui ela pode estar em curso (`meta-departure.ts`). */
+    /** Até aqui a chamada pode estar em curso, e o envio não é dado como interrompido (`meta-departure.ts`). */
     saidaAte: Date | null
     concluidaEm: Date | null
 }

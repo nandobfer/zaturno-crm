@@ -182,7 +182,7 @@ export async function settleConnection(ctx: CompanyContext, before: Connection |
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ conexaoId: entidadeId, operacao, modo: after.modo }, "[marketing] Vínculo da Meta Ads — WhatsApp alterado")
     // Pausa, edição e reconexão só concluem depois das chamadas que a revisão anterior já tinha autorizado.
-    if (before) await awaitDepartures(after.companyId)
+    if (before) await awaitDepartures(after.companyId, { conexaoId: after._id })
     await publishMarketingUpdated(ctx.companyId)
     return presentConnection(after)
 }
@@ -318,7 +318,7 @@ export async function pauseConnection(ctx: CompanyContext, id: string, revisao: 
     const before = await findConnection(ctx.companyId, id)
     assertRevision(before, revisao)
     if (before.modo === "pausado") {
-        await awaitDepartures(before.companyId)
+        await awaitDepartures(before.companyId, { conexaoId: before._id })
         return presentConnection(before)
     }
     const after = await saveConnection(ctx, before, { modo: "pausado", ativadaEm: null })

@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), begin: vi.fn(), settle: vi.fn(), send: vi.fn(), finish: vi.fn(), updateHeld: vi.fn(), readHeld: vi.fn(), registerFailure: vi.fn(), attempt: vi.fn(),
-  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), accepted: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[], exit: { emCurso: false, onCommit: null as (() => Promise<void>) | null },
+  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), accepted: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[], exit: { emCurso: false, registro: null as object | null, onCommit: null as (() => Promise<void>) | null },
 }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: () => 'token' }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); if (mocks.exit.emCurso) { const hook = mocks.exit.onCommit; mocks.exit.onCommit = null; await hook?.() } return result } }))
@@ -17,10 +17,18 @@ vi.mock('@/features/marketing/conversions/services/availability', () => ({ marke
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { updateOne: mocks.delivery, findOne: () => ({ lean: async () => delivery }) } }))
 vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({
   MarketingMetaDispatch: {
-    find: () => ({ limit: () => ({ lean: async () => mocks.stale }), lean: async () => (mocks.exit.emCurso ? [{ token: 't' }] : []) }),
-    updateOne: async (_where: unknown, change: unknown) => { mocks.exit.emCurso = JSON.stringify(change).includes('saidaAte'); return { matchedCount: 1 } },
+    find: () => ({ limit: () => ({ lean: async () => mocks.stale }) }),
+    updateOne: async () => ({ matchedCount: 1 }),
   },
- }))
+}))
+vi.mock('@/lib/db/models/MarketingMetaDeparture', () => ({
+  MarketingMetaDeparture: {
+    create: async ([doc]: object[]) => { mocks.exit.registro = doc!; mocks.exit.emCurso = true },
+    updateOne: async () => ({ matchedCount: 1 }),
+    deleteOne: async () => { mocks.exit.emCurso = false },
+    find: () => ({ lean: async () => (mocks.exit.emCurso ? [{ token: 't' }] : []) }),
+  },
+}))
 vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { updateOne: mocks.connection } }))
 vi.mock('@/features/marketing/conversions/services/meta-dispatch', () => ({ beginDispatch: mocks.begin, settleDispatch: mocks.settle }))
 vi.mock('@/features/marketing/conversions/services/conversion-simulator', () => ({ recordAttempt: mocks.attempt }))
@@ -60,11 +68,11 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.calls = []
   mocks.stale = []
-  mocks.exit = { emCurso: false, onCommit: null }
+  mocks.exit = { emCurso: false, registro: null, onCommit: null }
   mocks.load.mockResolvedValue(caseOf())
   mocks.readHeld.mockImplementation(async (_model: unknown, item: unknown) => item)
   mocks.begin.mockResolvedValue({ ok: true })
-  mocks.settle.mockImplementation(async () => { mocks.exit.emCurso = false; return true })
+  mocks.settle.mockResolvedValue(true)
   mocks.consent.mockResolvedValue({ matchedCount: 1 })
   mocks.connection.mockResolvedValue({ matchedCount: 1 })
   mocks.settings.mockResolvedValue({ matchedCount: 1 })
@@ -157,6 +165,20 @@ describe('envio', () => {
     await run()
     await paused
     expect(mocks.calls.filter((call) => ['meta', 'pausa concluída'].includes(call))).toEqual(['meta', 'pausa concluída'])
+  })
+
+  it('mescla apaga o envio lógico entre o commit da saída e a chamada: a pausa ainda espera por ela', async () => {
+    let paused: Promise<void> = Promise.resolve()
+    mocks.exit.onCommit = async () => {
+      // A mescla manteve outro envio: o deste token não existe mais para ser concluído.
+      mocks.settle.mockResolvedValue(false)
+      paused = awaitDepartures(companyId, { conexaoId: connection._id }).then(() => { mocks.calls.push('pausa concluída') })
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    await expect(run()).rejects.toThrow()
+    await paused
+    expect(mocks.calls.filter((call) => ['meta', 'pausa concluída'].includes(call))).toEqual(['meta', 'pausa concluída'])
+    expect(mocks.exit.registro).toMatchObject({ companyId, conexaoId: connection._id, consentIds: ['c1', 'c2'] })
   })
 
   it('confirmação do commit tarde demais: a chamada não sai, o horário volta e a pausa conclui', async () => {

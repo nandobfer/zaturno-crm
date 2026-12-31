@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ calls: [] as string[], tokens: [] as string[], asked: [] as Record<string, unknown>[] }))
+const mocks = vi.hoisted(() => ({ calls: [] as string[], tokens: [] as string[], scopes: {} as Record<string, { conexaoId: string; consentIds: string[] }>, asked: [] as Record<string, unknown>[] }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown) => unknown) => run(undefined) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
-vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({
-  MarketingMetaDispatch: { find: (where: { token?: { $in: string[] } }) => ({ lean: async () => { mocks.asked.push(where); return mocks.tokens.filter((token) => !where.token || where.token.$in.includes(token)).map((token) => ({ token })) } }) },
-}))
+vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: {} }))
+vi.mock('@/lib/db/models/MarketingMetaDeparture', () => {
+  type Where = { token?: { $in: string[] }; conexaoId?: unknown; consentIds?: { $in: unknown[] } }
+  const reached = (token: string, where: Where) => {
+    const scope = mocks.scopes[token] ?? { conexaoId: 'x', consentIds: ['c1'] }
+    return (!where.token || where.token.$in.includes(token)) && (!where.conexaoId || String(where.conexaoId) === scope.conexaoId) && (!where.consentIds || where.consentIds.$in.some((id) => scope.consentIds.includes(String(id))))
+  }
+  return { MarketingMetaDeparture: { find: (where: Where) => ({ lean: async () => { mocks.asked.push(where as never); return mocks.tokens.filter((token) => reached(token, where)).map((token) => ({ token })) } }) } }
+})
 vi.mock('@/lib/db/models/MarketingSettings', () => {
   const doc = { ativo: true, ativadoEm: new Date(), finalidades: ['atribuicao', 'compartilhamento'], textos: ['atribuicao', 'compartilhamento'].map((finalidade) => ({ finalidade, versao: 1, texto: 'x', criadoEm: new Date(), criadoPor: 'u' })), versao: 1, usos: 0, updatedBy: 'u', updatedAt: new Date() }
   return { MarketingSettings: { findOne: () => ({ lean: async () => doc }), findOneAndUpdate: () => ({ lean: async () => { mocks.calls.push('gravou'); return doc } }) } }
@@ -40,6 +46,7 @@ beforeEach(() => {
   mocks.calls = []
   mocks.tokens = []
   mocks.asked = []
+  mocks.scopes = {}
 })
 
 describe('espera das chamadas em curso', () => {
@@ -52,7 +59,7 @@ describe('espera das chamadas em curso', () => {
     // Outra chamada começou por um vínculo que segue ativo: não prolonga a espera.
     mocks.tokens = ['t2']
     await waiting
-    expect(mocks.asked[0]).toEqual({ companyId, situacao: 'transmitindo', $expr: { $gt: ['$saidaAte', '$$NOW'] } })
+    expect(mocks.asked[0]).toEqual({ companyId, $expr: { $gt: ['$ate', '$$NOW'] } })
   })
 
   it.each([
@@ -67,6 +74,22 @@ describe('espera das chamadas em curso', () => {
     mocks.tokens = []
     await changed
     expect(mocks.calls.at(-1)).toBe('concluiu')
+  })
+
+  it('chamada de outro vínculo ou de outro contato não atrasa a pausa nem a revogação', async () => {
+    const [own, other] = [new Types.ObjectId(), new Types.ObjectId()]
+    mocks.tokens = ['alheia']
+    mocks.scopes = { alheia: { conexaoId: String(other), consentIds: ['c9'] } }
+    await awaitDepartures(companyId, { conexaoId: own })
+    await revokeConsent(ctx, 'c', 'compartilhamento')
+    expect(mocks.asked).toHaveLength(2)
+    // A do próprio vínculo é esperada.
+    let done = false
+    const waiting = awaitDepartures(companyId, { conexaoId: other }).then(() => { done = true })
+    await pause(20)
+    expect(done).toBe(false)
+    mocks.tokens = []
+    await waiting
   })
 
   it('alteração que mantém o compartilhamento não espera', async () => {

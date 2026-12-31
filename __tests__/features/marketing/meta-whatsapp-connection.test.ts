@@ -135,6 +135,7 @@ describe('ativação e pausa', () => {
       mocks.departures.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
       const pending = change().then(() => { done = true })
       await vi.waitFor(() => expect(mocks.departures).toHaveBeenCalled())
+      expect(mocks.departures.mock.calls[0]).toEqual([companyId, { conexaoId: mocks.doc!._id }])
       await new Promise((resolve) => setTimeout(resolve, 5))
       // A mudança já está gravada, então nada novo sai; a resposta ainda espera.
       expect([mocks.doc!.modo, done]).toEqual(['pausado', false])
