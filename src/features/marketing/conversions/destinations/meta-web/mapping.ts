@@ -63,14 +63,26 @@ export function nextReach(current: Reach | null, wanted: Sites, now: Date): IMar
 
 const reached = (connection: Reach, chave: string, at: Date) => reachHistory(connection).some((item) => item.chave === chave && inForce(item, at.getTime()))
 
-/** O vínculo ainda atende esta origem, pelo próprio site ou por não ter sites. O que deixou de atender não sai mais por ele. */
-const stillCovers = (connection: Sites, { formulario, siteId }: FactSite) =>
-    siteId ? servesSite(connection, siteId) || (!formulario && connection.siteIds.length === 0) : reachKeys(connection).includes(SITELESS)
+/**
+ * O vínculo atende esta origem sem interrupção desde o fato, pelo próprio site ou por não ter sites (a troca entre os
+ * dois acontece no mesmo instante). O que ele deixou de atender não sai mais por ele, nem se voltar a atender.
+ */
+function keepsCovering(connection: Reach, { formulario, siteId }: FactSite, since: Date): boolean {
+    const keys = siteId ? [String(siteId), ...(formulario ? [] : [UNSERVED])] : [SITELESS]
+    const periods = reachHistory(connection).filter((item) => keys.includes(item.chave))
+    let at = since.getTime()
+    for (;;) {
+        const current = periods.filter((item) => inForce(item, at))
+        if (current.length === 0) return false
+        if (current.some((item) => !item.ate)) return true
+        at = Math.max(...current.map((item) => item.ate!.getTime()))
+    }
+}
 
 /**
  * Vínculos que recebem o fato. Um envio vai só a quem atende o site dele. Um fato do CRM vai ao vínculo do site que
  * trouxe o lead ou, se nenhum o atende, aos que não têm sites; sem site de origem, aos que aceitam esses fatos. Vale o
- * alcance do instante do fato, se o vínculo ainda atende aquela origem.
+ * alcance do instante do fato, se o vínculo atende aquela origem sem interrupção desde então.
  */
 export function routeFact<C extends Routed>(connections: readonly C[], fact: Fact, site: FactSite): Route<C>[] {
     const { formulario, siteId } = site
@@ -83,7 +95,7 @@ export function routeFact<C extends Routed>(connections: readonly C[], fact: Fac
     const own = siteId ? within(String(siteId)) : []
     const owners = formulario || own.length > 0 ? own : within(siteId ? UNSERVED : SITELESS)
     // Só depois de achar o dono: a venda que um vínculo deixou de atender não passa para outro.
-    return owners.filter(({ connection }) => stillCovers(connection, site))
+    return owners.filter(({ connection }) => keepsCovering(connection, site, fact.ocorridaEm))
 }
 
 type Rule = Pick<IMarketingEventDefinition, "acontecimento" | "referencia">

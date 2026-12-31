@@ -124,6 +124,14 @@ describe('destino do fato', () => {
     expect([siteA, siteB, null].map((siteId) => names([chosen], sale(siteId)))).toEqual([['Geral'], [], []])
     expect(names([chosen], { formulario: true, siteId: siteA })).toEqual([])
     expect(names([edit(chosen, [])], sale(siteA))).toEqual(['Geral'])
+    // Retirar e reassociar o site abre um período novo, mesmo passando por um vínculo geral.
+    const at = (item: ReturnType<typeof edit>, siteIds: Types.ObjectId[], seconds: number) => ({ ...item, siteIds, alcance: nextReach(item, { siteIds, semSite: false }, new Date(after.getTime() + seconds * 1000)) })
+    const both = { ...connection('Dois', [siteA, siteB]), alcance: nextReach(null, { siteIds: [siteA, siteB], semSite: false }, start) }
+    for (const back of [[siteA, siteB], []]) {
+      const again = at(at(both, [siteB], 1), back, 2)
+      expect([siteA, siteB].map((siteId) => names([again], sale(siteId)))).toEqual([[], ['Dois']])
+    }
+    expect(names([at(at(chosen, [], 1), [siteA], 2)], sale(siteA))).toEqual(['Geral'])
     // A venda era do vínculo do site: tirar o site dele não a entrega ao geral, nem depois de este escolher o site.
     const owner = { ...connection('Dono', [siteA]), alcance: nextReach(null, { siteIds: [siteA], semSite: false }, start) }
     expect(names([owner, general], sale(siteA))).toEqual(['Dono'])

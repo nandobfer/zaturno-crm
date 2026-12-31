@@ -298,6 +298,27 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     expect(sent()).toMatchObject([{ event_name: 'Purchase' }])
   })
 
+  it('retirar e reassociar o site: a venda pendente de antes não volta a sair', async () => {
+    const [seeded, otherSite] = [await seed(), id()]
+    await authorize(seeded.contactId, null)
+    await MarketingSite.collection.insertMany([seeded.siteId, otherSite].map((_id) => ({ _id, companyId, publicId: String(_id), nome: 'Loja', ativo: true })) as never)
+    await MarketingEventDefinition.collection.insertOne({ _id: seeded.sale, companyId, chave: 'venda', nome: 'Venda', acontecimento: 'venda', referencia: null, ativo: true, versao: 1 } as never)
+    await MarketingMetaWebConnection.updateOne({ companyId }, { $set: { siteIds: [seeded.siteId, otherSite], mapeamentos: [{ eventoMeta: 'Purchase', definitionId: seeded.sale, desde: at(0), ate: null }] } })
+    const { _id } = await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    await Lead.updateOne({ _id: seeded.leadId }, { $set: { submissaoOrigemId: _id } })
+    await sell(seeded, 2)
+    await runConversionsRoutine()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['aguardando'])
+    const choose = (revisao: number, sites: Types.ObjectId[]) => updateConnection(ctx, String(seeded.connectionId), { ...fields, revisao, datasetId: '77777', siteIds: sites.map(String), semSite: false, pixel: { modo: 'existente', pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(seeded.sale) }] } as never)
+    await choose(1, [otherSite])
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await choose(2, [seeded.siteId, otherSite])
+    await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => [item.situacao, item.impedimentos])).toEqual([['bloqueado', ['fora_da_transmissao']]])
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+
   /** Envio que chegou sem a origem, avaliado pela hora do recebimento (minuto 11); a origem traz o aceite no minuto 5. */
   async function lateOrigin(seeded: Seed) {
     const { _id } = await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 5)
