@@ -14,11 +14,12 @@ import { META_EVENT_FACT, META_EVENT_LABELS } from "../../conversions/destinatio
 import type { ConversionDestinationDto } from "../../conversions/destinations/meta-whatsapp/types"
 import type { ConversionDetailDto } from "../../conversions/types"
 import { useReprocessMeta, useResolveMeta } from "../../hooks/useMetaDeliveries"
+import { useStageSimulation } from "../../hooks/useMetaConversionLeads"
 import { ConversionEvidenceDialog } from "./ConversionEvidenceDialog"
 import { ConversionStatus, formatWhen, Impediments } from "./ConversionStatus"
 
 const FACTS: readonly string[] = Object.values(META_EVENT_FACT)
-const CHANNEL_LABELS: Record<ConversionDestinationDto["canal"], string> = { meta_web: META_WEB_LABEL, meta_whatsapp: "Meta Ads — WhatsApp" }
+const CHANNEL_LABELS: Record<ConversionDestinationDto["canal"], string> = { meta_conversion_leads: "Meta — Formulários", meta_web: META_WEB_LABEL, meta_whatsapp: "Meta Ads — WhatsApp" }
 const EVENT_LABELS: Partial<Record<string, string>> = META_EVENT_LABELS
 const PIXEL_KEY = { presente: "Identificador comum com o Pixel disponível. Só a Meta confirma que juntou os dois registros.", ausente: "O Pixel do site não recebeu o identificador deste envio.", divergente: "O Pixel do site mediu este envio com outro evento ou conjunto de dados." } as const
 
@@ -32,7 +33,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     const [answer, setAnswer] = useState<{ deliveryId: string; tentativa: string; recebido: boolean } | null>(null)
     const canManage = can("marketing.manage_sends")
     const { destinos } = conversion
-    const canProve = canManage && conversion.acontecimento !== "submissao_site" && destinos.some((item) => item.canal === "meta_web" || FACTS.includes(conversion.acontecimento))
+    const canProve = canManage && conversion.acontecimento !== "submissao_site" && destinos.some((item) => item.canal === "meta_web" || (item.canal === "meta_whatsapp" && FACTS.includes(conversion.acontecimento)))
     if (destinos.length === 0) return null
 
     return (
@@ -52,6 +53,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
                     {destinos.map((item) => (
                         <motion.li key={item.id} variants={listItem} initial="hidden" animate="visible" exit="exit" className="space-y-2 rounded-lg border p-3">
                             <Destination item={item} />
+                            {item.formularioMeta && !item.versaoAnterior && <Simulation leadId={leadId} conversionId={conversion.id} connection={item.conexaoId} />}
                             {canManage && item.podeReprocessar && (
                                 <Button type="button" size="sm" appearance="subtle" iconBefore={RotateCcw} isLoading={reprocess.isPending && reprocess.variables?.id === item.id} onClick={() => setRetry(item)}>
                                     Reprocessar
@@ -92,6 +94,11 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     )
 }
 
+function Simulation({ leadId, conversionId, connection }: { leadId: string; conversionId: string; connection: string }) {
+    const action = useStageSimulation(leadId, conversionId)
+    return <Button type="button" size="sm" isLoading={action.isPending} onClick={() => action.mutate(connection)}>Simular estágio</Button>
+}
+
 function Destination({ item }: { item: ConversionDestinationDto }) {
     const guidance = item.impedimentos.flatMap((impediment) => impediment.orientacao ?? [])
     return (
@@ -102,7 +109,8 @@ function Destination({ item }: { item: ConversionDestinationDto }) {
                 </p>
                 <ConversionStatus status={item.situacao} />
             </div>
-            {item.versaoAnterior && <p className="text-xs text-muted-foreground">Envio de uma versão anterior deste resultado. Confira na Meta para liberar o atual.</p>}
+            {item.formularioMeta && <p className="text-xs">Conjunto {item.formularioMeta.datasetId} · {item.modo === "simulacao" ? "Simulação" : "Transmissão"} · Tentativas: {item.tentativas}</p>}
+            {item.versaoAnterior && <p className="text-xs text-muted-foreground">{item.situacao === "aceito" ? "A Meta recebeu uma versão anterior deste resultado. O envio não será repetido." : "Envio de uma versão anterior deste resultado. Confira na Meta para liberar o atual."}</p>}
             <Impediments items={item.impedimentos} />
             {guidance.map((text) => (
                 <p key={text} className="text-xs">

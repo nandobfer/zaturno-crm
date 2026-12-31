@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_painel" | "ads_reconciliacao" | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_meta_web" | "ads_referencia" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_painel" | "ads_reconciliacao" | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_meta_web" | "ads_conversion_leads" | "ads_referencia" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -16,8 +16,7 @@ export type LeadAdsFact = (typeof LEAD_ADS_FACTS)[number]
 /** Meta Ads — WhatsApp (ZC-100): categorias fixas. */
 type MetaOutcome = "aceito" | "simulado" | "aguardando" | "bloqueado" | "expirado" | "incerto" | "falha"
 const META_OUTCOMES: readonly MetaOutcome[] = ["aceito", "simulado", "aguardando", "bloqueado", "expirado", "incerto", "falha"]
-const META_BLOCKS = ["comprovacao", "autorizacao", "vinculo", "origem", "evidencia", "duplicidade", "configuracao"] as const
-type MetaBlock = (typeof META_BLOCKS)[number]
+type MetaBlock = "comprovacao" | "autorizacao" | "vinculo" | "origem" | "evidencia" | "duplicidade" | "configuracao"
 type MetaHttp = "aceito" | "falha" | "incerto"
 /** Meta Ads (ZC-99): categorias fixas. */
 const WEB_FAILURES = ["recusado", "limite", "rede", "sem_confirmacao", "credencial_invalida", "permissao_negada", "associacao_invalida"] as const
@@ -138,6 +137,37 @@ export class Metrics {
         lines.push(`# TYPE ${delay} histogram`)
         DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.metaDelay.buckets[i]}`))
         lines.push(`${delay}_bucket{le="+Inf"} ${this.metaDelay.count}`, `${delay}_sum ${this.metaDelay.sum}`, `${delay}_count ${this.metaDelay.count}`)
+        return lines
+    }
+
+    private readonly stage = new Map<string, number>()
+    private readonly stageDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    /** `series` = nome e rótulos já montados com categorias fixas. */
+    countStage(series: string): void {
+        this.stage.set(series, (this.stage.get(series) ?? 0) + 1)
+    }
+
+    observeStageDelay(seconds: number): void {
+        this.stageDelay.count++
+        this.stageDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.stageDelay.buckets[i]++
+        })
+    }
+
+    private renderStage(): string[] {
+        const lines: string[] = []
+        for (const name of ["fatos", "recuperacoes", "bloqueios", "tentativas", "http"]) {
+            const metric = `zaturno_ads_conversion_leads_${name}_total`
+            lines.push(`# TYPE ${metric} counter`)
+            for (const [series, count] of this.stage) if (series.startsWith(`${name}{`)) lines.push(`${metric}${series.slice(name.length)} ${count}`)
+        }
+        lines.push("# TYPE zaturno_ads_conversion_leads_aceitos_total counter", `zaturno_ads_conversion_leads_aceitos_total ${this.stage.get("aceitos") ?? 0}`)
+        const delay = "zaturno_ads_conversion_leads_atraso_seconds"
+        lines.push(`# TYPE ${delay} histogram`)
+        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.stageDelay.buckets[i]}`))
+        lines.push(`${delay}_bucket{le="+Inf"} ${this.stageDelay.count}`, `${delay}_sum ${this.stageDelay.sum}`, `${delay}_count ${this.stageDelay.count}`)
         return lines
     }
 
@@ -306,7 +336,7 @@ export class Metrics {
             DELAY_LIMITS.forEach((limit, i) => lines.push(`${name}_bucket{le="${limit}"} ${delay.buckets[i]}`))
             lines.push(`${name}_bucket{le="+Inf"} ${delay.count}`, `${name}_sum ${delay.sum}`, `${name}_count ${delay.count}`)
         }
-        lines.push(...this.renderMeta(), ...this.renderWeb(), ...this.renderGoogle())
+        lines.push(...this.renderMeta(), ...this.renderWeb(), ...this.renderStage(), ...this.renderGoogle())
         lines.push(...this.renderForms())
         lines.push(...this.renderReferences())
         const duration = "zaturno_operation_duration_seconds"
@@ -591,3 +621,20 @@ export function observeDashboard(operation:'ads_painel'|'ads_reconciliacao',resu
  const key=operation+':'+result
  metrics.marketingPanel.set(key,(metrics.marketingPanel.get(key)??0)+1)
 })}
+export type StageMark = "elegivel" | "aceito" | "recuperado" | "ausente" | "invalido" | "ambiguo" | "prazo"
+export function observeStageMark(mark:StageMark){
+    measured(m=>m.countStage(mark==="aceito"?"aceitos":mark==="recuperado"?'recuperacoes{resultado="aceito"}':mark==="elegivel"?'fatos{resultado="elegivel"}':`bloqueios{categoria="${mark}"}`))
+}
+export function observeStageAttempt(mode:"simulacao"|"validacao_externa"|"transmissao",status:string){
+    const result=metaOutcome(status)??"falha"
+    measured(m=>m.countStage(`tentativas{modo="${mode}",resultado="${result}"}`))
+}
+export function observeStageHttp(mode:"teste"|"transmissao"|"verificacao",result:MetaHttp,seconds:number,delay?:number){
+    measured(m=>{
+        m.countStage(`http{modo="${mode}",resultado="${result}"}`)
+        if(mode==="transmissao"){
+            m.observe("ads_conversion_leads",result==="aceito"?"success":"error",seconds)
+            if(delay!==undefined)m.observeStageDelay(delay)
+        }
+    })
+}

@@ -57,6 +57,10 @@ Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falh
 
 `ads_referencia` (ZC-97) mede cada associação da referência do site no WhatsApp (vinculada ou repetida = `success`, sem_vinculo = `rejected`, falha = `error`). `zaturno_ads_referencia_{emitidas,resgatadas}_total`, `_rejeicoes_total{motivo}`, `_tentativas_total{resultado}` e `_atraso_seconds` usam categorias fixas. Emitidas menos resgatadas não é perda: nem todo visitante envia a mensagem. Ver `marketing-sites.md`.
 
+### Meta — Formulários (ZC-101)
+
+`ads_conversion_leads` mede a duração em segundos. `zaturno_ads_conversion_leads_*` separa fatos elegíveis, aceites, recuperações, bloqueios de identidade ou prazo, tentativas por modo, HTTP por modo e resultado e atraso da transmissão em segundos. Aceites / elegíveis usa apenas produção; os marcadores acompanham a ocorrência após mescla. Veja [Conversion Leads](marketing-meta-conversion-leads.md).
+
 ## Painel de Marketing (ZC-102)
 
 `ads_painel` mede consultas e solicitações de recuperação; `ads_reconciliacao` mede as execuções semanais. Rótulos fechados, sem filtros, empresa, URL ou identificadores. Reconsultas automáticas têm categoria própria. `zaturno_ads_reconciliacao_total` separa os resultados da rotina. A razão recuperada/elegivel de `zaturno_ads_painel_total` usa o primeiro aceite após falha de transmissão por entrega (marco, revisão, destino e modo); exclui falha posterior ao aceite, simulação e validação. O pedido de reprocessamento é contado à parte.

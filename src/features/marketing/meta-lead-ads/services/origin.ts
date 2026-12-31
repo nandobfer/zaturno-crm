@@ -21,6 +21,7 @@ import { LEAD_ADS_ACTOR } from "../constants"
 import type { MetaSubmission } from "../graph/api"
 import { structureChanges } from "../utils/mapping"
 import { recoverableReceipts } from "../utils/retention"
+import { registerReuse } from "../../conversions/destinations/meta-conversion-leads/reuse"
 import { LostReceiptError } from "./commercial"
 
 /**
@@ -103,6 +104,7 @@ export async function associateSubmission(input: OriginInput, now = new Date()):
 
         const lead = (await Lead.findOne({ ...leadOrSurvivor(receipt.leadId!), companyId }, null, { session }).lean()) as ILead | null
         if (!lead) return none
+        if (!receipt.criado && receipt.resolvidaEm) await registerReuse(lead, receipt._id, receipt.resolvidaEm, form, { policy, now, session })
         const own = receipt.criado && String(lead._id) === String(receipt.leadId)
         const restricted = { lead, restrita: own }
         const { contactId, submetidaEm: em } = current
@@ -151,7 +153,7 @@ export async function associateSubmission(input: OriginInput, now = new Date()):
         const evidence = newExpiry(policy, "retencaoEvidencias", em)
         if (!isExpired(policy, "retencaoEvidencias", evidence, now)) {
             // A identidade original da submissão segue daqui em diante com a evidência, para a E10.
-            const dados = encryptSecret(JSON.stringify({ leadgenId: input.leadgenId, pageId: receipt.pageId, formId: receipt.formId }))
+            const dados = encryptSecret(JSON.stringify({ leadgenId: input.leadgenId, geradaEm: submission.criadaEm?.toISOString() ?? null, pageId: receipt.pageId, formId: receipt.formId }))
             await MarketingEvidence.updateOne(
                 { companyId, interactionId: interaction._id },
                 { $set: { contactId }, $setOnInsert: { companyId, interactionId: interaction._id, consentId: consent._id, dados, ocorridaEm: em, politicaVersao: evidence.versao, venceEm: evidence.venceEm } },

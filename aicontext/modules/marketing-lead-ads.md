@@ -69,3 +69,8 @@ Página por `pageId` (o webhook ainda não sabe a empresa) e recebimentos por `p
 ## Testes
 
 `__tests__/features/marketing/meta-lead-ads/*` (os `*-mongo.integration.test.ts` só rodam com `MONGODB_TEST_URI`, replica set descartável), `__tests__/app/api/webhooks-meta-lead-ads.test.ts` e `__tests__/app/api/marketing-meta-lead-ads.test.ts`.
+
+
+### Meta — Formulários (ZC-101)
+
+A evidência inclui a data de geração da Graph para conferir a data do webhook. O recebimento reaproveitado registra o marco inicial próprio pelo id interno e pela data de vínculo. A confirmação de uso em teste impede a transmissão comercial desse recebimento. Veja [Conversion Leads](marketing-meta-conversion-leads.md).

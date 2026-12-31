@@ -699,6 +699,10 @@ Meta Ads (ZC-99, `tools/marketing-meta-web.ts`): `marketing_meta_web_*`, com as 
 
 Formulários da Meta (ZC-96): `marketing_meta_*` consulta páginas, formulários e recebimentos, simula, verifica, sincroniza e recupera; configurar, ativar ou pausar e desconectar são destrutivas. Conectar página não tem ferramenta.
 
+### Meta — Formulários (ZC-101)
+
+As 11 ferramentas `marketing_conversion_leads_*` consultam, simulam, alteram mapeamentos, verificam, testam, ativam, pausam e reprocessam pelas rotas da empresa. Mutações exigem confirmação. Cadastro, troca do token e conferência de incerteza ficam na interface. Veja [Conversion Leads](marketing-meta-conversion-leads.md).
+
 ## Painel de Marketing (ZC-102)
 
 O domínio marketing expõe painel_consultar, origens_comparar, campanhas_com_vendas, leads_listar, leads_sem_atendimento, envios_diagnosticar, reconciliacoes_listar e reconciliacao_ler (prefixo `marketing_`). `todasPermissoes` exige as duas folhas na descoberta. Recuperações continuam destrutivas com confirmação e dados da tentativa.

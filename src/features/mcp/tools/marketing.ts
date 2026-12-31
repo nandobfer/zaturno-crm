@@ -7,6 +7,7 @@ import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eve
 import { metaFormActiveSchema, metaFormConfigureSchema, metaFormSimulateSchema, metaReceiptQuerySchema } from "@/features/marketing/meta-lead-ads/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { conversionLeadsTools } from "./marketing-conversion-leads"
 import { marketingMetaWebTools } from "./marketing-meta-web"
 import { marketingGoogleTools } from "./marketing-google-ads"
 import { marketingSiteTools } from "./marketing-sites"
@@ -458,6 +459,7 @@ export const marketingTools: McpToolDef[] = [
     routeTool({name:"marketing_reconciliacoes_listar",title:"Conferências semanais",description:"Conferências semanais. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/reconciliations",load:()=>import("@/app/api/[slug]/marketing/reconciliations/route")}),
     routeTool({name:"marketing_reconciliacao_ler",title:"Detalhar conferência semanal",description:"Detalhar conferência semanal. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object({...filters,id:objectIdParam("Id da conferência")}),method:"GET",path:"/[slug]/marketing/reconciliations/[id]",load:()=>import("@/app/api/[slug]/marketing/reconciliations/[id]/route")}),
 
+    ...conversionLeadsTools,
     ...leadAdsTools,
     ...conversionTools,
     ...metaWhatsAppTools,

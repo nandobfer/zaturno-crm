@@ -80,6 +80,7 @@ selecionada pela URL através do seu identificador (`slug`), por exemplo `/<slug
 | `modules/marketing-dashboard.md` | Marketing › Painel | Indicadores, envios e conferência semanal (ZC-102) |
 | `modules/marketing.md` | Marketing | Origem publicitária do lead (ZC-93): captura pela Meta, jornada, autorização do contato, prazos globais, privacidade, filtros do funil e ferramentas |
 | `modules/marketing-conversions.md` | Marketing › Conversões | Eventos comerciais configuráveis e histórico de conversões (ZC-95): fatos do funil, cotação e agenda, versões, simulação local, rotina, correções e contrato dos destinos |
+| `modules/marketing-meta-conversion-leads.md` | Marketing › Formulários da Meta | Devolução de estágios, autorização, teste, ativação e diagnóstico (ZC-101) |
 | `modules/marketing-meta-whatsapp.md` | Marketing › Meta Ads — WhatsApp | Resultados de anúncios Click-to-WhatsApp devolvidos à Meta (ZC-100): vínculo, verificação, comprovação do canal, elegibilidade, envio único, resultado incerto e diagnóstico |
 | `modules/marketing-meta-web.md` | Marketing › Meta Ads | Formulários dos sites e resultados do CRM devolvidos à Meta (ZC-99): vínculo, verificação, canal, Pixel, sinais do visitante e envio único |
 | `modules/marketing-google-ads.md` | Marketing › Google Ads | Contas, vínculos e envio de conversões ao Google Ads (ZC-98): OAuth, simulação, validação, ativação, lotes, resultado incerto e privacidade |

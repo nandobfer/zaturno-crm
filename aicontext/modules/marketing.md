@@ -70,6 +70,10 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 `__tests__/features/marketing/*` (o `marketing-mongo.integration.test.ts` só roda com `MONGODB_TEST_URI`, replica set descartável), `__tests__/features/mcp/marketing.test.ts`, `__tests__/features/integrations/marketing-policy.test.tsx` e o caso ZC-93 em `__tests__/features/whatsapp/inbound/inbound-service.test.ts`.
 
+### Meta — Formulários (ZC-101)
+
+Em Formulários da Meta, a devolução de estágios tem carga independente da entrada. Gestão de envios sozinha abre somente os controles operacionais. Veja [Conversion Leads](marketing-meta-conversion-leads.md).
+
 ## Painel de Marketing (ZC-102)
 
 Ver [Painel de Marketing](marketing-dashboard.md) para indicadores configuráveis, diagnóstico e reconciliação.

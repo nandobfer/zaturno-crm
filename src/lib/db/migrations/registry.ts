@@ -85,6 +85,7 @@ import {marketingDashboardMigration} from "./marketing-dashboard"
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
 import { marketingGoogleAdsMigration } from "./marketing-google-ads"
+import { marketingMetaConversionLeadsMigration } from "./marketing-meta-conversion-leads"
 import { marketingMetaLeadAdsMigration } from "./marketing-meta-lead-ads"
 import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
 import { marketingMetaWebMigration } from "./marketing-meta-web"
@@ -189,6 +190,7 @@ registerMigrations(
     marketingMetaLeadAdsMigration,
     // ZC-100: unicidade do envio lógico à Meta antes de qualquer transmissão.
     marketingMetaWhatsAppMigration,
+    marketingMetaConversionLeadsMigration,
     // ZC-94: unicidade dos envios de formulário e do lead que cada um cria, antes de abrir o recebimento.
     marketingSitesMigration,
     // ZC-97: unicidade da referência do WhatsApp, da solicitação e da mensagem antes de emitir ou vincular.

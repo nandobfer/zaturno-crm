@@ -14,7 +14,9 @@ import { publishLeadOrigin, publishMarketingUpdated } from "../../services/event
 import { getRetentionPolicy } from "../../services/policy-service"
 import { PROCESSING } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
-import { META_WEB_CHANNEL } from "../destinations/meta-web/constants"
+import { observeStageAttempt } from "@/lib/analytics/metrics"
+import { processStage, recoverStages } from "../destinations/meta-conversion-leads/delivery-service"
+import { metaQueues } from "./meta-queues"
 import { markInterruptedWebDispatches, processMetaWebDelivery } from "../destinations/meta-web/delivery-service"
 import { markInterruptedDispatches, processMetaDelivery } from "../destinations/meta-whatsapp/delivery-service"
 import { flushActivationAudits } from "./activation-audit"
@@ -143,12 +145,14 @@ const deliverToMeta = (process: typeof processMetaDelivery) => async (delivery: 
 async function deliveryFailed(delivery: IMarketingConversionDelivery, token: string): Promise<{ definitiva: boolean }> {
     const now = new Date()
     const policy = await getRetentionPolicy()
-    return inTransaction(async (session) => {
+    const result = await inTransaction(async (session) => {
         const { definitiva } = await registerFailure(MarketingConversionDelivery, delivery, token, now, session)
         await recordAttempt(delivery, definitiva ? "falha" : "pendente", policy, now, session)
         if (definitiva) await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId: delivery.companyId }, { $set: { situacao: "falha", concluidaEm: now } }, { session })
         return { definitiva }
     })
+    if (delivery.formularioMeta) observeStageAttempt(delivery.modo, "falha")
+    return result
 }
 
 async function run(startedAt: Date): Promise<string> {
@@ -170,13 +174,14 @@ async function run(startedAt: Date): Promise<string> {
     const policy = await getRetentionPolicy()
     await markInterruptedDispatches(policy)
     await markInterruptedWebDispatches(policy)
-    // Cada conector só pega o que é dele: um processamento sem `canal` é anterior à Meta Ads e pertence ao WhatsApp.
-    const meta = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta(processMetaDelivery), deliveryFailed, { conexaoId: { $type: "objectId" }, canal: { $ne: META_WEB_CHANNEL } })
-    const web = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta(processMetaWebDelivery), deliveryFailed, { conexaoId: { $type: "objectId" }, canal: META_WEB_CHANNEL })
-    const falhas = leads.falhas + appointments.falhas + submissions.falhas + deliveries.falhas + meta.falhas + web.falhas
-    const total = { fatos: leads.concluidos + appointments.concluidos + submissions.concluidos, avaliadas: deliveries.concluidos, meta: meta.concluidos, metaWeb: web.concluidos, adiadas: leads.adiados + appointments.adiados + submissions.adiados + deliveries.adiados + meta.adiados + web.adiados, falhas }
-    if (total.fatos + total.avaliadas + total.meta + total.metaWeb + falhas > 0) logger.info(total, "[marketing] Conversões processadas")
-    return `Fatos lidos: ${total.fatos}; conversões avaliadas (simulação): ${total.avaliadas}; Meta Ads — WhatsApp: ${total.meta}; Meta Ads: ${total.metaWeb}; aguardando: ${total.adiadas}; falhas: ${falhas}`
+    await recoverStages(policy)
+    const meta = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta(processMetaDelivery), deliveryFailed, metaQueues.whatsapp)
+    const web = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta(processMetaWebDelivery), deliveryFailed, metaQueues.web)
+    const stages = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta(processStage), deliveryFailed, metaQueues.forms)
+    const falhas = leads.falhas + appointments.falhas + submissions.falhas + deliveries.falhas + meta.falhas + web.falhas + stages.falhas
+    const total = { fatos: leads.concluidos + appointments.concluidos + submissions.concluidos, avaliadas: deliveries.concluidos, meta: meta.concluidos, metaWeb: web.concluidos, formularios: stages.concluidos, adiadas: leads.adiados + appointments.adiados + submissions.adiados + deliveries.adiados + meta.adiados + web.adiados + stages.adiados, falhas }
+    if (total.fatos + total.avaliadas + total.meta + total.metaWeb + total.formularios + falhas > 0) logger.info(total, "[marketing] Conversões processadas")
+    return `Fatos lidos: ${total.fatos}; conversões avaliadas (simulação): ${total.avaliadas}; Meta Ads — WhatsApp: ${total.meta}; Meta Ads: ${total.metaWeb}; Formulários da Meta: ${total.formularios}; aguardando: ${total.adiadas}; falhas: ${falhas}`
 }
 
 let running: Promise<string> | null = null

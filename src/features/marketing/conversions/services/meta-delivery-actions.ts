@@ -11,6 +11,7 @@ import { recordAudit } from "@/lib/audit/record"
 import { publishLeadOrigin } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { findConnection as findWebConnection } from "../destinations/meta-web/connection-service"
+import { mark } from "../destinations/meta-conversion-leads/telemetry"
 import { META_WEB_CHANNEL } from "../destinations/meta-web/constants"
 import { loadWebCase } from "../destinations/meta-web/delivery-case"
 import { webStanding } from "../destinations/meta-web/eligibility"
@@ -130,7 +131,9 @@ export async function resolveMetaDelivery(ctx: CompanyContext, leadId: string, c
         // Os envios atuais parados só por esta dúvida são avaliados de novo com a resposta.
         if (current) await MarketingConversionDelivery.updateMany({ companyId, conversionId: conversion._id, revisao: current.revisao, _id: { $ne: delivery._id }, conexaoId: { $ne: null }, situacao: "bloqueado", impedimentos: "resultado_incerto" }, { $set: REQUEUE(now) }, { session })
     })
-    if (recebido) {
+    if (recebido && delivery.formularioMeta) {
+        await mark(companyId, conversion._id, "aceito")
+    } else if (recebido) {
         const web = delivery.canal === META_WEB_CHANNEL
         await (web ? countWebConclusion : countConclusion)(companyId, conversion._id, "aceito", conversion.ocorridaEm, null)
         await (web ? countWebAcceptance : countAcceptance)(companyId, conversion._id)

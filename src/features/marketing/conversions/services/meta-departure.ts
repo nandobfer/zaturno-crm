@@ -33,6 +33,11 @@ export async function registerDeparture({ companyId, token, conexaoId, consentId
     const until = { $add: ["$$NOW", DEPARTURE_MS] }
     const saved = await MarketingMetaDispatch.updateOne({ companyId, token, situacao: "transmitindo" }, [{ $set: { saidaAte: until } }], { session, updatePipeline: true })
     if (saved.matchedCount === 0) throw new Error("Envio encerrado antes da saída")
+    await registerTestDeparture({ companyId, token, conexaoId, consentIds }, session)
+}
+
+export async function registerTestDeparture({ companyId, token, conexaoId, consentIds }: Departure, session?: ClientSession): Promise<void> {
+    const until = { $add: ["$$NOW", DEPARTURE_MS] }
     // O prazo entra em seguida, na mesma transação, para usar o relógio do banco.
     await MarketingMetaDeparture.create([{ companyId, token, conexaoId, consentIds, ate: new Date(0) }], { session })
     await MarketingMetaDeparture.updateOne({ companyId, token }, [{ $set: { ate: until } }], { session, updatePipeline: true })

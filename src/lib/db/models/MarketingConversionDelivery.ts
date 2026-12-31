@@ -57,6 +57,7 @@ export interface IMarketingConversionDelivery {
     falhaElegivel?:boolean
     recuperada?:boolean
     marketing: QueueMarker
+    formularioMeta?: { configuracao: number; etapa: string; ordem: number; datasetId: string; nome: string; receiptId: Types.ObjectId | null; interactionId?: Types.ObjectId | null; elegivelEm?: Date | null }
     google?: IGoogleDelivery | null
 }
 
@@ -99,6 +100,7 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         concluidaEm: { type: Date, default: null },
         aceiteConfirmado:Boolean, falhaElegivel:Boolean, recuperada:Boolean,
         marketing: { type: queueMarkerSchema, required: true },
+        formularioMeta: { type: new Schema({ configuracao: Number, etapa: String, ordem: Number, datasetId: String, nome: String, receiptId: Schema.Types.ObjectId, interactionId: Schema.Types.ObjectId, elegivelEm: Date }, { _id: false }) },
         google: { type: googleSchema },
     },
     { collection: "marketing_conversion_deliveries" },
