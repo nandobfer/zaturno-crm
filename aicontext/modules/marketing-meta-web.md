@@ -92,7 +92,7 @@ Usa a reserva `marketing_meta_dispatches` e as saídas `marketing_meta_departure
 - MCP e Assistente: `marketing_meta_web_listar|ler|opcoes|configurar|verificar|diagnostico|simular|testar|ativar|pausar|reprocessar`. Cadastrar, trocar ou revogar a credencial, informar o canal e conferir um resultado incerto ficam só na tela.
 - Tela: `/{empresa}/configuracoes/marketing/meta-ads` e o detalhe da conversão em "Origem e jornada".
 
-A migração `marketing-meta-web` cria os índices no boot. Telemetria: operação `ads_meta_web`, em `telemetry.md`.
+A migração `marketing-meta-web` cria os índices no boot. Os índices de `copiadaEm` nas auditorias, `marketing.proximaEm` nos envios de formulário e `venceEm` nos sinais web atendem às rotinas de conversões e de prazos, que procuram pendências e vencimentos em todas as empresas. Telemetria: operação `ads_meta_web`, em `telemetry.md`.
 
 ## Homologação (pendente, exige autorização)
 
