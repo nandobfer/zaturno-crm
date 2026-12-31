@@ -20,6 +20,7 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
+vi.mock('@/features/marketing/services/access', async (original) => ({ ...(await original<object>()), assertCanConfigureMarketing: vi.fn() }))
 vi.mock('@/features/marketing/conversions/destinations/meta/graph-client', async (original) => ({ ...(await original<object>()), sendMetaEvent: mocks.send }))
 
 import { Contact } from '@/lib/db/models/Contact'
@@ -30,15 +31,19 @@ import { MarketingConversionAttempt } from '@/lib/db/models/MarketingConversionA
 import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
 import { MarketingConversionEvidence } from '@/lib/db/models/MarketingConversionEvidence'
 import { MarketingConversionRevision } from '@/lib/db/models/MarketingConversionRevision'
+import { MarketingEventDefinition } from '@/lib/db/models/MarketingEventDefinition'
 import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
 import { MarketingMetaDispatch } from '@/lib/db/models/MarketingMetaDispatch'
 import { MarketingMetaWebConnection } from '@/lib/db/models/MarketingMetaWebConnection'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { MarketingSite } from '@/lib/db/models/MarketingSite'
 import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
 import { MarketingWebConversionEvidence } from '@/lib/db/models/MarketingWebConversionEvidence'
 import { marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
 import { marketingMetaWebMigration, metaWebIndexPlan } from '@/lib/db/migrations/marketing-meta-web'
 import { marketingMetaWhatsAppMigration } from '@/lib/db/migrations/marketing-meta-whatsapp'
+import { Metrics } from '@/lib/analytics/metrics'
+import { updateConnection } from '@/features/marketing/conversions/destinations/meta-web/connection-service'
 import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
 import { newMarker } from '@/features/marketing/conversions/marker'
 import { wakeMetaDeliveries } from '@/features/marketing/conversions/destinations/meta-whatsapp/enqueue'
@@ -208,6 +213,36 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     expect(mocks.send.mock.calls.map((call) => call[0])).toEqual(['99999'])
   })
 
+  it('venda pendente num vínculo: tirar o evento dele e ligar os leads sem site em outro não a torna disputada', async () => {
+    const seeded = await seed()
+    await authorize(seeded.contactId, null)
+    const [otherId, otherSite, other] = [id(), id(), id()]
+    await MarketingSite.collection.insertMany([seeded.siteId, otherSite].map((_id) => ({ _id, companyId, publicId: String(_id), nome: 'Loja', ativo: true })) as never)
+    const definition = (_id: Types.ObjectId, acontecimento: string, referencia: string | null) => ({ _id, companyId, chave: String(_id), nome: acontecimento, acontecimento, referencia, ativo: true, versao: 1 })
+    await MarketingEventDefinition.collection.insertMany([definition(seeded.sale, 'venda', null), definition(seeded.form, 'submissao_site', `site:${String(seeded.siteId)}`), definition(other, 'submissao_site', `site:${String(otherSite)}`)] as never)
+    await MarketingMetaWebConnection.updateOne({ _id: seeded.connectionId }, { $set: { semSite: true } })
+    const base = (await MarketingMetaWebConnection.findOne({ companyId }).lean())!
+    await MarketingMetaWebConnection.collection.insertOne({ ...base, _id: otherId, nome: 'Outro site', datasetId: '99999', pixel: { modo: 'ausente', pixelId: null }, siteIds: [otherSite], semSite: false } as never)
+    await sell(seeded, 1)
+    await runConversionsRoutine()
+    expect((await deliveries()).map((item) => [String(item.conexaoId), item.situacao])).toEqual([[String(seeded.connectionId), 'aguardando']])
+
+    const ctx = { companyId: String(companyId), auth: { userId: 'a', authId: 'a' }, can: () => true } as never
+    const fields = { revisao: 1, nome: 'Vínculo', contaAnuncios: '55555', empresaMetaId: '88888' }
+    await updateConnection(ctx, String(seeded.connectionId), { ...fields, datasetId: '77777', siteIds: [String(seeded.siteId)], semSite: true, pixel: { modo: 'existente', pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: String(seeded.form) }] } as never)
+    await updateConnection(ctx, String(otherId), { ...fields, datasetId: '99999', siteIds: [String(otherSite)], semSite: true, pixel: { modo: 'ausente', pixelId: null }, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(seeded.sale) }] } as never)
+    await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => [item.situacao, item.impedimentos])).toEqual([['aceito', []]])
+    expect(mocks.send.mock.calls.map((call) => call[0])).toEqual(['77777'])
+    // Dali em diante, as vendas sem site são do outro vínculo.
+    const leadId = id()
+    await Lead.collection.insertOne({ _id: leadId, companyId, codigo: String(leadId), etapa: 'lead', emAndamento: true, contactId: seeded.contactId, clientId: null } as never)
+    await sell({ ...seeded, leadId }, 0, { em: new Date() })
+    await runConversionsRoutine(later(5))
+    expect(String((await deliveries()).at(-1)!.conexaoId)).toBe(String(otherId))
+  })
+
   /** Envio que chegou sem a origem, avaliado pela hora do recebimento (minuto 11); a origem traz o aceite no minuto 5. */
   async function lateOrigin(seeded: Seed) {
     const { _id } = await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 5)
@@ -239,9 +274,15 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     const seeded = await seed()
     await MarketingEventVersion.updateOne({ companyId, definitionId: seeded.form }, { $set: { fim: at(8) } })
     await MarketingEventVersion.create({ companyId, definitionId: seeded.form, versao: 2, nome: 'Contato', acontecimento: 'submissao_site', referencia: formReference(seeded.formId), ativo: true, inicio: at(8), fim: null, autor: 'a' })
+    const metrics = new Metrics()
+    vi.stubGlobal('zaturnoMetrics', metrics)
     const complete = await lateOrigin(seeded)
     expect((await MarketingConversion.findOne({ companyId }).lean())!.eventos).toMatchObject([{ versao: 2 }])
     await complete()
+    vi.unstubAllGlobals()
+    // Um fato, na primeira avaliação; as duas avaliações contam como tentativas.
+    const total = (name: string) => metrics.render().split('\n').filter((line) => line.startsWith(`${name}{`)).reduce((sum, line) => sum + Number(line.split(' ').at(-1)), 0)
+    expect([total('zaturno_ads_conversao_fatos_total'), total('zaturno_ads_conversao_tentativas_total')]).toEqual([1, 2])
     const conversion = (await MarketingConversion.findOne({ companyId }).lean())!
     expect(conversion).toMatchObject({ revisao: 1, situacao: 'simulado', ocorridaEm: at(5), eventos: [{ versao: 1, nome: 'Formulário' }] })
     expect(await MarketingConversionRevision.find({ companyId }).lean()).toMatchObject([{ numero: 1, ocorridaEm: at(5), eventos: [{ versao: 1 }] }])

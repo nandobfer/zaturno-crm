@@ -1,7 +1,7 @@
 import { Types } from 'mongoose'
 import { describe, expect, it } from 'vitest'
 import { assessWebCase, pixelKeyState, webStanding, type WebCase } from '@/features/marketing/conversions/destinations/meta-web/eligibility'
-import { routeFact } from '@/features/marketing/conversions/destinations/meta-web/mapping'
+import { nextReach, routeFact } from '@/features/marketing/conversions/destinations/meta-web/mapping'
 
 /** Regras da Meta Ads (ZC-99): site, canal, Pixel e destino de cada fato. */
 
@@ -102,6 +102,17 @@ describe('destino do fato', () => {
     expect(names(all, { formulario: true, siteId: siteA })).toEqual(['A'])
     expect(names(all, { formulario: true, siteId: new Types.ObjectId() })).toEqual([])
     expect(names(all, { formulario: true, siteId: null })).toEqual([])
+  })
+
+  it('ampliar o alcance vale só para os fatos seguintes; reduzir vale na hora', () => {
+    const [before, after] = [new Date(now.getTime() - 1000), new Date(now.getTime() + 1000)]
+    const base = { ...connection('B', [siteB]), alcance: nextReach(null, { siteIds: [siteB], semSite: false }, before) }
+    const edit = (siteIds: Types.ObjectId[], semSite: boolean, em: Date) => ({ ...base, siteIds, semSite, alcance: nextReach(base, { siteIds, semSite }, em) })
+    const goes = (item: typeof base, siteId: unknown) => names([item], { formulario: false, siteId }).length === 1
+    expect([goes(edit([siteB], true, after), null), goes(edit([siteB], true, before), null)]).toEqual([false, true])
+    expect([goes(edit([siteB, siteA], false, after), siteA), goes(edit([siteB, siteA], false, after), siteB)]).toEqual([false, true])
+    expect([goes(edit([], false, after), siteA), goes(edit([], false, before), siteA)]).toEqual([false, true])
+    expect(goes(edit([siteA], false, before), siteB)).toBe(false)
   })
 
   it('fato do CRM segue o site que trouxe o lead; sem site, só quem aceita esses resultados', () => {

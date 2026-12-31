@@ -309,6 +309,7 @@ describe('consentimento e origem', () => {
         ['compartilhamento recusado', [GRANT], () => undefined],
         ['revogado entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(['revogar'])],
         ['revogado no CRM com a página aberta', [both], () => { config.manifestacaoRevogada = true }],
+        ['só o compartilhamento retirado na ficha com a página aberta', [both], () => { config.compartilhamentoRevogado = true }],
         ['compartilhamento desligado na empresa com a página aberta', [both], () => { config.compartilhamento = false }],
         ['CRM sem resposta', [both], () => { configDown = true }],
         ['reduzido entre o envio e o aceite', [both], () => win.zaturnoMarketing.push(GRANT)],
@@ -320,6 +321,17 @@ describe('consentimento e origem', () => {
         expect(fbq).not.toHaveBeenCalled()
         expect(captures()).toHaveLength(1)
         expect(captures()[0]).toMatchObject({ campos: { nome: 'Maria' } })
+      })
+
+      it('compartilhamento retirado na ficha: a origem fica, os sinais da Meta saem, e repetir a escolha não os traz de volta', async () => {
+        share()
+        await load([both])
+        config.compartilhamentoRevogado = true
+        await run('Lead')
+        expect(JSON.parse(localStorage.getItem(STORE)!)).toMatchObject({ m: expect.any(String), share: false })
+        win.zaturnoMarketing.push(both)
+        await flush()
+        expect(JSON.parse(localStorage.getItem(STORE)!)).toMatchObject({ share: false })
       })
 
       it('revogado enquanto o CRM responde: não dispara', async () => {

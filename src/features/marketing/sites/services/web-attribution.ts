@@ -22,7 +22,7 @@ import { isWebBlocked } from "../../utils/eligibility"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { VisitInput } from "../schemas"
 import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource, withoutSharedSignals } from "../utils/visits"
-import { lockManifestation, type WebAttribution } from "./web-consent"
+import { isSharingRevoked, lockManifestation, type WebAttribution } from "./web-consent"
 
 /**
  * Liga as visitas autorizadas do envio à oportunidade (ZC-94), na jornada da E01. Tudo é relido e gravado numa transação
@@ -97,10 +97,12 @@ async function authorize(submission: IMarketingSubmission, contactId: Types.Obje
     if (isWebBlocked(existing.filter((item) => item.finalidade === "atribuicao"))) return null
 
     if (!(await lockManifestation(companyId, origin, policy, now, session))) return null
+    const semCompartilhar = await isSharingRevoked(String(companyId), origin.manifestacaoId, session)
 
     for (const finalidade of CONSENT_PURPOSES) {
         const textoVersao = origin.textos[finalidade]
         if (!textoVersao || isWebBlocked(existing.filter((item) => item.finalidade === finalidade))) continue
+        if (finalidade === "compartilhamento" && semCompartilhar) continue
         await MarketingConsent.updateOne(
             { companyId, submissaoId: submission._id, finalidade },
             {

@@ -20,7 +20,7 @@ import { formReference } from "../../utils/form-reference"
 import { ruleSummary } from "../../utils/rule-summary"
 import { activationNotConfirmed, activeMappings, assertRevision, connectionConflict, isDuplicated, nextMappings, sealCredential, usableProof } from "../meta/connection-rules"
 import { ATTENTION_LABELS, PURCHASE_EVENT, SUGGESTED_EVENT, type WebCheckKey } from "./constants"
-import { isCompatible, sharedFacts } from "./mapping"
+import { isCompatible, nextReach, sharedFacts } from "./mapping"
 import type { WebConnectionCreateData, WebConnectionUpdateData } from "./schemas"
 import type { MetaWebConnectionDto, MetaWebOptionsDto } from "./types"
 
@@ -289,6 +289,7 @@ export async function createConnection(ctx: CompanyContext, input: WebConnection
     await assertPlan(ctx.companyId)
     await assertReferences(ctx.companyId, input)
     const { nome, contaAnuncios, empresaMetaId, datasetId, pixel } = input
+    const siteIds = input.siteIds.map((id) => new Types.ObjectId(id))
     const doc: Connection = {
         _id: new Types.ObjectId(),
         companyId: new Types.ObjectId(ctx.companyId),
@@ -298,8 +299,9 @@ export async function createConnection(ctx: CompanyContext, input: WebConnection
         datasetId,
         credencial: sealCredential(input.credencial),
         credencialEm: now,
-        siteIds: input.siteIds.map((id) => new Types.ObjectId(id)),
+        siteIds,
         semSite: input.semSite,
+        alcance: nextReach(null, { siteIds, semSite: input.semSite }, now),
         pixel,
         modo: "simulacao",
         ativadaEm: null,
@@ -334,7 +336,9 @@ export async function updateConnection(ctx: CompanyContext, id: string, input: W
     await assertPlan(ctx.companyId)
     await assertReferences(ctx.companyId, input)
     const { nome, contaAnuncios, empresaMetaId, datasetId, pixel } = input
-    const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds: input.siteIds.map((site) => new Types.ObjectId(site)), semSite: input.semSite, mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
+    const siteIds = input.siteIds.map((site) => new Types.ObjectId(site))
+    const alcance = nextReach(before, { siteIds, semSite: input.semSite }, now)
+    const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds, semSite: input.semSite, alcance, mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
     const moved = assetsOf(before) !== assetsOf(input)
     const after = await inRouting(ctx.companyId, async (session) => {
         if (before.modo === "transmissao" && !moved) await assertStillReady({ ...before, ...change }, session)

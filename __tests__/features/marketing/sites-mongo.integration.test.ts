@@ -70,6 +70,7 @@ import { POST as postRedeem } from '@/app/api/entrada/v1/[slug]/marketing/sites/
 import { DELETE as revokeCredentialRoute, POST as issueCredentialRoute } from '@/app/api/[slug]/marketing/sites/[siteId]/credential/route'
 import { POST as confirmCredentialRoute } from '@/app/api/[slug]/marketing/sites/[siteId]/credential/confirmation/route'
 import { decryptSecret } from '@/lib/crypto/secretBox'
+import { revokeConsent } from '@/features/marketing/services/consent-service'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import { getRetentionPolicy } from '@/features/marketing/services/policy-service'
 import { resolvePending } from '@/features/marketing/sites/services/pending-service'
@@ -243,6 +244,27 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
     // Pelo envio, só com a credencial privada.
     expect((await call(postRevoke, { submissaoId: ID('k') })).status).toBe(401)
     expect((await call(postRevoke, { submissaoId: ID('k') }, { authorization: `Bearer ${CREDENTIAL}` })).status).toBe(202)
+  })
+
+  it('retirar só o compartilhamento na ficha chega ao /config e aos próximos envios; a origem continua', async () => {
+    await MarketingSettings.updateOne({ companyId }, { $push: { textos: { versao: 2, finalidade: 'compartilhamento', texto: 'Compartilha?', criadoEm: new Date(), criadoPor: 'a' } } })
+    const proof = await consent({ compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 2 } })
+    const other = await consent({ compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 2 } })
+    const config = async (manifestacao: string) => {
+      const response = await (getConfig as unknown as Handler)(new NextRequest(`https://crm.test/api/entrada?manifestacao=${manifestacao}`, { headers: { origin: ORIGIN } }), { params: Promise.resolve({ slug: 'acme', siteId: 'site-publico' } as never) })
+      return (await response.json()).data
+    }
+    await capture(ID('p'), { atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-p1', 'verao', 1)] } })
+    expect(await config(proof.manifestacaoId)).toMatchObject({ manifestacaoRevogada: false, compartilhamentoRevogado: false })
+    const contact = await Contact.findOne({ companyId }).lean()
+    await revokeConsent(ctx(), String(contact!._id), 'compartilhamento')
+    expect(await config(proof.manifestacaoId)).toMatchObject({ manifestacaoRevogada: false, compartilhamentoRevogado: true })
+    expect(await config(other.manifestacaoId)).toMatchObject({ compartilhamentoRevogado: false })
+    // O mesmo comprovante com outro telefone: só a origem é autorizada.
+    await capture(ID('q'), { campos: { nome: 'João', celular: '(45) 99911-2233' }, atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-q1', 'outono', 1)] } })
+    const { _id } = (await saved(ID('q')))!
+    expect(await MarketingConsent.distinct('finalidade', { companyId, submissaoId: _id, estado: 'autorizada' })).toEqual(['atribuicao'])
+    expect(await MarketingInteraction.countDocuments({ companyId, bloqueadaEm: null })).toBe(2)
   })
 
   it('eliminar os dados do contato impede que o navegador traga a origem de volta', async () => {

@@ -19,7 +19,7 @@ const REPLACEABLE: DeliveryStatus[] = ["pendente", "aguardando", "bloqueado", "s
 
 async function deliveriesOf(occurrence: Occurrence, now: Date, session?: ClientSession) {
     const { companyId, conversionId, revisao } = occurrence
-    const connections = (await MarketingMetaWebConnection.find({ companyId, modo: { $in: ["simulacao", "transmissao"] } }, "modo ativadaEm datasetId siteIds semSite mapeamentos", { session }).lean()) as IMarketingMetaWebConnection[]
+    const connections = (await MarketingMetaWebConnection.find({ companyId, modo: { $in: ["simulacao", "transmissao"] } }, "modo ativadaEm datasetId siteIds semSite alcance mapeamentos", { session }).lean()) as IMarketingMetaWebConnection[]
     if (connections.length === 0) return []
     const formulario = occurrence.acontecimento === "submissao_site"
     const lead = formulario ? null : ((await Lead.findOne({ _id: occurrence.leadId, companyId }, "submissaoOrigemId", { session }).lean()) as Pick<ILead, "submissaoOrigemId"> | null)

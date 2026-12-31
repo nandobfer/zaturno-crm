@@ -9,6 +9,8 @@ export interface IMarketingWebManifestation {
     companyId: Types.ObjectId
     manifestacaoId: string
     revogadaEm: Date | null
+    /** Só o compartilhamento foi retirado: a atribuição segue valendo (ZC-99). */
+    compartilhamentoRevogadoEm: Date | null
     usos: number
     expiraEm: Date
 }
@@ -18,6 +20,7 @@ const manifestationSchema = new Schema<IMarketingWebManifestation>(
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
         manifestacaoId: { type: String, required: true },
         revogadaEm: { type: Date, default: null },
+        compartilhamentoRevogadoEm: { type: Date, default: null },
         usos: { type: Number, default: 0 },
         expiraEm: { type: Date, required: true },
     },

@@ -30,6 +30,8 @@ export interface IMarketingMetaWebConnection {
     siteIds: Types.ObjectId[]
     /** Recebe também os fatos do CRM de leads sem site de origem. Sem sites, sempre recebe. */
     semSite: boolean
+    /** Desde quando atende cada origem de lead (`mapping.ts`): ampliar o alcance não puxa fatos anteriores. */
+    alcance: Array<{ chave: string; desde: Date }>
     pixel: { modo: PixelMode; pixelId: string | null }
     modo: WebConnectionMode
     ativadaEm: Date | null
@@ -61,6 +63,7 @@ const connectionSchema = new Schema<IMarketingMetaWebConnection>(
         credencialEm: { type: Date, required: true },
         siteIds: { type: [{ type: Schema.Types.ObjectId, ref: "MarketingSite" }], default: [] },
         semSite: { type: Boolean, default: false },
+        alcance: { type: [embedded({ chave: { type: String, required: true }, desde: { type: Date, required: true } })], default: [] },
         pixel: { type: embedded({ modo: { type: String, enum: PIXEL_MODES, required: true }, pixelId: { type: String, default: null } }), required: true },
         modo: { type: String, enum: WEB_CONNECTION_MODES, required: true },
         ativadaEm: { type: Date, default: null },

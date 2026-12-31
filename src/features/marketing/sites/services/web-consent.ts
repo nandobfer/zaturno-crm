@@ -120,7 +120,7 @@ export async function attributionFromServer(site: Pick<IMarketingSite, "companyI
 export async function permittedOrigin(companyId: string, origin: WebAttribution): Promise<WebAttribution | null> {
     if (!(await isCollectionEnabled(companyId))) return null
     const { finalidades } = await loadMarketingSettings(companyId)
-    if (origin.textos.compartilhamento && finalidades.includes("compartilhamento")) return origin
+    if (origin.textos.compartilhamento && finalidades.includes("compartilhamento") && !(await isSharingRevoked(companyId, origin.manifestacaoId))) return origin
     return { ...origin, visitas: origin.visitas.map(withoutSharedSignals), sinais: null }
 }
 
@@ -143,6 +143,11 @@ export const serverManifestation = (publicId: string, submissaoId: string) => `a
 
 export async function isManifestationRevoked(companyId: string, manifestacaoId: string): Promise<boolean> {
     return Boolean(await MarketingWebManifestation.exists({ companyId: new Types.ObjectId(companyId), manifestacaoId, revogadaEm: { $ne: null } }))
+}
+
+/** O contato retirou só o compartilhamento, diretamente à empresa: vale para todo envio deste comprovante. */
+export async function isSharingRevoked(companyId: string, manifestacaoId: string, session?: ClientSession): Promise<boolean> {
+    return Boolean(await MarketingWebManifestation.findOne({ companyId: new Types.ObjectId(companyId), manifestacaoId, compartilhamentoRevogadoEm: { $ne: null } }, "_id", { session }).lean())
 }
 
 /** Revogação feita no site: bloqueia na hora, mesmo com o Marketing desligado, e repetir não muda nada. */

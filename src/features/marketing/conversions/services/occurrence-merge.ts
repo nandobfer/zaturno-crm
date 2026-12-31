@@ -5,7 +5,7 @@ import { mergeDispatches } from "./meta-dispatch"
 import { closePendingDeliveries } from "./occurrence-service"
 
 /** Marcos já contados na telemetria: passam a quem ficou. */
-const COUNTERS = ["metaContadaEm", "metaAceitaEm", "metaWebContadaEm", "metaWebAceitaEm"] as const
+const COUNTERS = ["avaliacaoContadaEm", "metaContadaEm", "metaAceitaEm", "metaWebContadaEm", "metaWebAceitaEm"] as const
 
 /** Vale o marco vigente; entre dois iguais, o que aconteceu primeiro. */
 const prefers = (a: IMarketingConversion, b: IMarketingConversion) => (a.vigente !== b.vigente ? a.vigente : a.ocorridaEm.getTime() <= b.ocorridaEm.getTime())

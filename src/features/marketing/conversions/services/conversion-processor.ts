@@ -8,7 +8,7 @@ import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { MarketingEventVersion } from "@/lib/db/models/MarketingEventVersion"
-import { observeConversion, observeConversionAttempt, observeDuplicatedFact } from "@/lib/analytics/metrics"
+import { observeConversionAttempt, observeDuplicatedFact } from "@/lib/analytics/metrics"
 import { logger, loggerFor } from "@/lib/logger"
 import { publishLeadOrigin, publishMarketingUpdated } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
@@ -22,6 +22,7 @@ import { processAppointment } from "./appointment-facts"
 import { marketingAvailability } from "./availability"
 import { recordAttempt, simulateDelivery } from "./conversion-simulator"
 import { hasEarlierPending, processLeadEvent, type FactsContext, type FactsResult } from "./lead-facts"
+import { countEvaluation } from "./meta-fact"
 import { processSubmissionFact } from "./submission-facts"
 import { claimNext, LostReservation, postpone, QUEUE_WRITE, registerFailure, type QueueItem } from "./queue"
 
@@ -103,7 +104,7 @@ async function evaluate(delivery: IMarketingConversionDelivery, token: string): 
     }
     if (outcome.tipo === "concluido" && ocorridaEm) {
         observeConversionAttempt(outcome.situacao)
-        observeConversion(outcome.situacao, (performance.now() - started) / 1000, ocorridaEm)
+        await countEvaluation(delivery.companyId, delivery.conversionId, outcome.situacao, ocorridaEm, (performance.now() - started) / 1000)
         if (lead) await publishSafely(lead)
     }
     return "feito"
@@ -124,7 +125,7 @@ async function evaluationFailed(delivery: IMarketingConversionDelivery, token: s
     })
     observeConversionAttempt("falha")
     if (failed) {
-        observeConversion("falha", 0, failed.ocorridaEm)
+        await countEvaluation(companyId, conversionId, "falha", failed.ocorridaEm, 0)
         const lead = (await Lead.findOne({ _id: failed.leadId, companyId }).lean()) as ILead | null
         if (lead) await publishSafely(lead)
     }

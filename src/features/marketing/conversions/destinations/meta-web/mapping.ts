@@ -39,14 +39,34 @@ export interface Route<C> {
     modo: "simulacao" | "transmissao"
 }
 
-/** Um fato do CRM sem site de origem só vai a quem o aceita: o vínculo sem sites ou o que marcou essa opção. */
-const takesSiteless = ({ siteIds, semSite }: Pick<IMarketingMetaWebConnection, "siteIds" | "semSite">) => siteIds.length === 0 || semSite
+type Sites = Pick<IMarketingMetaWebConnection, "siteIds" | "semSite">
+/** Sem registro de uma origem = atendida desde sempre. */
+type Reach = Sites & Partial<Pick<IMarketingMetaWebConnection, "alcance">>
+type Routed = Reach & Pick<IMarketingMetaWebConnection, "mapeamentos" | "modo" | "ativadaEm">
 
-type Routed = Pick<IMarketingMetaWebConnection, "mapeamentos" | "modo" | "ativadaEm" | "siteIds" | "semSite">
+/** Leads sem site de origem: o vínculo sem sites ou o que marcou essa opção. */
+const SITELESS = "sem_site"
+/** Leads de um site que nenhum vínculo atende: só o vínculo sem sites. */
+const UNSERVED = "demais_sites"
+
+const reachKeys = ({ siteIds, semSite }: Sites) => [...siteIds.map(String), ...(siteIds.length === 0 || semSite ? [SITELESS] : []), ...(siteIds.length === 0 ? [UNSERVED] : [])]
+
+/** O que já era atendido mantém a data; o que entra vale para os fatos a partir de agora. */
+export function nextReach(current: Reach | null, wanted: Sites, now: Date): IMarketingMetaWebConnection["alcance"] {
+    const held = new Set(current ? reachKeys(current) : [])
+    const since = new Map(current?.alcance?.map(({ chave, desde }) => [chave, desde]))
+    return reachKeys(wanted).map((chave) => ({ chave, desde: held.has(chave) ? (since.get(chave) ?? new Date(0)) : now }))
+}
+
+function reaches(connection: Reach, chave: string, at: Date): boolean {
+    const desde = connection.alcance?.find((item) => item.chave === chave)?.desde
+    return reachKeys(connection).includes(chave) && (!desde || desde.getTime() <= at.getTime())
+}
 
 /**
  * Vínculos que recebem o fato. Um envio vai só a quem atende o site dele. Um fato do CRM vai ao vínculo do site que
- * trouxe o lead ou, se nenhum o atende, aos que não têm sites; sem site de origem, aos que aceitam esses fatos.
+ * trouxe o lead ou, se nenhum o atende, aos que não têm sites; sem site de origem, aos que aceitam esses fatos. Vale o
+ * alcance que o vínculo já tinha quando o fato aconteceu.
  */
 export function routeFact<C extends Routed>(connections: readonly C[], fact: Fact, { formulario, siteId }: FactSite): Route<C>[] {
     const routes = connections.flatMap((connection): Route<C>[] => {
@@ -54,9 +74,10 @@ export function routeFact<C extends Routed>(connections: readonly C[], fact: Fac
         const modo = webModeFor(connection, fact.ocorridaEm)
         return eventoMeta && modo ? [{ connection, eventoMeta, modo }] : []
     })
-    const own = siteId ? routes.filter(({ connection }) => servesSite(connection, siteId)) : []
+    const within = (chave: string) => routes.filter(({ connection }) => reaches(connection, chave, fact.ocorridaEm))
+    const own = siteId ? within(String(siteId)) : []
     if (formulario || own.length > 0) return own
-    return routes.filter(({ connection }) => (siteId ? connection.siteIds.length === 0 : takesSiteless(connection)))
+    return within(siteId ? UNSERVED : SITELESS)
 }
 
 type Rule = Pick<IMarketingEventDefinition, "acontecimento" | "referencia">
@@ -67,7 +88,7 @@ export interface SharedFact<C> {
     semSite: boolean
 }
 
-/** Depois de qualquer ativação ou mapeamento: só o que está em vigor sem data de fim ainda vale. */
+/** Depois de qualquer ativação, mapeamento ou mudança de alcance: só o que está em vigor sem data de fim ainda vale. */
 const ANY_FUTURE = new Date(8.64e15)
 
 /**
@@ -76,7 +97,7 @@ const ANY_FUTURE = new Date(8.64e15)
  * `formSites`: site de cada referência de formulário.
  */
 export function sharedFacts<C extends Omit<Routed, "ativadaEm">>(connections: readonly C[], rules: ReadonlyMap<string, Rule>, formSites: ReadonlyMap<string, string>): SharedFact<C>[] {
-    const open = connections.filter((item) => item.modo === "transmissao").map((origin) => ({ origin, mapeamentos: origin.mapeamentos, modo: origin.modo, siteIds: origin.siteIds, semSite: origin.semSite, ativadaEm: new Date(0) }))
+    const open = connections.filter((item) => item.modo === "transmissao").map((origin) => ({ origin, mapeamentos: origin.mapeamentos, modo: origin.modo, siteIds: origin.siteIds, semSite: origin.semSite, alcance: origin.alcance, ativadaEm: new Date(0) }))
     const mapped = [...new Map(open.flatMap((item) => item.mapeamentos.map(({ definitionId }) => [String(definitionId), definitionId] as const)))].flatMap(([key, definitionId]) => {
         const rule = rules.get(key)
         return rule ? [{ definitionId, acontecimento: rule.acontecimento, referencia: rule.referencia ?? null }] : []

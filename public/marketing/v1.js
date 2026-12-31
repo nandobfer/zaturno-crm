@@ -112,7 +112,7 @@
                 clockOffset = Date.parse(config.agora) - Date.now()
                 var current = read("localStorage", STORE_KEY)
                 if (current && (!config.coleta || (config.manifestacaoRevogada && store && current.m === store.m))) clearOrigin()
-                if (!config.compartilhamento) dropShared()
+                if (!config.compartilhamento || (config.compartilhamentoRevogado && store && current && current.m === store.m)) dropShared()
                 return config
             })
     }
@@ -666,7 +666,7 @@
         return requestConfig(true)
             .then(function (result) {
                 var current = originStore()
-                return !result.manifestacaoRevogada && current && current.m === store.m && sharing(current) ? pair : null
+                return !result.manifestacaoRevogada && !result.compartilhamentoRevogado && current && current.m === store.m && sharing(current) ? pair : null
             })
             .catch(function () { return null })
     }
