@@ -11,7 +11,7 @@ type Fact = Pick<IMarketingConversion, "acontecimento" | "eventos" | "ocorridaEm
 /** Compra é só a venda: qualquer outro fato não tem valor aceito. */
 export const isCompatible = (acontecimento: IMarketingConversion["acontecimento"], eventoMeta: string) => (acontecimento === "venda") === (eventoMeta === PURCHASE_EVENT)
 
-const inForce = ({ desde, ate }: IWebEventMapping, at: number) => desde.getTime() <= at && (!ate || ate.getTime() > at)
+const inForce = ({ desde, ate }: Pick<IWebEventMapping, "desde" | "ate">, at: number) => desde.getTime() <= at && (!ate || ate.getTime() > at)
 
 /** Mapeamento que valia no instante do fato. */
 export function mappedWebEvent({ mapeamentos }: Pick<IMarketingMetaWebConnection, "mapeamentos">, { acontecimento, eventos, ocorridaEm }: Fact): string | null {
@@ -40,7 +40,7 @@ export interface Route<C> {
 }
 
 type Sites = Pick<IMarketingMetaWebConnection, "siteIds" | "semSite">
-/** Sem registro de uma origem = atendida desde sempre. */
+/** Sem histórico = o alcance atual vale desde sempre. */
 type Reach = Sites & Partial<Pick<IMarketingMetaWebConnection, "alcance">>
 type Routed = Reach & Pick<IMarketingMetaWebConnection, "mapeamentos" | "modo" | "ativadaEm">
 
@@ -51,33 +51,39 @@ const UNSERVED = "demais_sites"
 
 const reachKeys = ({ siteIds, semSite }: Sites) => [...siteIds.map(String), ...(siteIds.length === 0 || semSite ? [SITELESS] : []), ...(siteIds.length === 0 ? [UNSERVED] : [])]
 
-/** O que já era atendido mantém a data; o que entra vale para os fatos a partir de agora. */
+const reachHistory = (item: Reach): IMarketingMetaWebConnection["alcance"] => (item.alcance?.length ? item.alcance : reachKeys(item).map((chave) => ({ chave, desde: new Date(0), ate: null })))
+
+/** Quem sai ganha fim; quem entra vale para os fatos a partir de agora. O que continua mantém a data. */
 export function nextReach(current: Reach | null, wanted: Sites, now: Date): IMarketingMetaWebConnection["alcance"] {
-    const held = new Set(current ? reachKeys(current) : [])
-    const since = new Map(current?.alcance?.map(({ chave, desde }) => [chave, desde]))
-    return reachKeys(wanted).map((chave) => ({ chave, desde: held.has(chave) ? (since.get(chave) ?? new Date(0)) : now }))
+    const keys = reachKeys(wanted)
+    const past = current ? reachHistory(current) : []
+    const open = new Set(past.filter((item) => !item.ate).map((item) => item.chave))
+    return [...past.map((item) => (item.ate || keys.includes(item.chave) ? item : { ...item, ate: now })), ...keys.filter((chave) => !open.has(chave)).map((chave) => ({ chave, desde: now, ate: null }))]
 }
 
-function reaches(connection: Reach, chave: string, at: Date): boolean {
-    const desde = connection.alcance?.find((item) => item.chave === chave)?.desde
-    return reachKeys(connection).includes(chave) && (!desde || desde.getTime() <= at.getTime())
-}
+const reached = (connection: Reach, chave: string, at: Date) => reachHistory(connection).some((item) => item.chave === chave && inForce(item, at.getTime()))
+
+/** O vínculo ainda atende esta origem, pelo próprio site ou por não ter sites. O que deixou de atender não sai mais por ele. */
+const stillCovers = (connection: Sites, { formulario, siteId }: FactSite) =>
+    siteId ? servesSite(connection, siteId) || (!formulario && connection.siteIds.length === 0) : reachKeys(connection).includes(SITELESS)
 
 /**
  * Vínculos que recebem o fato. Um envio vai só a quem atende o site dele. Um fato do CRM vai ao vínculo do site que
  * trouxe o lead ou, se nenhum o atende, aos que não têm sites; sem site de origem, aos que aceitam esses fatos. Vale o
- * alcance que o vínculo já tinha quando o fato aconteceu.
+ * alcance do instante do fato, se o vínculo ainda atende aquela origem.
  */
-export function routeFact<C extends Routed>(connections: readonly C[], fact: Fact, { formulario, siteId }: FactSite): Route<C>[] {
+export function routeFact<C extends Routed>(connections: readonly C[], fact: Fact, site: FactSite): Route<C>[] {
+    const { formulario, siteId } = site
     const routes = connections.flatMap((connection): Route<C>[] => {
         const eventoMeta = mappedWebEvent(connection, fact)
         const modo = webModeFor(connection, fact.ocorridaEm)
         return eventoMeta && modo ? [{ connection, eventoMeta, modo }] : []
     })
-    const within = (chave: string) => routes.filter(({ connection }) => reaches(connection, chave, fact.ocorridaEm))
+    const within = (chave: string) => routes.filter(({ connection }) => reached(connection, chave, fact.ocorridaEm))
     const own = siteId ? within(String(siteId)) : []
-    if (formulario || own.length > 0) return own
-    return within(siteId ? UNSERVED : SITELESS)
+    const owners = formulario || own.length > 0 ? own : within(siteId ? UNSERVED : SITELESS)
+    // Só depois de achar o dono: a venda que um vínculo deixou de atender não passa para outro.
+    return owners.filter(({ connection }) => stillCovers(connection, site))
 }
 
 type Rule = Pick<IMarketingEventDefinition, "acontecimento" | "referencia">

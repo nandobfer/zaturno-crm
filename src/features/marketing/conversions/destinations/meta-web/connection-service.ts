@@ -245,11 +245,12 @@ const duplicated = () => new DomainError(409, "Já existe um vínculo com esta c
 /**
  * O que muda quem recebe os fatos roda um por vez na empresa: toda execução escreve na configuração de Marketing, então
  * duas ao mesmo tempo disputam e a segunda relê os vínculos já com a primeira gravada.
+ * `now` é lido depois dessa disputa, a cada repetição: a vigência que começa aqui nunca é anterior à que a outra encerrou.
  */
-function inRouting<T>(companyId: string, run: (session?: ClientSession) => Promise<T>): Promise<T> {
+function inRouting<T>(companyId: string, run: (now: Date, session?: ClientSession) => Promise<T>): Promise<T> {
     return inTransaction(async (session) => {
         await MarketingSettings.updateOne({ companyId: new Types.ObjectId(companyId) }, { $inc: { usos: 1 } }, { session })
-        return run(session)
+        return run(new Date(), session)
     })
 }
 
@@ -329,7 +330,7 @@ export async function createConnection(ctx: CompanyContext, input: WebConnection
 /** Depois de trocar ativo ou credencial, só volta a transmitir com verificação e ativação novas. */
 const suspended = (doc: Connection): Partial<Connection> => ({ verificacao: null, ultimoTeste: null, ...(doc.modo === "transmissao" ? { modo: "pausado" as const, ativadaEm: null } : {}) })
 
-export async function updateConnection(ctx: CompanyContext, id: string, input: WebConnectionUpdateData, now = new Date()): Promise<MetaWebConnectionDto> {
+export async function updateConnection(ctx: CompanyContext, id: string, input: WebConnectionUpdateData): Promise<MetaWebConnectionDto> {
     await assertCanConfigureMarketing(ctx)
     const before = await findUsable(ctx.companyId, id)
     assertRevision(before, input.revisao)
@@ -337,10 +338,10 @@ export async function updateConnection(ctx: CompanyContext, id: string, input: W
     await assertReferences(ctx.companyId, input)
     const { nome, contaAnuncios, empresaMetaId, datasetId, pixel } = input
     const siteIds = input.siteIds.map((site) => new Types.ObjectId(site))
-    const alcance = nextReach(before, { siteIds, semSite: input.semSite }, now)
-    const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds, semSite: input.semSite, alcance, mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
     const moved = assetsOf(before) !== assetsOf(input)
-    const after = await inRouting(ctx.companyId, async (session) => {
+    const after = await inRouting(ctx.companyId, async (now, session) => {
+        const alcance = nextReach(before, { siteIds, semSite: input.semSite }, now)
+        const change: Partial<Connection> = { nome, contaAnuncios, empresaMetaId, datasetId, pixel, siteIds, semSite: input.semSite, alcance, mapeamentos: nextMappings(before.mapeamentos, input.mapeamentos, now) }
         if (before.modo === "transmissao" && !moved) await assertStillReady({ ...before, ...change }, session)
         return saveConnection(ctx, before, { ...change, ...(moved ? suspended(before) : {}) }, null, session)
     })
@@ -362,7 +363,7 @@ export async function reconnectConnection(ctx: CompanyContext, id: string, input
 }
 
 /** A única porta para transmitir. Vale para os fatos a partir de agora. `prova` vem de `assertActivationProof` e serve uma vez. */
-export async function activateConnection(ctx: CompanyContext, id: string, revisao: number, prova: string | null, now = new Date()): Promise<MetaWebConnectionDto> {
+export async function activateConnection(ctx: CompanyContext, id: string, revisao: number, prova: string | null): Promise<MetaWebConnectionDto> {
     await assertCanManageSends(ctx)
     const before = await findUsable(ctx.companyId, id)
     assertRevision(before, revisao)
@@ -376,7 +377,7 @@ export async function activateConnection(ctx: CompanyContext, id: string, revisa
     const { pendencias } = await presentConnection(before)
     if (pendencias.length > 0) throw new DomainError(422, pendencias.join(" "), "META_CONNECTION_PENDING", { pendencias })
     // Ativação, uso da confirmação e auditoria valem juntos: sem o registro da decisão, nada passa a ser transmitido.
-    const after = await inRouting(ctx.companyId, async (session) => {
+    const after = await inRouting(ctx.companyId, async (now, session) => {
         const { pendencias: surgidas } = await presentConnection(before, session)
         if (surgidas.length > 0) throw new DomainError(409, surgidas.join(" "), "META_CONNECTION_CONFLICT", { pendencias: surgidas })
         const saved = await saveConnection(ctx, before, { modo: "transmissao", ativadaEm: now, confirmacaoAtivacao: null }, prova, session)

@@ -111,8 +111,8 @@ describe('cadastro e edição', () => {
   })
 
   it('evento personalizado é aceito e a vigência do anterior é encerrada', async () => {
-    await updateConnection(ctxOf(), id(), input({ mapeamentos: [{ eventoMeta: 'OrcamentoPedido', eventoId: String(form) }] }), new Date('2027-01-01T00:00:00Z'))
-    expect(current().mapeamentos).toMatchObject([{ eventoMeta: 'Lead', ate: new Date('2027-01-01T00:00:00Z') }, { eventoMeta: 'OrcamentoPedido', ate: null }])
+    await updateConnection(ctxOf(), id(), input({ mapeamentos: [{ eventoMeta: 'OrcamentoPedido', eventoId: String(form) }] }))
+    expect(current().mapeamentos).toMatchObject([{ eventoMeta: 'Lead', ate: expect.any(Date) }, { eventoMeta: 'OrcamentoPedido', ate: null }])
   })
 
   it('trocar o conjunto de dados ou a credencial de quem transmite pausa e exige verificar de novo', async () => {
@@ -136,7 +136,10 @@ describe('cadastro e edição', () => {
 
 describe('ativação', () => {
   it('sem pendências, transmite a partir de agora', async () => {
-    expect(await activateConnection(ctxOf(), id(), 4, null, now)).toMatchObject({ modo: 'transmissao', ativadaEm: now.toISOString() })
+    const start = Date.now()
+    const dto = await activateConnection(ctxOf(), id(), 4, null)
+    expect(dto.modo).toBe('transmissao')
+    expect(new Date(dto.ativadaEm!).getTime()).toBeGreaterThanOrEqual(start)
   })
 
   it.each([

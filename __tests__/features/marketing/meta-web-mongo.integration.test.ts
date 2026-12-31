@@ -13,13 +13,13 @@ const BASE = Date.now() - 120 * MINUTE
 const at = (minute: number) => new Date(BASE + minute * MINUTE)
 const later = (minutes: number) => new Date(Date.now() + minutes * MINUTE)
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }))
+const mocks = vi.hoisted(() => ({ send: vi.fn(), plan: vi.fn() }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: (box: { valor: string }) => box.valor }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
-vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
+vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: mocks.plan }))
 vi.mock('@/features/marketing/services/access', async (original) => ({ ...(await original<object>()), assertCanConfigureMarketing: vi.fn() }))
 vi.mock('@/features/marketing/conversions/destinations/meta/graph-client', async (original) => ({ ...(await original<object>()), sendMetaEvent: mocks.send }))
 
@@ -111,6 +111,8 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
   beforeEach(async () => {
     for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
     await MarketingSettings.create({ companyId, ativo: true, ativadoEm: at(-60), finalidades: ['atribuicao', 'compartilhamento'], textos: [], versao: 1 })
+    mocks.plan.mockReset()
+    mocks.plan.mockResolvedValue({ available: true, reason: null })
     mocks.send.mockReset()
     mocks.send.mockResolvedValue({ ok: true, data: { events_received: 1 } })
   })
@@ -213,7 +215,11 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     expect(mocks.send.mock.calls.map((call) => call[0])).toEqual(['99999'])
   })
 
-  it('venda pendente num vínculo: tirar o evento dele e ligar os leads sem site em outro não a torna disputada', async () => {
+  const ctx = { companyId: String(companyId), auth: { userId: 'a', authId: 'a' }, can: () => true } as never
+  const fields = { revisao: 1, nome: 'Vínculo', contaAnuncios: '55555', empresaMetaId: '88888' }
+
+  /** Dois vínculos transmitindo, um por site; só o primeiro recebe as vendas de leads sem site. */
+  async function twoConnections() {
     const seeded = await seed()
     await authorize(seeded.contactId, null)
     const [otherId, otherSite, other] = [id(), id(), id()]
@@ -223,14 +229,20 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     await MarketingMetaWebConnection.updateOne({ _id: seeded.connectionId }, { $set: { semSite: true } })
     const base = (await MarketingMetaWebConnection.findOne({ companyId }).lean())!
     await MarketingMetaWebConnection.collection.insertOne({ ...base, _id: otherId, nome: 'Outro site', datasetId: '99999', pixel: { modo: 'ausente', pixelId: null }, siteIds: [otherSite], semSite: false } as never)
+    /** Tira a venda do primeiro vínculo. */
+    const dropSale = () => updateConnection(ctx, String(seeded.connectionId), { ...fields, datasetId: '77777', siteIds: [String(seeded.siteId)], semSite: true, pixel: { modo: 'existente', pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: String(seeded.form) }] } as never)
+    /** Liga as vendas de leads sem site no outro. */
+    const takeSiteless = () => updateConnection(ctx, String(otherId), { ...fields, datasetId: '99999', siteIds: [String(otherSite)], semSite: true, pixel: { modo: 'ausente', pixelId: null }, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(seeded.sale) }] } as never)
+    return { seeded, otherId, dropSale, takeSiteless }
+  }
+
+  it('venda pendente num vínculo: tirar o evento dele e ligar os leads sem site em outro não a torna disputada', async () => {
+    const { seeded, otherId, dropSale, takeSiteless } = await twoConnections()
     await sell(seeded, 1)
     await runConversionsRoutine()
     expect((await deliveries()).map((item) => [String(item.conexaoId), item.situacao])).toEqual([[String(seeded.connectionId), 'aguardando']])
-
-    const ctx = { companyId: String(companyId), auth: { userId: 'a', authId: 'a' }, can: () => true } as never
-    const fields = { revisao: 1, nome: 'Vínculo', contaAnuncios: '55555', empresaMetaId: '88888' }
-    await updateConnection(ctx, String(seeded.connectionId), { ...fields, datasetId: '77777', siteIds: [String(seeded.siteId)], semSite: true, pixel: { modo: 'existente', pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Lead', eventoId: String(seeded.form) }] } as never)
-    await updateConnection(ctx, String(otherId), { ...fields, datasetId: '99999', siteIds: [String(otherSite)], semSite: true, pixel: { modo: 'ausente', pixelId: null }, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(seeded.sale) }] } as never)
+    await dropSale()
+    await takeSiteless()
     await declare(seeded, 'loja')
     await runConversionsRoutine(later(5))
     expect((await deliveries()).map((item) => [item.situacao, item.impedimentos])).toEqual([['aceito', []]])
@@ -241,6 +253,49 @@ describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
     await sell({ ...seeded, leadId }, 0, { em: new Date() })
     await runConversionsRoutine(later(5))
     expect(String((await deliveries()).at(-1)!.conexaoId)).toBe(String(otherId))
+  })
+
+  it('edição que começa antes da venda e grava depois da outra: a venda segue só para quem já a recebia', async () => {
+    const { seeded, dropSale, takeSiteless } = await twoConnections()
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    mocks.plan.mockImplementationOnce(async () => {
+      await held
+      return { available: true, reason: null }
+    })
+    const late = takeSiteless()
+    await vi.waitFor(() => expect(mocks.plan).toHaveBeenCalledTimes(1))
+    await tick()
+    await sell(seeded, 0, { em: new Date() })
+    await runConversionsRoutine()
+    expect((await deliveries()).map((item) => [String(item.conexaoId), item.situacao])).toEqual([[String(seeded.connectionId), 'aguardando']])
+    await tick()
+    await dropSale()
+    release()
+    await late
+    await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => [item.situacao, item.impedimentos])).toEqual([['aceito', []]])
+    expect(mocks.send.mock.calls.map((call) => call[0])).toEqual(['77777'])
+  })
+
+  it('escolher o site num vínculo geral: a venda pendente desse site continua saindo por ele', async () => {
+    const seeded = await seed()
+    await authorize(seeded.contactId, null)
+    await MarketingSite.collection.insertOne({ _id: seeded.siteId, companyId, publicId: 'site-x', nome: 'Loja', ativo: true } as never)
+    await MarketingEventDefinition.collection.insertOne({ _id: seeded.sale, companyId, chave: 'venda', nome: 'Venda', acontecimento: 'venda', referencia: null, ativo: true, versao: 1 } as never)
+    await MarketingMetaWebConnection.updateOne({ companyId }, { $set: { siteIds: [], mapeamentos: [{ eventoMeta: 'Purchase', definitionId: seeded.sale, desde: at(0), ate: null }] } })
+    const { _id } = await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    await Lead.updateOne({ _id: seeded.leadId }, { $set: { submissaoOrigemId: _id } })
+    await sell(seeded, 2)
+    await runConversionsRoutine()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['aguardando'])
+    await updateConnection(ctx, String(seeded.connectionId), { ...fields, datasetId: '77777', siteIds: [String(seeded.siteId)], semSite: false, pixel: { modo: 'existente', pixelId: '77777' }, mapeamentos: [{ eventoMeta: 'Purchase', eventoId: String(seeded.sale) }] } as never)
+    await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => [item.situacao, item.impedimentos])).toEqual([['aceito', []]])
+    expect(sent()).toMatchObject([{ event_name: 'Purchase' }])
   })
 
   /** Envio que chegou sem a origem, avaliado pela hora do recebimento (minuto 11); a origem traz o aceite no minuto 5. */

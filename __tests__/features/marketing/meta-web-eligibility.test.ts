@@ -115,6 +115,22 @@ describe('destino do fato', () => {
     expect(goes(edit([siteA], false, before), siteB)).toBe(false)
   })
 
+  it('escolher os sites de um vínculo geral mantém as vendas pendentes dos que ele continua atendendo', () => {
+    const [start, after] = [new Date(now.getTime() - 1000), new Date(now.getTime() + 1000)]
+    const edit = (item: ReturnType<typeof connection>, siteIds: Types.ObjectId[]) => ({ ...item, siteIds, alcance: nextReach(item, { siteIds, semSite: false }, after) })
+    const sale = (siteId: unknown) => ({ formulario: false, siteId })
+    const general = { ...connection('Geral', []), alcance: nextReach(null, { siteIds: [], semSite: false }, start) }
+    const chosen = edit(general, [siteA])
+    expect([siteA, siteB, null].map((siteId) => names([chosen], sale(siteId)))).toEqual([['Geral'], [], []])
+    expect(names([chosen], { formulario: true, siteId: siteA })).toEqual([])
+    expect(names([edit(chosen, [])], sale(siteA))).toEqual(['Geral'])
+    // A venda era do vínculo do site: tirar o site dele não a entrega ao geral, nem depois de este escolher o site.
+    const owner = { ...connection('Dono', [siteA]), alcance: nextReach(null, { siteIds: [siteA], semSite: false }, start) }
+    expect(names([owner, general], sale(siteA))).toEqual(['Dono'])
+    expect(names([edit(owner, [siteB]), general], sale(siteA))).toEqual([])
+    expect(names([edit(owner, [siteB]), chosen], sale(siteA))).toEqual([])
+  })
+
   it('fato do CRM segue o site que trouxe o lead; sem site, só quem aceita esses resultados', () => {
     expect(names(all, { formulario: false, siteId: siteB })).toEqual(['B'])
     expect(names(all, { formulario: false, siteId: new Types.ObjectId() })).toEqual(['CRM'])
