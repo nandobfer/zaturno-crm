@@ -10,7 +10,7 @@ import { Modal } from "@/components/zaturno/modal"
 import { Select } from "@/components/zaturno/select"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import type { MarketingSiteDto, MarketingSitesDto } from "../../sites/types"
-import { apiSnippet, confirmSnippet, consentSnippet, dataLayerSnippet, gtmSnippet, hiddenFieldsSnippet, scriptSnippet, type SnippetContext } from "../../sites/utils/snippets"
+import { apiSnippet, confirmSnippet, consentSnippet, dataLayerSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet, type SnippetContext } from "../../sites/utils/snippets"
 import { CopyBlock } from "../CopyBlock"
 
 const GUIDES = [
@@ -19,6 +19,7 @@ const GUIDES = [
     { value: "javascript", label: "JavaScript" },
     { value: "ocultos", label: "Campos ocultos" },
     { value: "api", label: "API" },
+    { value: "pixel", label: "Pixel" },
     { value: "ajuda", label: "Ajuda" },
 ] as const
 type Guide = (typeof GUIDES)[number]["value"]
@@ -100,6 +101,14 @@ function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext 
                         Abrir a documentação da API
                     </a>
                 </Button>
+            </Step>
+        )
+    }
+    if (guide === "pixel") {
+        return (
+            <Step title="Use o mesmo identificador no Pixel da Meta">
+                <p>Só para quem já tem o Pixel no site e envia os formulários pela Meta Ads. Com o identificador e o nome do evento iguais, a Meta reconhece os dois avisos como um só. Mantenha a confirmação do formulário como está.</p>
+                <CopyBlock label="Código do Pixel" value={pixelSnippet(context)} />
             </Step>
         )
     }

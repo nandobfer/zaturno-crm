@@ -2,7 +2,7 @@
 
 Recebimento de formulários de sites, origem das campanhas na web e gerador de links (ZC-94, E02 do épico Marketing). Código em `src/features/marketing/{sites,links}`; telas em `src/features/marketing/components/{sites,links}`; script em `public/marketing/v1.js`. Jornada, autorização e prazos: `marketing.md`.
 
-Nenhum dado é enviado a plataformas de anúncios.
+O recebimento não envia nada a plataformas de anúncios. Com a Meta Ads ativada, o envio vira uma conversão própria (`marketing-meta-web.md`).
 
 ## Cadastro
 
@@ -78,6 +78,8 @@ A rotina `marketing-retencao` retoma envios parados e descarta os vencidos.
 - Armazenamento no navegador: até 90 dias, limitado pelos prazos globais. Guarda `utm_*`, `zt_conjunto*`, `zt_anuncio*`, `gclid`, `gbraid`, `wbraid`, `fbclid`, a primeira visita e as 19 mais recentes e, só com autorização de compartilhamento, `_fbc` e `_fbp`. Nunca a URL completa.
 - **Entre endereços autorizados do mesmo site**, os links levam `zt_origem`, um código aleatório; a origem fica cifrada em `marketing_transfers` por 5 minutos, só no destino, e fica presa à primeira autorização que a resgata. Essa autorização pode repetir o resgate (a página pode fechar antes da resposta) até enviar `aplicada: true`, que apaga o registro. A reserva confere as duas autorizações (saída e destino) na mesma transação e disputa com a revogação o registro da manifestação: revogar antes impede a reserva, revogar depois a apaga. As duas são relidas logo antes da resposta, que sai sem origem se alguma foi revogada nesse intervalo. O destino retira o código da URL e só resgata com o comprovante emitido nele (o endereço vai assinado no comprovante); o CRM confere as finalidades e os textos antes de entregar as visitas. Se a gravação da saída ainda não terminou, repete até o prazo do código, também nas páginas seguintes da aba. Revogar no destino descarta o código e a resposta em trânsito. O prazo é o do endereço de saída. Redirecionamento por código usa `zaturnoMarketing.transferir(url)`. Terceiros nunca recebem código.
 - Na jornada: canal **Site**, classe `campanha_site`. A plataforma vem do identificador de clique, nunca de `utm_source`. Identificadores de clique ficam cifrados em `marketing_evidence`. Macro não substituída é ignorada e id nunca vira nome.
+
+- **Sinais da conversão** (`sinais`, ZC-99): horário do aceite, página sem parâmetros, User-Agent, `_fbc`, `_fbp` e `chaveComum`, só com o compartilhamento concedido antes do envio. Ficam cifrados em `marketing_web_conversion_evidence`. `zaturnoMarketing.envio(id, { pixel: true })` entrega o identificador ao Pixel e marca `chaveComum`.
 
 ## Gerador de links
 

@@ -10,7 +10,7 @@ const API = 'https://crm.test/api/entrada/v1/acme/marketing/sites/site-publico'
 const STORE = 'zaturno:origem:site-publico'
 const GRANT = ['consentimento', { atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1' }]
 
-type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string) => string; transferir: (url: string) => string } }
+type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string, options?: { pixel: boolean }) => string; transferir: (url: string) => string } }
 const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, never> | null }> = []
 let config: Record<string, unknown>
@@ -198,6 +198,55 @@ describe('consentimento e origem', () => {
     expect(localStorage.getItem(STORE)).toContain('fb.1.x')
     win.zaturnoMarketing.push(GRANT)
     expect(JSON.stringify([localStorage.getItem(STORE), win.zaturnoMarketing.atribuicao()])).not.toContain('fb.1')
+  })
+
+  describe('sinais da conversão (ZC-99)', () => {
+    const FBP = 'fb.1.1700000000000.123'
+    const both = ['consentimento', { atribuicao: true, compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 1 } }]
+    type Pack = { sinais?: Record<string, unknown> }
+    const share = () => {
+      vi.spyOn(document, 'cookie', 'get').mockReturnValue(`_fbp=${FBP}`)
+      config.compartilhamento = true
+      granted = { atribuicao: true, compartilhamento: true }
+    }
+    const sent = async (options?: { pixel: boolean }) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      submitForm()
+      const submissaoId = win.zaturnoMarketing.envio('contato', options)
+      win.zaturnoMarketing.confirmar('contato', { submissaoId })
+      await flush()
+      return captures().at(-1)! as unknown as { submissaoId: string; atribuicao: Pack | null }
+    }
+
+    it('acompanham o envio, com a página sem parâmetros; a chave comum só vale quando o Pixel a usou', async () => {
+      share()
+      await load([both])
+      const plain = await sent()
+      expect(plain.atribuicao!.sinais).toMatchObject({ pagina: `${location.origin}/oferta`, navegador: navigator.userAgent, fbp: FBP, chaveComum: false })
+      document.querySelector<HTMLInputElement>('input[name="fone"]')!.value = '(45) 99911-2233'
+      const shared = await sent({ pixel: true })
+      expect(shared.submissaoId).not.toBe(plain.submissaoId)
+      expect(shared.atribuicao!.sinais).toMatchObject({ chaveComum: true })
+    })
+
+    it('sem o compartilhamento concedido, nenhum sinal sai, mesmo com o Pixel', async () => {
+      share()
+      granted = { atribuicao: true, compartilhamento: false }
+      await load([both])
+      expect((await sent({ pixel: true })).atribuicao!.sinais).toBeUndefined()
+    })
+
+    it('na modalidade API, o campo oculto leva a chave comum ao servidor do site', async () => {
+      share()
+      config.formularios = [form({ confirmacao: 'api' })]
+      await load([both])
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      submitForm()
+      const id = win.zaturnoMarketing.envio('contato', { pixel: true })
+      const value = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value
+      expect(value('zaturno_submissao')).toBe(id)
+      expect((JSON.parse(value('zaturno_atribuicao')) as Pack).sinais).toMatchObject({ chaveComum: true })
+    })
   })
 
   it('origem vencida ou revogada no CRM é apagada', async () => {

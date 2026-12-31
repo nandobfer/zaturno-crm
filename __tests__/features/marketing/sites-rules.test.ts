@@ -4,7 +4,7 @@ import { normalizeOrigin } from '@/features/marketing/sites/utils/origins'
 import { fingerprintIfAvailable, readSigned, signPayload } from '@/features/marketing/sites/services/signing'
 import { siteStatus, type SiteState } from '@/features/marketing/sites/utils/status'
 import { isAdvertisingVisit, toReference, visitSource } from '@/features/marketing/sites/utils/visits'
-import { apiSnippet, confirmSnippet, gtmSnippet, hiddenFieldsSnippet, scriptSnippet } from '@/features/marketing/sites/utils/snippets'
+import { apiSnippet, confirmSnippet, gtmSnippet, hiddenFieldsSnippet, pixelSnippet, scriptSnippet } from '@/features/marketing/sites/utils/snippets'
 
 const NOW = new Date('2026-12-20T12:00:00Z')
 const visit = (extra: object = {}) => visitSchema.parse({ id: 'visita-0001', em: NOW.toISOString(), ...extra })
@@ -99,8 +99,8 @@ describe('trechos de instalação', () => {
     const context = { site: { publicId: 'site-publico' }, form: { identificador: 'contato', confirmacaoValor: '' }, empresa: 'acme', instalacao: { scriptUrl: 'https://crm.test/marketing/v1.js', apiUrl: 'https://crm.test/api' }, textos: { atribuicao: 1, compartilhamento: null } }
     expect(scriptSnippet(context)).toContain('data-site="site-publico"')
     expect(gtmSnippet(context)).toContain('"site-publico"')
-    for (const snippet of [confirmSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).toContain('contato')
-    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).not.toContain('zms_')
+    for (const snippet of [confirmSnippet, pixelSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).toContain('contato')
+    for (const snippet of [scriptSnippet, gtmSnippet, confirmSnippet, pixelSnippet, hiddenFieldsSnippet, apiSnippet]) expect(snippet(context)).not.toContain('zms_')
   })
 })
 

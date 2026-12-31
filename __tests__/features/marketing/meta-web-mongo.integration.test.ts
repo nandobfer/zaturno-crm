@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import mongoose, { Types } from 'mongoose'
+
+/**
+ * Meta Ads (ZC-99) contra um MongoDB REAL, com a Meta simulada: do formulário e da venda ao envio único, disputa com a
+ * Meta Ads — WhatsApp, revogação e retomada. Só roda com `MONGODB_TEST_URI` (replica set); usa um banco descartável.
+ */
+
+const URI = process.env.MONGODB_TEST_URI
+const MINUTE = 60_000
+const DAY = 86_400_000
+const BASE = Date.now() - 120 * MINUTE
+const at = (minute: number) => new Date(BASE + minute * MINUTE)
+const later = (minutes: number) => new Date(Date.now() + minutes * MINUTE)
+
+const mocks = vi.hoisted(() => ({ send: vi.fn() }))
+vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: (box: { valor: string }) => box.valor }))
+vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
+vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
+vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
+vi.mock('@/features/marketing/conversions/destinations/meta/graph-client', async (original) => ({ ...(await original<object>()), sendMetaEvent: mocks.send }))
+
+import { Contact } from '@/lib/db/models/Contact'
+import { Lead } from '@/lib/db/models/Lead'
+import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
+import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
+import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
+import { MarketingConversionEvidence } from '@/lib/db/models/MarketingConversionEvidence'
+import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
+import { MarketingMetaDispatch } from '@/lib/db/models/MarketingMetaDispatch'
+import { MarketingMetaWebConnection } from '@/lib/db/models/MarketingMetaWebConnection'
+import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
+import { MarketingWebConversionEvidence } from '@/lib/db/models/MarketingWebConversionEvidence'
+import { marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
+import { marketingMetaWebMigration, metaWebIndexPlan } from '@/lib/db/migrations/marketing-meta-web'
+import { marketingMetaWhatsAppMigration } from '@/lib/db/migrations/marketing-meta-whatsapp'
+import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services/lead-access'
+import { newMarker } from '@/features/marketing/conversions/marker'
+import { wakeMetaDeliveries } from '@/features/marketing/conversions/destinations/meta-whatsapp/enqueue'
+import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
+import { closeConversions } from '@/features/marketing/conversions/services/conversion-privacy'
+import { beginDispatch } from '@/features/marketing/conversions/services/meta-dispatch'
+import { closeInteractions } from '@/features/marketing/services/consent-effects'
+import { formReference } from '@/features/marketing/conversions/utils/form-reference'
+
+const companyId = new Types.ObjectId()
+const id = () => new Types.ObjectId()
+type Seed = Awaited<ReturnType<typeof seed>>
+const terms = { politicaVersao: 0, venceEm: new Date(BASE + 60 * DAY) }
+
+async function authorize(contactId: Types.ObjectId, submissaoId: Types.ObjectId | null) {
+  const records = await Promise.all(['atribuicao', 'compartilhamento'].map((finalidade) => MarketingConsent.create({ companyId, contactId, submissaoId, finalidade, estado: 'autorizada', fonte: submissaoId ? 'formulario' : 'whatsapp', textoVersao: 1, evidenciaRef: 'prova', manifestadaEm: at(-10), registradaEm: at(-10), registradaPor: 'a', politicaVersao: 0, validaAte: new Date(BASE + 300 * DAY) })))
+  return records.map((record) => record._id)
+}
+
+/** Lead aberto, eventos e vínculo de um site com Pixel. */
+async function seed(modo: 'transmissao' | 'simulacao' = 'transmissao') {
+  const ids = { contactId: id(), leadId: id(), siteId: id(), formId: id(), form: id(), sale: id(), connectionId: id() }
+  await Contact.collection.insertOne({ _id: ids.contactId, companyId, nome: 'Ana', celular: '5541999990000', clientId: null } as never)
+  await Lead.collection.insertOne({ _id: ids.leadId, companyId, codigo: String(ids.leadId), etapa: 'lead', emAndamento: true, contactId: ids.contactId, clientId: null } as never)
+  await MarketingEventVersion.create({ companyId, definitionId: ids.form, versao: 1, nome: 'Formulário', acontecimento: 'submissao_site', referencia: formReference(ids.formId), ativo: true, inicio: at(0), fim: null, autor: 'a' })
+  await MarketingEventVersion.create({ companyId, definitionId: ids.sale, versao: 1, nome: 'Venda', acontecimento: 'venda', referencia: null, ativo: true, inicio: at(0), fim: null, autor: 'a' })
+  await MarketingMetaWebConnection.collection.insertOne({
+    _id: ids.connectionId, companyId, nome: 'Site', contaAnuncios: '55555', empresaMetaId: '88888', datasetId: '77777', credencial: { valor: 'token' }, credencialEm: at(0), siteIds: [ids.siteId], pixel: { modo: 'existente', pixelId: '77777' },
+    modo, ativadaEm: modo === 'transmissao' ? at(0) : null, atencao: null, verificacao: { em: at(0), aprovada: true, itens: [] }, ultimoTeste: null, usadaEm: null, confirmacaoAtivacao: null, revisao: 1, createdBy: 'a', updatedBy: 'a', createdAt: at(0), updatedAt: at(0),
+    mapeamentos: [{ eventoMeta: 'Lead', definitionId: ids.form, desde: at(0), ate: null }, { eventoMeta: 'Purchase', definitionId: ids.sale, desde: at(0), ate: null }],
+  } as never)
+  return ids
+}
+
+/** Envio concluído, com as autorizações e os sinais dele. */
+async function submit(seeded: Seed, identificador: string, minute: number) {
+  const _id = id()
+  const consents = await authorize(seeded.contactId, _id)
+  await MarketingSubmission.collection.insertOne({ _id, companyId, siteId: seeded.siteId, formId: seeded.formId, identificador, contactId: seeded.contactId, leadId: seeded.leadId, estado: 'concluida', recebidaEm: at(minute + 1), ocorridaEm: at(minute), marketing: newMarker(at(minute)), expiraEm: new Date(BASE + 90 * DAY) } as never)
+  await MarketingWebConversionEvidence.collection.insertOne({ _id: id(), companyId, submissaoId: _id, siteId: seeded.siteId, contactId: seeded.contactId, consentId: consents[1], ocorridaEm: at(minute), ...terms, dados: { valor: JSON.stringify({ pagina: 'https://acme.test/contato', navegador: 'Navegador do visitante', fbc: null, fbp: 'fb.1.1700000000000.1', chaveComum: true }) } } as never)
+  return { _id, consents }
+}
+const sell = ({ leadId }: Seed, minute: number, extra: object = {}) => recordLeadEvent({ companyId: String(companyId), leadId, tipo: 'etapa', de: 'lead', para: 'convertido', venda: { quoteId: id(), valor: 1250.9, moeda: 'BRL' }, caminho: 'arrastar', userId: null, em: at(minute), ...extra } as unknown as LeadEventInput)
+async function declare(seeded: Seed, canal: string) {
+  const conversion = (await MarketingConversion.findOne({ companyId, acontecimento: 'venda', vigente: true }).lean())!
+  await MarketingConversionEvidence.updateOne({ companyId, conversionId: conversion._id, revisao: conversion.revisao }, { $set: { canal, contactId: seeded.contactId, confirmadaPor: 'a', confirmadaEm: new Date(), ocorridaEm: conversion.ocorridaEm, ...terms } }, { upsert: true })
+  await wakeMetaDeliveries(companyId, [conversion._id], new Date(0))
+  return conversion
+}
+const deliveries = () => MarketingConversionDelivery.find({ companyId, canal: 'meta_web' }).sort({ criadaEm: 1, _id: 1 }).lean()
+const sent = () => mocks.send.mock.calls.map((call) => call[2])
+
+describe.skipIf(!URI)('Meta Ads no MongoDB real', () => {
+  beforeAll(async () => {
+    await mongoose.connect(URI!, { dbName: `zc99_meta_${Date.now()}_${process.pid}`, autoIndex: false })
+    await marketingConversionsMigration.run()
+    await marketingMetaWhatsAppMigration.run()
+    await marketingMetaWebMigration.run()
+  })
+  afterAll(async () => {
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase()
+    await mongoose.disconnect()
+  })
+  beforeEach(async () => {
+    for (const model of Object.values(mongoose.models)) await model.collection.deleteMany({})
+    await MarketingSettings.create({ companyId, ativo: true, ativadoEm: at(-60), finalidades: ['atribuicao', 'compartilhamento'], textos: [], versao: 1 })
+    mocks.send.mockReset()
+    mocks.send.mockResolvedValue({ ok: true, data: { events_received: 1 } })
+  })
+
+  it('a migração cria os índices e repete sem erro', async () => {
+    await marketingMetaWebMigration.run()
+    for (const { model, specs } of metaWebIndexPlan()) {
+      const keys = (await model.collection.listIndexes().toArray()).map((index) => JSON.stringify(index.key))
+      for (const spec of specs) expect(keys).toContain(JSON.stringify(spec.key))
+    }
+  })
+
+  it('dois formulários no mesmo lead saem como dois eventos, uma vez cada, com a chave do Pixel', async () => {
+    const seeded = await seed()
+    await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    await submit(seeded, 'envio-bbbbbbbbbbbbbbbb', 2)
+    await runConversionsRoutine()
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['aceito', 'aceito'])
+    expect(sent().map((item) => item.event_id).sort()).toEqual(['envio-aaaaaaaaaaaaaaaa', 'envio-bbbbbbbbbbbbbbbb'])
+    expect(sent()[0]).toMatchObject({ event_name: 'Lead', action_source: 'website', event_source_url: 'https://acme.test/contato', user_data: { client_user_agent: 'Navegador do visitante' } })
+    expect(JSON.stringify(sent())).not.toContain('41999990000')
+  })
+
+  it('venda: espera o canal, sai uma vez com o valor, e a versão corrigida não é reenviada', async () => {
+    const seeded = await seed()
+    await authorize(seeded.contactId, null)
+    await MarketingMetaWebConnection.updateOne({ companyId }, { $set: { siteIds: [] } })
+    await sell(seeded, 1)
+    await runConversionsRoutine()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['aguardando'])
+    const conversion = await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect(sent()).toMatchObject([{ event_name: 'Purchase', event_id: `crm-${String(conversion._id)}`, action_source: 'physical_store', custom_data: { value: 1250.9, currency: 'BRL' } }])
+    await sell(seeded, 2, { tipo: 'reabertura', de: 'convertido', para: 'lead', venda: undefined })
+    await sell(seeded, 3)
+    await runConversionsRoutine()
+    await declare(seeded, 'loja')
+    await runConversionsRoutine(later(5))
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect((await deliveries()).at(-1)).toMatchObject({ situacao: 'bloqueado', impedimentos: ['revisao_transmitida'] })
+  })
+
+  it('duas rotas Meta ao mesmo tempo: só uma reserva', async () => {
+    const conversionId = id()
+    const request = (canal: string) => ({ companyId, conversionId, revisao: 1, deliveryId: id(), canal, token: String(id()), now: new Date() })
+    const results = await Promise.allSettled([beginDispatch(request('meta_whatsapp')), beginDispatch(request('meta_web'))])
+    expect(results.filter((item) => item.status === 'fulfilled' && item.value.ok)).toHaveLength(1)
+    expect(await MarketingMetaDispatch.countDocuments({ companyId })).toBe(1)
+  })
+
+  it('revogar antes do envio apaga os sinais e nada sai', async () => {
+    const seeded = await seed()
+    const { consents } = await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    await MarketingConsent.updateOne({ _id: consents[1] }, { $set: { estado: 'revogada', encerradaEm: new Date(), revogadaEm: new Date() } })
+    await closeInteractions(String(companyId), [consents[1]!], new Date())
+    await closeConversions(String(companyId), [consents[1]!], 'autorizacao_encerrada')
+    await runConversionsRoutine()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect((await deliveries()).map((item) => item.situacao)).toEqual(['bloqueado'])
+    expect(await MarketingWebConversionEvidence.countDocuments({})).toBe(0)
+  })
+
+  it('sem confirmação da Meta fica incerto e não repete', async () => {
+    const seeded = await seed()
+    await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    mocks.send.mockResolvedValue({ ok: false, falha: 'ambiguo', esperarMs: null })
+    await runConversionsRoutine()
+    await runConversionsRoutine(later(60))
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect((await deliveries())[0]).toMatchObject({ situacao: 'incerto' })
+    expect(await MarketingMetaDispatch.findOne({ companyId }).lean()).toMatchObject({ situacao: 'incerta', canal: 'meta_web' })
+  })
+
+  it('a simulação não chama a Meta, e ativar depois não envia o que foi simulado', async () => {
+    const seeded = await seed('simulacao')
+    await submit(seeded, 'envio-aaaaaaaaaaaaaaaa', 1)
+    await runConversionsRoutine()
+    await MarketingMetaWebConnection.updateOne({ companyId }, { $set: { modo: 'transmissao', ativadaEm: new Date() } })
+    await runConversionsRoutine(later(5))
+    expect((await deliveries()).map((item) => [item.modo, item.situacao])).toEqual([['simulacao', 'simulado']])
+    expect(mocks.send).not.toHaveBeenCalled()
+  })
+})

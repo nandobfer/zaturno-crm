@@ -52,6 +52,13 @@ var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing
 // Depois que o site aceitar esta tentativa:
 dataLayer.push({ event: "${context.form?.confirmacaoValor || "formulario_enviado"}", zaturno: { submissaoId: envio } });`
 
+/** Mesmo identificador no Pixel e no CRM, para a Meta reconhecer um evento só (ZC-99). */
+export const pixelSnippet = (context: SnippetContext) => `// No evento submit, guarde o identificador e avise que o Pixel vai usá-lo:
+var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}", { pixel: true }) : null;
+// Depois que o site aceitar esta tentativa, no lugar do evento que o Pixel já envia.
+// Use o mesmo nome de evento ligado em Configurações › Marketing › Meta Ads:
+fbq("track", "Lead", {}, envio ? { eventID: envio } : undefined);`
+
 export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zaturno-form="${formOf(context)}">
   <!-- seus campos -->
   <input type="hidden" name="zaturno_submissao">
