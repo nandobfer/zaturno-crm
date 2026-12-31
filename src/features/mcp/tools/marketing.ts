@@ -5,6 +5,7 @@ import { consentRegisterSchema, consentRevokeSchema, journeyQuerySchema, marketi
 import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eventUpdateSchema } from "@/features/marketing/conversions/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { marketingMetaWebTools } from "./marketing-meta-web"
 import { marketingSiteTools } from "./marketing-sites"
 
 /**
@@ -293,6 +294,7 @@ const metaWhatsAppTools: McpToolDef[] = [
 export const marketingTools: McpToolDef[] = [
     ...conversionTools,
     ...metaWhatsAppTools,
+    ...marketingMetaWebTools,
     ...marketingSiteTools,
     routeTool({
         name: "marketing_jornada_ler",

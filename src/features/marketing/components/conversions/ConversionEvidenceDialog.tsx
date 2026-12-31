@@ -3,35 +3,35 @@
 import { useState } from "react"
 import { MessageSquare } from "lucide-react"
 import { toast } from "sonner"
-import { OptionTabs } from "@/components/crm/option-tabs"
 import { ErrorState } from "@/components/feedback/ErrorState"
 import { Alert } from "@/components/zaturno/alert"
 import { Button } from "@/components/zaturno/button"
 import { Modal } from "@/components/zaturno/modal"
+import { RadioGroup } from "@/components/zaturno/radio-group"
 import { Select } from "@/components/zaturno/select"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { apiErrorMessage } from "@/lib/api"
-import type { EvidenceChannel } from "../../conversions/destinations/meta-whatsapp/constants"
+import { EVIDENCE_CHANNEL_LABELS, type EvidenceChannel } from "../../conversions/destinations/meta/constants"
 import { evidenceSaveSchema } from "../../conversions/destinations/meta-whatsapp/schemas"
 import type { ConversionEvidenceDto } from "../../conversions/destinations/meta-whatsapp/types"
 import { useConversionEvidence, useSaveEvidence } from "../../hooks/useMetaDeliveries"
 import { formatWhen } from "./ConversionStatus"
 
-const CHANNELS: Array<{ value: EvidenceChannel; label: string }> = [
-    { value: "whatsapp", label: "No WhatsApp" },
-    { value: "outro", label: "Em outro canal" },
-]
-
-/** Onde o resultado aconteceu (ZC-100): sem a mensagem do cliente, o envio à Meta fica bloqueado. */
+/** Onde o resultado aconteceu: no WhatsApp, exige a mensagem do cliente (ZC-100); nos demais, basta o canal (ZC-99). */
 export function ConversionEvidenceDialog({ leadId, conversionId, onClose }: { leadId: string; conversionId: string; onClose: () => void }) {
-    const [canal, setCanal] = useState<EvidenceChannel>("whatsapp")
+    const [chosen, setChosen] = useState<EvidenceChannel | null>(null)
     const [conversationId, setConversationId] = useState("")
     const [messageId, setMessageId] = useState("")
     const [interactionId, setInteractionId] = useState("")
     const evidence = useConversionEvidence(leadId, conversionId, conversationId)
     const save = useSaveEvidence(leadId, conversionId)
-    const input = evidenceSaveSchema.safeParse(canal === "outro" ? { canal } : { canal, conversationId, messageId, interactionId })
     const { data } = evidence
+    const [channels, setChannels] = useState(data?.canais ?? [])
+    // As opções não somem enquanto a conversa escolhida carrega.
+    if (data && data.canais !== channels) setChannels(data.canais)
+    // Sem WhatsApp entre as opções, nada vem marcado: o canal é sempre uma escolha da pessoa.
+    const canal = chosen ?? (channels.includes("whatsapp") ? "whatsapp" : null)
+    const input = evidenceSaveSchema.safeParse(canal === "whatsapp" ? { canal, conversationId, messageId, interactionId } : { canal })
 
     const confirm = async () => {
         if (!input.success) return
@@ -49,7 +49,7 @@ export function ConversionEvidenceDialog({ leadId, conversionId, onClose }: { le
             onOpenChange={(open) => !open && !save.isPending && onClose()}
             icon={MessageSquare}
             title="Onde o resultado aconteceu?"
-            description="A Meta só aceita resultados que aconteceram na conversa aberta pelo anúncio. O texto das mensagens não é enviado."
+            description="O canal decide por qual vínculo o resultado sai. O texto das mensagens não é enviado."
             footer={
                 <>
                     <Button type="button" disabled={save.isPending} onClick={onClose}>
@@ -71,13 +71,13 @@ export function ConversionEvidenceDialog({ leadId, conversionId, onClose }: { le
                 <div className="space-y-4">
                     {data?.atual && (
                         <Alert appearance="information">
-                            Registrado como {data.atual.canal === "whatsapp" ? "WhatsApp" : "outro canal"} em {formatWhen(data.atual.confirmadaEm)}
+                            Registrado como {EVIDENCE_CHANNEL_LABELS[data.atual.canal]} em {formatWhen(data.atual.confirmadaEm)}
                             {data.atual.confirmadaPorNome ? ` por ${data.atual.confirmadaPorNome}` : ""}. Confirmar de novo substitui.
                         </Alert>
                     )}
-                    <OptionTabs aria-label="Canal do resultado" options={CHANNELS} value={canal} onChange={setCanal} />
-                    {canal === "outro" ? (
-                        <Alert appearance="information">O resultado continua no histórico comercial e não é enviado à Meta.</Alert>
+                    <RadioGroup label="Canal do resultado" required options={channels.map((value) => ({ value, label: EVIDENCE_CHANNEL_LABELS[value] }))} value={canal ?? ""} onValueChange={(value) => setChosen(value as EvidenceChannel)} />
+                    {canal !== "whatsapp" ? (
+                        <Alert appearance="information">O resultado não é enviado à Meta Ads — WhatsApp. Só sai pela Meta Ads se houver um vínculo com este evento.</Alert>
                     ) : (
                         <References
                             data={data}

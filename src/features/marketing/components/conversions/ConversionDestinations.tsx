@@ -9,6 +9,7 @@ import { Button } from "@/components/zaturno/button"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
 import { apiErrorMessage } from "@/lib/api"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
+import { META_WEB_LABEL } from "../../conversions/destinations/meta-web/constants"
 import { META_EVENT_FACT, META_EVENT_LABELS } from "../../conversions/destinations/meta-whatsapp/constants"
 import type { ConversionDestinationDto } from "../../conversions/destinations/meta-whatsapp/types"
 import type { ConversionDetailDto } from "../../conversions/types"
@@ -17,8 +18,11 @@ import { ConversionEvidenceDialog } from "./ConversionEvidenceDialog"
 import { ConversionStatus, formatWhen, Impediments } from "./ConversionStatus"
 
 const FACTS: readonly string[] = Object.values(META_EVENT_FACT)
+const CHANNEL_LABELS: Record<ConversionDestinationDto["canal"], string> = { meta_web: META_WEB_LABEL, meta_whatsapp: "Meta Ads — WhatsApp" }
+const EVENT_LABELS: Partial<Record<string, string>> = META_EVENT_LABELS
+const PIXEL_KEY = { presente: "Identificador comum com o Pixel disponível. Só a Meta confirma que juntou os dois registros.", ausente: "O Pixel do site não recebeu o identificador deste envio." } as const
 
-/** Situação da conversão em cada vínculo da Meta (ZC-100) e o que a pessoa pode fazer a respeito. */
+/** Situação da conversão em cada vínculo da Meta (ZC-99, ZC-100) e o que a pessoa pode fazer a respeito. */
 export function ConversionDestinations({ leadId, conversion }: { leadId: string; conversion: ConversionDetailDto }) {
     const { can } = usePermissions()
     const reprocess = useReprocessMeta(leadId, conversion.id)
@@ -27,7 +31,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     const [answer, setAnswer] = useState<{ deliveryId: string; tentativa: string; recebido: boolean } | null>(null)
     const canManage = can("marketing.manage_sends")
     const { destinos } = conversion
-    const canProve = canManage && destinos.length > 0 && FACTS.includes(conversion.acontecimento)
+    const canProve = canManage && conversion.acontecimento !== "submissao_site" && destinos.some((item) => item.canal === "meta_web" || FACTS.includes(conversion.acontecimento))
     if (destinos.length === 0) return null
 
     const retry = (id: string) =>
@@ -36,11 +40,11 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
         <section className="space-y-2" aria-labelledby="conversao-destinos">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 id="conversao-destinos" className="text-xs font-semibold text-muted-foreground">
-                    Meta Ads — WhatsApp
+                    Envios à Meta
                 </h3>
                 {canProve && (
                     <Button type="button" size="sm" onClick={() => setProving(true)}>
-                        Comprovar canal
+                        {FACTS.includes(conversion.acontecimento) ? "Comprovar canal" : "Informar canal"}
                     </Button>
                 )}
             </div>
@@ -94,7 +98,7 @@ function Destination({ item }: { item: ConversionDestinationDto }) {
         <>
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0 text-sm font-medium wrap-anywhere">
-                    {item.conexaoNome} <span className="text-xs font-normal text-muted-foreground">· {META_EVENT_LABELS[item.eventoMeta]}</span>
+                    {item.conexaoNome} <span className="text-xs font-normal text-muted-foreground">· {CHANNEL_LABELS[item.canal]} · {(item.canal === "meta_whatsapp" && EVENT_LABELS[item.eventoMeta]) || item.eventoMeta}</span>
                 </p>
                 <ConversionStatus status={item.situacao} />
             </div>
@@ -106,6 +110,8 @@ function Destination({ item }: { item: ConversionDestinationDto }) {
                 </p>
             ))}
             {item.motivo && <p className="text-xs text-muted-foreground">{item.motivo}</p>}
+            {item.chavePixel && <p className="text-xs text-muted-foreground">{PIXEL_KEY[item.chavePixel]}</p>}
+            {item.proximaTentativaEm && <p className="text-xs text-muted-foreground">Próxima tentativa a partir de {formatWhen(item.proximaTentativaEm)}</p>}
             {item.transmitidaEm && <p className="text-xs text-muted-foreground">Enviado em {formatWhen(item.transmitidaEm)}</p>}
         </>
     )
