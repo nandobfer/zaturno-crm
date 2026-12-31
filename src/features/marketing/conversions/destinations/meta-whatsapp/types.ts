@@ -63,6 +63,10 @@ export interface ConversionDestinationDto {
     transmitidaEm: string | null
     tentativas: number
     podeReprocessar: boolean
+    /** Tentativa incerta à espera de conferência; volta em `resolve`. */
+    conferencia: string | null
+    /** Envio de uma versão anterior do resultado, mostrado porque ainda impede o atual. */
+    versaoAnterior: boolean
 }
 
 export interface ConversionEvidenceDto {

@@ -21,7 +21,7 @@ const EVENT_OPTIONS = META_EVENTS.map((value) => ({ value, label: META_EVENT_LAB
 
 export function MetaTestDialog({ connection, onClose }: { connection: MetaConnectionDto; onClose: () => void }) {
     const test = useTestMeta()
-    const form = useForm<ConnectionTestInput>({ resolver: zodResolver(connectionTestSchema), mode: "onChange", defaultValues: { codigoTeste: "", eventoMeta: "QualifiedLead" } })
+    const form = useForm<ConnectionTestInput>({ resolver: zodResolver(connectionTestSchema), mode: "onChange", defaultValues: { revisao: connection.revisao, codigoTeste: "", eventoMeta: "QualifiedLead" } })
     const { errors } = form.formState
     const submit = form.handleSubmit((values) => test.mutate({ id: connection.id, ...values }, { onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível testar.")) }))
     return (

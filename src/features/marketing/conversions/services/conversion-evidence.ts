@@ -1,7 +1,8 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
 import type { ILead } from "@/lib/db/models/Lead"
+import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionEvidence, type IMarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
@@ -23,6 +24,7 @@ import { META_EVENT_FACT } from "../destinations/meta-whatsapp/constants"
 import { wakeMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
 import type { EvidenceSaveInput } from "../destinations/meta-whatsapp/schemas"
 import type { ConversionEvidenceDto } from "../destinations/meta-whatsapp/types"
+import { provingMessage } from "../utils/proving-message"
 import { loadLeadSignals } from "./conversion-eligibility"
 import { findVisibleConversion, interactionLabel } from "./conversion-query"
 
@@ -91,7 +93,7 @@ export async function getConversionEvidence(ctx: CompanyContext, leadId: string,
     const chosen = new Types.ObjectId(conversationId)
     const interactions = (await MarketingInteraction.find({ ...eligibleInteractions(opened, chosen, now), classificacao: "anuncio_whatsapp" }).sort({ ocorridaEm: -1, _id: -1 }).lean()) as IMarketingInteraction[]
     const first = interactions.at(-1)
-    const messages = first ? ((await Message.find({ companyId, conversationId: chosen, direcao: "entrada", enviadaEm: { $gte: first.ocorridaEm } }).sort({ enviadaEm: -1, _id: -1 }).limit(MAX_MESSAGES).lean()) as IMessage[]) : []
+    const messages = first ? ((await Message.find(provingMessage(companyId, chosen, first.ocorridaEm, conversion.ocorridaEm)).sort({ enviadaEm: -1, _id: -1 }).limit(MAX_MESSAGES).lean()) as IMessage[]) : []
     return {
         editavel,
         atual,
@@ -111,9 +113,21 @@ async function resolveReferences(ctx: CompanyContext, opened: Opened, input: Evi
     if (!opened.contactId || String(conversation.contactId) !== String(opened.contactId)) throw fieldDomainError(422, "Esta conversa não é do contato da oportunidade.", "EVIDENCE_CONVERSATION", "conversationId")
     const interaction = (await MarketingInteraction.findOne({ ...eligibleInteractions(opened, conversation._id, now), _id: new Types.ObjectId(input.interactionId) }).lean()) as IMarketingInteraction | null
     if (!interaction) throw fieldDomainError(422, "Este anúncio não corresponde à oportunidade e à conversa.", "EVIDENCE_INTERACTION", "interactionId")
-    const message = await Message.exists({ _id: new Types.ObjectId(input.messageId), companyId, conversationId: conversation._id, direcao: "entrada", enviadaEm: { $gte: interaction.ocorridaEm } })
-    if (!message) throw fieldDomainError(422, "Escolha uma mensagem recebida do cliente depois do anúncio.", "EVIDENCE_MESSAGE", "messageId")
+    const message = await Message.exists({ _id: new Types.ObjectId(input.messageId), ...provingMessage(companyId, conversation._id, interaction.ocorridaEm, opened.conversion.ocorridaEm) })
+    if (!message) throw fieldDomainError(422, "Escolha uma mensagem recebida do cliente entre o anúncio e o resultado.", "EVIDENCE_MESSAGE", "messageId")
     return { contactId: opened.contactId, conversationId: conversation._id, messageId: message._id as Types.ObjectId, interactionId: interaction._id }
+}
+
+/** Relê e trava o que a comprovação guarda: uma revogação que terminou antes, ou que corre junto, vence. */
+async function holdReferences(opened: Opened, { conversationId, messageId, interactionId }: References, now: Date, session?: ClientSession): Promise<void> {
+    if (!conversationId || !messageId || !interactionId) return
+    const { companyId, ocorridaEm } = opened.conversion
+    const changed = () => new DomainError(409, "A autorização ou a origem mudou. Recarregue e tente de novo.", "EVIDENCE_CONFLICT")
+    const interaction = (await MarketingInteraction.findOne({ ...eligibleInteractions(opened, conversationId, now), _id: interactionId }, null, { session }).lean()) as IMarketingInteraction | null
+    if (!interaction) throw changed()
+    const locked = await MarketingConsent.updateOne({ _id: interaction.consentId, companyId, estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { session })
+    if (locked.matchedCount === 0) throw changed()
+    if (!(await Message.exists({ _id: messageId, ...provingMessage(companyId, conversationId, interaction.ocorridaEm, ocorridaEm) }).session(session ?? null))) throw changed()
 }
 
 export async function saveConversionEvidence(ctx: CompanyContext, leadId: string, conversionId: string, input: EvidenceSaveInput, now = new Date()): Promise<ConversionEvidenceDto> {
@@ -128,6 +142,7 @@ export async function saveConversionEvidence(ctx: CompanyContext, leadId: string
         const held = await MarketingConversion.updateOne({ _id, companyId, revisao, vigente: true }, { $set: { comprovadaEm: now } }, { session })
         if (held.matchedCount === 0) throw new DomainError(409, "A conversão mudou. Recarregue e tente de novo.", "EVIDENCE_CONFLICT")
         if (await MarketingMetaDispatch.exists({ companyId, conversionIds: _id, situacao: { $ne: "livre" } }).session(session ?? null)) throw new DomainError(409, "Este resultado já foi enviado à Meta ou aguarda conferência.", "EVIDENCE_DISPATCHED")
+        await holdReferences(opened, references, now, session)
         await MarketingConversionEvidence.updateOne(
             { companyId, conversionId: _id, revisao },
             { $set: { canal: input.canal, ...references, confirmadaPor: ctx.auth.userId, confirmadaEm: now, ocorridaEm: conversion.ocorridaEm, politicaVersao: expiry.versao, venceEm: expiry.venceEm } },

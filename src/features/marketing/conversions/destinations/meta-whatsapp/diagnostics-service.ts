@@ -5,6 +5,8 @@ import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "
 import type { CompanyContext } from "@/lib/auth/context"
 import { leadScopeFilter } from "@/features/funnel/services/lead-access"
 import { assertMarketing } from "../../../services/access"
+import { CONVERSION_PATHS, getRetentionPolicy } from "../../../services/policy-service"
+import { activeConditions } from "../../../utils/expiration"
 import type { DeliveryStatus, Impediment } from "../../constants"
 import { findConnection } from "./connection-service"
 import { guided } from "./guidance"
@@ -28,10 +30,11 @@ const BUCKET: Partial<Record<DeliveryStatus, Bucket>> = {
     incerto: "incertos",
 }
 
-async function reachable(ctx: CompanyContext, rows: readonly Counted[]): Promise<Counted[]> {
+/** Fora do prazo da jornada, o resultado some daqui mesmo antes da limpeza. */
+async function reachable(ctx: CompanyContext, rows: readonly Counted[], now: Date): Promise<Counted[]> {
     if (rows.length === 0) return []
     const companyId = new Types.ObjectId(ctx.companyId)
-    const conversions = (await MarketingConversion.find({ companyId, _id: { $in: rows.map((row) => row.conversionId) } }, "leadId").lean()) as unknown as Array<{ _id: Types.ObjectId; leadId: Types.ObjectId }>
+    const conversions = (await MarketingConversion.find({ companyId, _id: { $in: rows.map((row) => row.conversionId) }, $and: activeConditions(await getRetentionPolicy(), "retencaoJornada", CONVERSION_PATHS, now) }, "leadId").lean()) as unknown as Array<{ _id: Types.ObjectId; leadId: Types.ObjectId }>
     const leads = new Set((await Lead.distinct("_id", { $and: [await leadScopeFilter(ctx), { companyId, _id: { $in: conversions.map((item) => item.leadId) } }] })).map(String))
     const visible = new Set(conversions.filter((item) => leads.has(String(item.leadId))).map((item) => String(item._id)))
     return rows.filter((row) => visible.has(String(row.conversionId)))
@@ -46,7 +49,7 @@ export async function getDiagnostics(ctx: CompanyContext, id: string, now = new 
         { companyId: connection.companyId, conexaoId: connection._id, situacao: { $in: Object.keys(BUCKET) }, criadaEm: { $gte: new Date(now.getTime() - DAYS * DAY_MS) } },
         "conversionId situacao impedimentos transmitidaEm",
     ).lean()) as unknown as Counted[]
-    const rows = await reachable(ctx, found)
+    const rows = await reachable(ctx, found, now)
     const marcos = { total: rows.length, simulados: 0, aceitos: 0, aguardando: 0, pendentes: 0, bloqueados: 0, expirados: 0, falhas: 0, incertos: 0 }
     const counts = new Map<Impediment, number>()
     for (const row of rows) {

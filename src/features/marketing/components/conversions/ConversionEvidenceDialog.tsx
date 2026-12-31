@@ -134,7 +134,7 @@ function References({ data, conversationId, messageId, interactionId, onConversa
                             onMessage("")
                         }}
                     />
-                    <Select label="Mensagem em que o cliente confirmou" isRequired isLoading={!data} disabled={!interactionId} options={messages.map((item) => ({ value: item.id, label: `${formatWhen(item.enviadaEm)} · ${item.texto}` }))} value={messageId} onValueChange={onMessage} helperText="São as 50 mensagens mais recentes do cliente." />
+                    <Select label="Mensagem em que o cliente confirmou" isRequired isLoading={!data} disabled={!interactionId} options={messages.map((item) => ({ value: item.id, label: `${formatWhen(item.enviadaEm)} · ${item.texto}` }))} value={messageId} onValueChange={onMessage} helperText="São as 50 mensagens mais recentes do cliente até o resultado." />
                 </>
             ) : null}
         </>

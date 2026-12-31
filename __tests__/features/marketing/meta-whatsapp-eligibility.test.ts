@@ -15,9 +15,9 @@ const eligible: MetaCase = {
   valor: { total: 100, moeda: 'BRL' },
   vinculo: { modo: 'transmissao', atencao: false, whatsappNumberId: 'n1', wabaId: 'w1' },
   numero: { ativo: true, wabaId: 'w1', phoneNumberId: 'p1' },
-  comprovacao: { canal: 'whatsapp', numeroId: 'n1', canalNumero: 'meta' },
+  comprovacao: { canal: 'whatsapp', numeroId: 'n1', canalNumero: 'meta', mensagemValida: true },
   interacao: { classificacao: 'anuncio_whatsapp', corresponde: true, ocorridaEm: at(9) },
-  clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p1' },
+  clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p1', anuncio: true },
 }
 const interaction = (extra: object) => ({ interacao: { ...eligible.interacao!, ...extra } })
 
@@ -29,9 +29,9 @@ describe('matriz de elegibilidade', () => {
 
   it.each<[string, Partial<MetaCase>, string[]]>([
     ['sem comprovação', { comprovacao: null }, ['sem_comprovacao']],
-    ['compra na loja', { comprovacao: { canal: 'outro', numeroId: null, canalNumero: null } }, ['outro_canal']],
-    ['WhatsApp Web', { comprovacao: { canal: 'whatsapp', numeroId: 'n1', canalNumero: 'web' } }, ['canal_incompativel']],
-    ['conversa em outro número', { comprovacao: { canal: 'whatsapp', numeroId: 'n2', canalNumero: 'meta' } }, ['numero_divergente']],
+    ['compra na loja', { comprovacao: { canal: 'outro', numeroId: null, canalNumero: null, mensagemValida: false } }, ['outro_canal']],
+    ['WhatsApp Web', { comprovacao: { canal: 'whatsapp', numeroId: 'n1', canalNumero: 'web', mensagemValida: true } }, ['canal_incompativel']],
+    ['conversa em outro número', { comprovacao: { canal: 'whatsapp', numeroId: 'n2', canalNumero: 'meta', mensagemValida: true } }, ['numero_divergente']],
     ['interação vencida ou eliminada', { interacao: null }, ['evidencia_indisponivel']],
     ['interação de outra oportunidade', interaction({ corresponde: false }), ['interacao_divergente']],
     ['anúncio posterior ao resultado', interaction({ ocorridaEm: at(11) }), ['interacao_divergente']],
@@ -39,8 +39,10 @@ describe('matriz de elegibilidade', () => {
     ['origem que não é anúncio', interaction({ classificacao: 'desconhecida' }), ['origem_incompativel']],
     ['clique não enviado pela Meta', { clique: { estado: 'sem_clique' } }, ['clique_ausente']],
     ['evidência do clique vencida', { clique: { estado: 'indisponivel' } }, ['evidencia_indisponivel']],
-    ['clique recebido em outra conta', { clique: { estado: 'ok', wabaId: 'w2', phoneNumberId: 'p1' } }, ['conta_divergente']],
-    ['clique recebido em outro número', { clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p2' } }, ['conta_divergente']],
+    ['clique recebido em outra conta', { clique: { estado: 'ok', wabaId: 'w2', phoneNumberId: 'p1', anuncio: true } }, ['conta_divergente']],
+    ['clique recebido em outro número', { clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p2', anuncio: true } }, ['conta_divergente']],
+    ['clique sem o anúncio que o gerou', { clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p1', anuncio: false } }, ['anunciante_nao_comprovado']],
+    ['mensagem fora do intervalo ou apagada', { comprovacao: { ...eligible.comprovacao!, mensagemValida: false } }, ['mensagem_divergente']],
     ['número desativado', { numero: { ...eligible.numero!, ativo: false } }, ['numero_indisponivel']],
     ['número removido', { numero: null }, ['numero_indisponivel']],
     ['compra sem valor', { valor: null }, ['valor_ausente']],

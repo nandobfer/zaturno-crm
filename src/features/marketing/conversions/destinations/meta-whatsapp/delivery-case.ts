@@ -6,11 +6,13 @@ import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import type { IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingConversionEvidence, type IMarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingMetaWhatsAppConnection, type IMarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
+import { Message } from "@/lib/db/models/Message"
 import { findSendingNumber } from "@/features/whatsapp/numbers/directory"
 import { CONVERSION_PATHS } from "../../../services/policy-service"
 import { activeConditions } from "../../../utils/expiration"
 import type { DeliverySnapshot, DestinationCapabilities, DestinationRef } from "../../destination-contract"
 import { envelopeOf, evaluateForDestination, type DeliveryContext, type DeliveryEvaluation } from "../../services/delivery-request"
+import { provingMessage } from "../../utils/proving-message"
 import { META_WHATSAPP_CHANNEL, META_WINDOW_DAYS, type MetaEvent } from "./constants"
 import { assessMetaCase } from "./eligibility"
 import { mappedEvent } from "./mapping"
@@ -69,6 +71,9 @@ export async function loadDeliveryCase(target: CaseTarget, context: DeliveryCont
     const conversation = await conversationOf(companyId, evidence?.conversationId ?? null, session)
     const numberId = conversation?.whatsappNumberId ?? null
     const resolved = evidence && lead && conversation ? await resolveInteraction(evidence, lead, evaluation.signals.contactId, numberId, policy, now, session) : null
+    const messageId = evidence?.messageId
+    const interacao = resolved?.interacao
+    const mensagemValida = Boolean(messageId && interacao && evidence?.conversationId && (await Message.exists({ _id: messageId, ...provingMessage(companyId, evidence.conversationId, interacao.ocorridaEm, conversion.ocorridaEm) }).session(session ?? null)))
     const [linked, proven] = await Promise.all([
         connection ? findSendingNumber(String(companyId), String(connection.whatsappNumberId)) : null,
         numberId ? findSendingNumber(String(companyId), String(numberId), { includeRemoved: true }) : null,
@@ -81,7 +86,7 @@ export async function loadDeliveryCase(target: CaseTarget, context: DeliveryCont
         valor: conversion.valor === null ? null : { total: conversion.valor, moeda: conversion.moeda ?? "" },
         vinculo: connection ? { modo: connection.modo, atencao: Boolean(connection.atencao), whatsappNumberId: String(connection.whatsappNumberId), wabaId: connection.wabaId } : null,
         numero: doc ? { ativo: linked!.ativo, wabaId: doc.wabaId, phoneNumberId: doc.phoneNumberId } : null,
-        comprovacao: evidence ? { canal: evidence.canal, numeroId: numberId ? String(numberId) : null, canalNumero: proven?.canal ?? null } : null,
+        comprovacao: evidence ? { canal: evidence.canal, numeroId: numberId ? String(numberId) : null, canalNumero: proven?.canal ?? null, mensagemValida } : null,
         interacao: resolved?.interacao ?? null,
         clique: resolved?.clique ?? { estado: "indisponivel" },
     })

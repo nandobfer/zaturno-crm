@@ -49,19 +49,37 @@ async function call(path: string, token: string, init: { method: "GET" | "POST";
 
 export const metaGet = (path: string, token: string) => call(path, token, { method: "GET" })
 
-/** Procura um id numa lista paginada da Graph. */
+/** Resposta 2xx fora do formato esperado: não prova nada, nem a presença nem a ausência. */
+export const INVALID_RESPONSE: Extract<MetaResponse, { ok: false }> = { ok: false, falha: "ambiguo", esperarMs: null }
+
+/** Ids de uma lista da Graph; `null` = não é uma lista válida. */
+export function listIds(data: Record<string, unknown>): string[] | null {
+    if (!Array.isArray(data.data)) return null
+    const ids = (data.data as Array<{ id?: unknown } | null>).map((item) => item?.id)
+    return ids.every((id) => (typeof id === "string" && id !== "") || typeof id === "number") ? ids.map(String) : null
+}
+
+/** Procura um id numa lista paginada da Graph. Só uma busca válida e concluída comprova a ausência. */
 export async function metaListHas(path: string, token: string, id: string): Promise<{ ok: true; found: boolean } | Extract<MetaResponse, { ok: false }>> {
     let after: string | null = null
+    let seen = 0
     for (let page = 0; page < MAX_PAGES; page += 1) {
         const response = await metaGet(`${path}?fields=id&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`, token)
         if (!response.ok) return response
-        const items = Array.isArray(response.data.data) ? (response.data.data as Array<{ id?: unknown }>) : []
-        if (items.some((item) => String(item.id) === id)) return { ok: true, found: true }
-        const paging = response.data.paging as { next?: unknown; cursors?: { after?: unknown } } | undefined
-        if (!paging?.next || typeof paging.cursors?.after !== "string") break
-        after = paging.cursors.after
+        const ids = listIds(response.data)
+        if (!ids) return INVALID_RESPONSE
+        if (ids.includes(id)) return { ok: true, found: true }
+        seen += ids.length
+        const paging = response.data.paging as { next?: unknown; cursors?: { after?: unknown } } | null | undefined
+        if (!paging?.next) {
+            const total = (response.data.summary as { total_count?: unknown } | null | undefined)?.total_count
+            return typeof total === "number" && total > seen ? INVALID_RESPONSE : { ok: true, found: false }
+        }
+        const next = paging.cursors?.after
+        if (typeof next !== "string" || !next || next === after) return INVALID_RESPONSE
+        after = next
     }
-    return { ok: true, found: false }
+    return INVALID_RESPONSE
 }
 
 export const sendMetaEvent = (datasetId: string, token: string, event: MetaConversionEvent, testCode?: string) =>

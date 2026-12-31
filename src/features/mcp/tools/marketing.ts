@@ -242,7 +242,7 @@ const metaWhatsAppTools: McpToolDef[] = [
     routeTool({
         name: "marketing_meta_whatsapp_testar",
         title: "Enviar evento de teste à Meta",
-        description: "Envia um evento de teste com clique fictício. O codigoTeste vem da aba Testar eventos do Gerenciador de Eventos: peça à pessoa, nunca invente. Exige acesso a todas as filiais.",
+        description: "Envia um evento de teste com clique fictício. Envie a revisao lida. O codigoTeste vem da aba Testar eventos do Gerenciador de Eventos: peça à pessoa, nunca invente. Exige acesso a todas as filiais.",
         dominio: "marketing",
         risco: "destructive",
         permissoes: ["marketing.manage_sends"],

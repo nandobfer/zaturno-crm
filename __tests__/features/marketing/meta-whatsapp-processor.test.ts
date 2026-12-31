@@ -3,11 +3,17 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), begin: vi.fn(), settle: vi.fn(), send: vi.fn(), finish: vi.fn(), updateHeld: vi.fn(), readHeld: vi.fn(), registerFailure: vi.fn(), attempt: vi.fn(),
-  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), stale: [] as unknown[], calls: [] as string[],
+  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[],
 }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: () => 'token' }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); return result } }))
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateOne: mocks.consent } }))
+vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn() }) }))
+vi.mock('@/lib/analytics/metrics', () => ({ observeMetaAttempt: mocks.attempts, observeMetaBlocks: vi.fn(), observeMetaFact: mocks.fact, observeMetaHttp: vi.fn() }))
+vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: mocks.settings } }))
+vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { updateOne: mocks.counted } }))
+vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: mocks.policy }))
+vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: mocks.availability }))
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { updateOne: mocks.delivery, findOne: () => ({ lean: async () => delivery }) } }))
 vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: { find: () => ({ limit: () => ({ lean: async () => mocks.stale }) }) } }))
 vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { updateOne: mocks.connection } }))
@@ -15,7 +21,7 @@ vi.mock('@/features/marketing/conversions/services/meta-dispatch', () => ({ begi
 vi.mock('@/features/marketing/conversions/services/conversion-simulator', () => ({ recordAttempt: mocks.attempt }))
 vi.mock('@/features/marketing/conversions/services/delivery-request', () => ({ executionOf: async () => ({}) }))
 vi.mock('@/features/marketing/conversions/services/queue', () => ({ finish: mocks.finish, updateHeld: mocks.updateHeld, readHeld: mocks.readHeld, registerFailure: mocks.registerFailure, LostReservation: class extends Error {} }))
-vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ sendMetaEvent: mocks.send }))
+vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ sendMetaEvent: mocks.send, metaGet: mocks.get }))
 vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/delivery-case', async () => ({
   META_CAPABILITIES: { prazoDias: 7, sinaisMinimos: [], ajustes: ['nenhum'] },
   metaDestination: (connection: { _id: unknown; datasetId: string }, eventoMeta: string) => ({ canal: 'meta_whatsapp', conexaoId: String(connection._id), contaId: connection.datasetId, acaoId: eventoMeta }),
@@ -28,14 +34,14 @@ import { markInterruptedDispatches, processMetaDelivery } from '@/features/marke
 /** Processamento de um envio (ZC-100): intenção gravada antes da chamada, revalidação e resultado nunca repetido às cegas. */
 
 const companyId = new Types.ObjectId()
-const connection = { _id: new Types.ObjectId(), datasetId: '777777', wabaId: 'w1', revisao: 3, credencial: {} }
+const connection = { _id: new Types.ObjectId(), datasetId: '777777', wabaId: 'w1', contaAnuncios: '55555', revisao: 3, credencial: {} }
 const LIMIT = new Date('2027-01-06T00:00:00Z')
 const delivery = {
   _id: new Types.ObjectId(), companyId, conversionId: new Types.ObjectId(), revisao: 1, conexaoId: connection._id, eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'pendente', marketing: { tentativas: 0 },
   destino: destinationKey({ canal: 'meta_whatsapp', conexaoId: String(connection._id), contaId: '777777', acaoId: 'Purchase' }),
 }
 const caseOf = (impedimentos: string[] = [], extra: object = {}) => ({
-  conversion: { ocorridaEm: new Date('2026-12-30T00:00:00Z') }, lead: { _id: 'l1' }, connection, evidence: {}, resolved: { ctwaClid: 'Clique==' },
+  conversion: { ocorridaEm: new Date('2026-12-30T00:00:00Z') }, lead: { _id: 'l1' }, connection, evidence: {}, resolved: { ctwaClid: 'Clique==', anuncioId: '900' },
   evaluation: { signals: { origemPendente: false }, autorizacoes: [{ _id: 'c1' }, { _id: 'c2' }] },
   snapshot: { envelope: { evento: { acontecimento: 'venda' }, momento: { ocorridaEm: new Date('2026-12-30T00:00:00Z') }, valor: { total: 10, moeda: 'BRL' } }, avaliacao: { impedimentos, elegivel: impedimentos.length === 0, prazo: { limiteEm: LIMIT, expirado: false } } },
   ...extra,
@@ -53,6 +59,9 @@ beforeEach(() => {
   mocks.settle.mockResolvedValue(true)
   mocks.consent.mockResolvedValue({ matchedCount: 1 })
   mocks.connection.mockResolvedValue({ matchedCount: 1 })
+  mocks.settings.mockResolvedValue({ matchedCount: 1 })
+  mocks.counted.mockResolvedValue({ matchedCount: 1 })
+  mocks.get.mockResolvedValue({ ok: true, data: { id: '900', account_id: '55555' } })
   mocks.registerFailure.mockResolvedValue({ definitiva: false })
   mocks.send.mockImplementation(async () => { mocks.calls.push('meta'); return { ok: true, data: { events_received: 1 } } })
 })
@@ -83,6 +92,27 @@ describe('envio', () => {
     expect(mocks.send).not.toHaveBeenCalled()
     expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre', 'livre'])
     expect(saved()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['vinculo_atencao'] })
+  })
+
+  it('compartilhamento desligado: antes da intenção ela não é gravada; depois dela, a checagem final relê e não chama', async () => {
+    mocks.settings.mockResolvedValueOnce({ matchedCount: 0 })
+    await expect(run()).rejects.toThrow(/Compartilhamento/)
+    expect(mocks.settings.mock.calls[0]![0]).toEqual({ companyId, ativo: true, finalidades: 'compartilhamento' })
+    const [availability, policy] = [{ finalidades: ['atribuicao'] }, { versao: 9 }]
+    mocks.availability.mockResolvedValue(availability)
+    mocks.policy.mockResolvedValue(policy)
+    mocks.load.mockImplementation(async (_target: unknown, context: { availability: unknown; policy: unknown }) => caseOf(context.availability === availability && context.policy === policy ? ['compartilhamento_desabilitado'] : []))
+    await run()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(saved()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['compartilhamento_desabilitado'] })
+  })
+
+  it('anúncio de outra conta não é enviado, mesmo com número e conta do WhatsApp iguais', async () => {
+    mocks.get.mockResolvedValue({ ok: true, data: { id: '900', account_id: '66666' } })
+    await run()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.settle.mock.calls[0]![2]).toBe('livre')
+    expect(saved()).toMatchObject({ situacao: 'bloqueado', impedimentos: ['anunciante_divergente'] })
   })
 
   it('erro antes da chamada libera a reserva e volta para a fila', async () => {
@@ -122,6 +152,31 @@ describe('sem envio', () => {
     expect(mocks.finish.mock.calls[0]![3].$set).toMatchObject({ situacao: 'substituido' })
     mocks.load.mockResolvedValueOnce(caseOf([], { evaluation: { signals: { origemPendente: true }, autorizacoes: [] } }))
     expect(await run()).toMatchObject({ passo: 'adiado' })
+  })
+})
+
+describe('telemetria', () => {
+  it('bloqueio reprocessado e outro vínculo contam um fato só, com todas as tentativas', async () => {
+    let counted = false
+    mocks.counted.mockImplementation(async () => { const matchedCount = counted ? 0 : 1; counted = true; return { matchedCount } })
+    mocks.load.mockResolvedValueOnce(caseOf(['outro_canal'])).mockResolvedValueOnce(caseOf(['outro_canal']))
+    await run()
+    await run()
+    await run()
+    await run({ ...delivery, _id: new Types.ObjectId() })
+    expect(mocks.fact).toHaveBeenCalledTimes(1)
+    expect(mocks.attempts.mock.calls.map((call) => call[1])).toEqual(['bloqueado', 'bloqueado', 'aceito', 'aceito'])
+    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, metaContadaEm: null })
+  })
+
+  it('espera, simulação e falha da contagem não contam nem interrompem', async () => {
+    mocks.load.mockResolvedValueOnce(caseOf(['sem_comprovacao']))
+    await run()
+    await run({ ...delivery, modo: 'simulacao' })
+    expect(mocks.counted).not.toHaveBeenCalled()
+    mocks.counted.mockRejectedValue(new Error('banco'))
+    expect(await run()).toMatchObject({ passo: 'feito' })
+    expect(mocks.fact).not.toHaveBeenCalled()
   })
 })
 

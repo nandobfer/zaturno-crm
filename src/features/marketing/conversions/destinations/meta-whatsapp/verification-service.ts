@@ -5,9 +5,9 @@ import { MarketingMetaWhatsAppConnection, type IMarketingMetaWhatsAppConnection,
 import { observeMetaAttempt, observeMetaHttp } from "@/lib/analytics/metrics"
 import { findSendingNumber } from "@/features/whatsapp/numbers/directory"
 import { assertCanConfigureMarketing, assertCanManageSends } from "../../../services/access"
-import { findConnection, saveConnection, settleConnection } from "./connection-service"
+import { assertRevision, findConnection, saveConnection, settleConnection } from "./connection-service"
 import { META_REQUIRED_PERMISSIONS, type AttentionCode, type CheckKey, type CheckResult } from "./constants"
-import { metaGet, metaListHas, sendMetaEvent, type MetaResponse } from "./graph-client"
+import { INVALID_RESPONSE, listIds, metaGet, metaListHas, sendMetaEvent, type MetaResponse } from "./graph-client"
 import { interpretSend } from "./outcome"
 import type { MetaConversionEvent } from "./payload"
 import type { ConnectionTestInput } from "./schemas"
@@ -34,10 +34,11 @@ function openCredential(connection: IMarketingMetaWhatsAppConnection): string {
     }
 }
 
-function datasetIds(data: Record<string, unknown>): string[] {
-    const items = Array.isArray(data.data) ? (data.data as Array<{ id?: unknown }>) : [data as { id?: unknown }]
-    return items.flatMap((item) => (item.id ? [String(item.id)] : []))
-}
+/**
+ * Leitura do guia "Conversions API for Business Messaging" (v27.0): `GET /{waba}/dataset` recupera o conjunto de dados e
+ * devolve o id. O `POST` no mesmo endereço criaria um conjunto de dados e nunca é usado.
+ */
+const datasetIds = (data: Record<string, unknown>): string[] | null => (data.id ? [String(data.id)] : listIds(data))
 
 export async function checkAssets(assets: { wabaId: string; phoneNumberId: string; datasetId: string; contaAnuncios: string }, token: string): Promise<{ itens: Checks; credencialInvalida: boolean }> {
     const { wabaId, phoneNumberId, datasetId, contaAnuncios } = assets
@@ -49,13 +50,16 @@ export async function checkAssets(assets: { wabaId: string; phoneNumberId: strin
         metaListHas(`act_${contaAnuncios}/adspixels`, token, datasetId),
     ])
     const failures = [permissions, dataset, linked, number, account].flatMap((item) => (item.ok ? [] : [denied(item)]))
+    const linkedIds = linked.ok ? datasetIds(linked.data) : null
+    // 2xx fora do formato não comprova nem desmente: a verificação anterior continua valendo.
+    if ((permissions.ok && !Array.isArray(permissions.data.data)) || (dataset.ok && !dataset.data.id) || (linked.ok && !linkedIds)) denied(INVALID_RESPONSE)
     const found = (value: boolean): CheckResult => (value ? "ok" : "divergente")
     const rows = permissions.ok && Array.isArray(permissions.data.data) ? (permissions.data.data as Array<{ permission?: string; status?: string }>) : null
     const granted = (name: string) => Boolean(rows?.some((item) => item.permission === name && item.status === "granted"))
     return {
         itens: {
             numero: number.ok ? found(number.found) : "nao_comprovado",
-            conta_whatsapp: linked.ok ? found(datasetIds(linked.data).includes(datasetId)) : "nao_comprovado",
+            conta_whatsapp: linkedIds ? found(linkedIds.includes(datasetId)) : "nao_comprovado",
             conjunto_dados: dataset.ok && String(dataset.data.id) === datasetId ? "ok" : "nao_comprovado",
             conta_anuncios: account.ok ? found(account.found) : "nao_comprovado",
             permissoes: rows ? found(META_REQUIRED_PERMISSIONS.every(granted)) : "nao_comprovado",
@@ -98,6 +102,7 @@ const TEST_MESSAGES: Record<MetaTestDto["resultado"], string> = {
 export async function testConnection(ctx: CompanyContext, id: string, input: ConnectionTestInput): Promise<MetaTestDto> {
     await assertCanManageSends(ctx)
     const connection = await findConnection(ctx.companyId, id)
+    assertRevision(connection, input.revisao)
     if (!connection.verificacao?.aprovada || connection.atencao) throw new DomainError(422, "Verifique o vínculo com a Meta antes de testar.", "META_CONNECTION_PENDING")
     const event: MetaConversionEvent = {
         event_name: input.eventoMeta,
@@ -113,8 +118,9 @@ export async function testConnection(ctx: CompanyContext, id: string, input: Con
     observeMetaHttp(resultado === "recebido" ? "aceito" : resultado === "sem_confirmacao" ? "incerto" : "falha")
     observeMetaAttempt("validacao_externa", resultado === "recebido" ? "validado" : resultado === "sem_confirmacao" ? "incerto" : "falha")
     const ultimoTeste = { em: new Date(), resultado } as const
-    // Não muda a revisão: um teste não interfere no que está sendo enviado.
-    await MarketingMetaWhatsAppConnection.updateOne({ _id: connection._id, companyId: connection.companyId }, { $set: { ultimoTeste } })
+    // Não muda a revisão: um teste não interfere no que está sendo enviado. Só vale para o destino testado.
+    const saved = await MarketingMetaWhatsAppConnection.updateOne({ _id: connection._id, companyId: connection.companyId, revisao: connection.revisao }, { $set: { ultimoTeste } })
+    if (saved.matchedCount === 0) throw new DomainError(409, "O vínculo mudou durante o teste. O resultado não foi guardado; teste de novo.", "META_CONNECTION_CONFLICT")
     const conexao = await settleConnection(ctx, connection, { ...connection, ultimoTeste }, "teste")
     return { resultado, mensagem: TEST_MESSAGES[resultado], conexao }
 }

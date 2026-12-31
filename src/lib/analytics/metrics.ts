@@ -208,6 +208,7 @@ export function observeDuplicatedFact(): void {
 const BLOCK_OF: Record<string, MetaBlock> = {
     sem_comprovacao: "comprovacao",
     outro_canal: "comprovacao",
+    mensagem_divergente: "comprovacao",
     contato_nao_identificado: "autorizacao",
     atribuicao_ausente: "autorizacao",
     compartilhamento_ausente: "autorizacao",
@@ -217,6 +218,8 @@ const BLOCK_OF: Record<string, MetaBlock> = {
     vinculo_inconclusivo: "vinculo",
     conta_divergente: "vinculo",
     numero_divergente: "vinculo",
+    anunciante_nao_comprovado: "vinculo",
+    anunciante_divergente: "vinculo",
     numero_indisponivel: "vinculo",
     canal_incompativel: "origem",
     origem_incompativel: "origem",

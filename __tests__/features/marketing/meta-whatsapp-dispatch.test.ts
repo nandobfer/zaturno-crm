@@ -52,8 +52,8 @@ describe('reserva do envio', () => {
   it('só o dono do token conclui, e só o incerto é conferido', async () => {
     await settleDispatch(companyId, 't1', 'aceita', now)
     expect(mocks.updateOne.mock.calls[0]![0]).toEqual({ companyId, token: 't1', situacao: { $in: ['transmitindo', 'incerta'] } })
-    await resolveUncertain(companyId, sale, false, now)
-    expect(mocks.updateOne.mock.calls[1]![0]).toMatchObject({ situacao: 'incerta' })
+    await resolveUncertain(companyId, sale, 't1', false, now)
+    expect(mocks.updateOne.mock.calls[1]![0]).toEqual({ companyId, deliveryId: sale, token: 't1', situacao: 'incerta' })
     expect(mocks.updateOne.mock.calls[1]![1].$set.situacao).toBe('livre')
   })
 

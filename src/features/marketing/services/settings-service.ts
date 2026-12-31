@@ -17,7 +17,7 @@ import { getRetentionPolicy } from "./policy-service"
 
 /** Marketing da empresa (ZC-93): nasce desligado; ligar exige plano e o texto de cada finalidade habilitada. */
 
-const DEFAULTS: Omit<IMarketingSettings, "_id" | "companyId"> = { ativo: false, ativadoEm: null, finalidades: ["atribuicao"], textos: [], versao: 0, updatedBy: null, updatedAt: null }
+const DEFAULTS: Omit<IMarketingSettings, "_id" | "companyId"> = { ativo: false, ativadoEm: null, finalidades: ["atribuicao"], textos: [], versao: 0, usos: 0, updatedBy: null, updatedAt: null }
 
 export async function loadMarketingSettings(companyId: string): Promise<Omit<IMarketingSettings, "_id" | "companyId">> {
     await dbConnect()

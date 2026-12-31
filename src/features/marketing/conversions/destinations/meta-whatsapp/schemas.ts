@@ -37,8 +37,11 @@ export type ConnectionUpdateInput = z.input<typeof connectionUpdateSchema>
 export type ConnectionUpdateData = z.output<typeof connectionUpdateSchema>
 
 export const connectionRevisionSchema = z.strictObject({ revisao })
+/** `confirmacao` = prova emitida para a sessão; obrigatória na tela e dispensada nas ferramentas, que têm a própria confirmação. */
+export const connectionActivateSchema = z.strictObject({ revisao, confirmacao: z.string().max(200).optional() })
 export const connectionReconnectSchema = z.strictObject({ revisao, credencial: credentialField })
 export const connectionTestSchema = z.strictObject({
+    revisao,
     codigoTeste: z
         .string()
         .trim()
@@ -55,5 +58,5 @@ export const evidenceSaveSchema = z.discriminatedUnion("canal", [
 ])
 export type EvidenceSaveInput = z.infer<typeof evidenceSaveSchema>
 
-export const uncertainResolveSchema = z.strictObject({ recebido: z.boolean() })
+export const uncertainResolveSchema = z.strictObject({ recebido: z.boolean(), tentativa: z.string().min(1).max(100) })
 export const metaSimulateSchema = z.strictObject({ conexaoId: objectId("Escolha o vínculo").describe("Id do vínculo (marketing_meta_whatsapp_listar)") })

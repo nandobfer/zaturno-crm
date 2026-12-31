@@ -53,6 +53,8 @@ export interface IMarketingConversion {
     impedimentos: Impediment[]
     /** Última comprovação do canal (ZC-100). */
     comprovadaEm: Date | null
+    /** Primeira conclusão de uma transmissão à Meta: a telemetria conta cada resultado uma vez (ZC-100). */
+    metaContadaEm: Date | null
     politicaVersao: number
     venceEm: Date
 }
@@ -102,6 +104,7 @@ const conversionSchema = new Schema<IMarketingConversion>(
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         comprovadaEm: { type: Date, default: null },
+        metaContadaEm: { type: Date, default: null },
         politicaVersao: { type: Number, required: true },
         venceEm: { type: Date, required: true },
     },

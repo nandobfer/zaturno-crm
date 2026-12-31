@@ -200,7 +200,7 @@ const duplicated = (change: Partial<Connection>) =>
         ? new DomainError(409, "Outro vínculo já transmite por este número. Pause-o antes.", "META_NUMBER_ALREADY_ACTIVE")
         : new DomainError(409, "Já existe um vínculo com este número, conta e conjunto de dados.", "META_CONNECTION_DUPLICATED")
 
-function assertRevision(doc: Connection, revisao: number): void {
+export function assertRevision(doc: Pick<Connection, "revisao">, revisao: number): void {
     if (doc.revisao !== revisao) throw conflict()
 }
 

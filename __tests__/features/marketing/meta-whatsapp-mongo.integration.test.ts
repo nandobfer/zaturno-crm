@@ -12,14 +12,14 @@ const DAY = 86_400_000
 const BASE = Date.now() - 120 * MINUTE
 const at = (minute: number) => new Date(BASE + minute * MINUTE)
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }))
+const mocks = vi.hoisted(() => ({ send: vi.fn(), get: vi.fn() }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: (box: { valor: string }) => box.valor }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<object>()), publishCompanyEvent: vi.fn(), publishToChannels: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
-vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ sendMetaEvent: mocks.send }))
+vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ sendMetaEvent: mocks.send, metaGet: mocks.get }))
 
 import { Contact } from '@/lib/db/models/Contact'
 import { Conversation } from '@/lib/db/models/Conversation'
@@ -34,6 +34,7 @@ import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingMetaDispatch } from '@/lib/db/models/MarketingMetaDispatch'
 import { MarketingMetaWhatsAppConnection } from '@/lib/db/models/MarketingMetaWhatsAppConnection'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
+import { Message } from '@/lib/db/models/Message'
 import { WhatsAppNumber } from '@/lib/db/models/WhatsAppNumber'
 import { marketingConversionsMigration } from '@/lib/db/migrations/marketing-conversions'
 import { marketingMetaWhatsAppMigration, metaWhatsAppIndexPlan } from '@/lib/db/migrations/marketing-meta-whatsapp'
@@ -41,7 +42,8 @@ import { recordLeadEvent, type LeadEventInput } from '@/features/funnel/services
 import { wakeMetaDeliveries } from '@/features/marketing/conversions/destinations/meta-whatsapp/enqueue'
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
 import { deleteConversions } from '@/features/marketing/conversions/services/conversion-privacy'
-import { beginDispatch } from '@/features/marketing/conversions/services/meta-dispatch'
+import { loadDestinations } from '@/features/marketing/conversions/services/conversion-destinations'
+import { beginDispatch, resolveUncertain } from '@/features/marketing/conversions/services/meta-dispatch'
 
 const companyId = new Types.ObjectId()
 const id = () => new Types.ObjectId()
@@ -52,6 +54,7 @@ async function seed(modo: 'transmissao' | 'simulacao' = 'transmissao') {
   const ids = { contactId: id(), conversationId: id(), numberId: id(), leadId: id(), interactionId: id(), messageId: id(), sale: id(), column: id(), connectionId: id() }
   await Contact.collection.insertOne({ _id: ids.contactId, companyId, nome: 'Ana', celular: '41999990000', clientId: null } as never)
   await Conversation.collection.insertOne({ _id: ids.conversationId, companyId, contactId: ids.contactId, whatsappNumberId: ids.numberId } as never)
+  await Message.collection.insertOne({ _id: ids.messageId, companyId, conversationId: ids.conversationId, direcao: 'entrada', enviadaEm: at(-4) } as never)
   await WhatsAppNumber.collection.insertOne({ _id: ids.numberId, companyId, nome: 'Vendas', wabaId: 'w1', phoneNumberId: 'p1', ativo: true } as never)
   await Lead.collection.insertOne({ _id: ids.leadId, companyId, codigo: String(ids.leadId), etapa: 'lead', emAndamento: true, contactId: ids.contactId, clientId: null } as never)
   for (const finalidade of ['atribuicao', 'compartilhamento']) {
@@ -62,7 +65,7 @@ async function seed(modo: 'transmissao' | 'simulacao' = 'transmissao') {
     _id: ids.interactionId, companyId, leadId: ids.leadId, contactId: ids.contactId, conversationId: ids.conversationId, whatsappNumberId: ids.numberId, classificacao: 'anuncio_whatsapp', natureza: 'aquisicao', ocorridaEm: at(-5), bloqueadaEm: null, ...terms,
     autorizacao: { manifestadaEm: at(-10), validaAte: new Date(BASE + 300 * DAY), politicaVersao: 0 },
   } as never)
-  await MarketingEvidence.collection.insertOne({ _id: id(), companyId, interactionId: ids.interactionId, recebidaEm: at(-5), ...terms, dados: { valor: JSON.stringify({ ctwaClid: 'Clique==', wabaId: 'w1', phoneNumberId: 'p1' }) } } as never)
+  await MarketingEvidence.collection.insertOne({ _id: id(), companyId, interactionId: ids.interactionId, recebidaEm: at(-5), ...terms, dados: { valor: JSON.stringify({ ctwaClid: 'Clique==', sourceId: '900', wabaId: 'w1', phoneNumberId: 'p1' }) } } as never)
   await MarketingEventVersion.create({ companyId, definitionId: ids.sale, versao: 1, nome: 'Venda', acontecimento: 'venda', referencia: null, ativo: true, inicio: at(0), fim: null, autor: 'a' })
   await MarketingEventVersion.create({ companyId, definitionId: ids.column, versao: 1, nome: 'Qualificado', acontecimento: 'entrada_coluna', referencia: 'qualificado', ativo: true, inicio: at(0), fim: null, autor: 'a' })
   await MarketingMetaWhatsAppConnection.collection.insertOne({
@@ -104,6 +107,7 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     await MarketingSettings.create({ companyId, ativo: true, ativadoEm: at(-60), finalidades: ['atribuicao', 'compartilhamento'], textos: [], versao: 1 })
     mocks.send.mockReset()
     mocks.send.mockResolvedValue({ ok: true, data: { events_received: 1 } })
+    mocks.get.mockResolvedValue({ ok: true, data: { id: '900', account_id: '55555' } })
   })
 
   it('a migração cria os índices e repete sem erro', async () => {
@@ -145,6 +149,40 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     await runConversionsRoutine(later(5))
     expect(mocks.send).toHaveBeenCalledTimes(1)
     expect((await meta()).at(-1)).toMatchObject({ revisao: 3, situacao: 'bloqueado', impedimentos: ['revisao_transmitida'] })
+  })
+
+  it('desligar o compartilhamento com a intenção gravada impede a chamada', async () => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    await prove(seeded)
+    // A leitura do anúncio é a última etapa antes da checagem final: a mudança entra enquanto ela corre.
+    mocks.get.mockImplementation(async () => {
+      await MarketingSettings.updateOne({ companyId }, { $set: { finalidades: ['atribuicao'] } })
+      return { ok: true, data: { id: '900', account_id: '55555' } }
+    })
+    await runConversionsRoutine(later(5))
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect((await meta())[0]!.impedimentos).toContain('compartilhamento_desabilitado')
+    expect(await MarketingMetaDispatch.findOne({ companyId }).lean()).toMatchObject({ situacao: 'livre' })
+  })
+
+  it('envio incerto de uma venda corrigida: conferir a tentativa certa libera a versão atual', async () => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    await prove(seeded)
+    mocks.send.mockResolvedValueOnce({ ok: false, falha: 'ambiguo', esperarMs: null })
+    await runConversionsRoutine(later(5))
+    const uncertain = await MarketingMetaDispatch.findOne({ companyId }).lean()
+    expect(uncertain).toMatchObject({ situacao: 'incerta' })
+    await event(seeded, 2, { tipo: 'reabertura', de: 'convertido', para: 'lead' })
+    await event(seeded, 3, sale(250))
+    const [conversion] = await MarketingConversion.find({ companyId, vigente: true }).lean()
+    const [destination] = (await loadDestinations([conversion!])).get(String(conversion!._id)) ?? []
+    expect(destination).toMatchObject({ conferencia: uncertain!.token, versaoAnterior: true })
+    expect(await resolveUncertain(companyId, uncertain!.deliveryId, 'outra', false, new Date())).toBe(false)
+    expect(await resolveUncertain(companyId, uncertain!.deliveryId, uncertain!.token, false, new Date())).toBe(true)
   })
 
   it('duas rotas Meta disputando o mesmo fato: só uma reserva', async () => {

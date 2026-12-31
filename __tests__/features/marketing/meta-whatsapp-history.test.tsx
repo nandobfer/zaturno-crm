@@ -18,7 +18,7 @@ vi.mock('@/features/marketing/hooks/useMetaDeliveries', () => ({
 import { ConversionDestinations } from '@/features/marketing/components/conversions/ConversionDestinations'
 
 const destination = (extra: object = {}) => ({
-  id: 'd1', conexaoId: 'c1', conexaoNome: 'Matriz', eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'aguardando', motivo: null, transmitidaEm: null, tentativas: 0, podeReprocessar: false,
+  id: 'd1', conexaoId: 'c1', conexaoNome: 'Matriz', eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'aguardando', motivo: null, transmitidaEm: null, tentativas: 0, podeReprocessar: false, conferencia: null, versaoAnterior: false,
   impedimentos: [{ codigo: 'sem_comprovacao', texto: 'Falta comprovar o canal.', orientacao: 'Informe em qual mensagem o cliente confirmou o resultado.' }], ...extra,
 })
 const show = (...destinos: object[]) => render(<ConversionDestinations leadId="l1" conversion={{ id: 'v1', acontecimento: 'venda', destinos } as never} />)
@@ -57,18 +57,24 @@ describe('destinos da conversão', () => {
   })
 
   it('liberar novo envio de um resultado incerto exige confirmar', async () => {
-    show(destination({ situacao: 'incerto', impedimentos: [] }))
+    show(destination({ situacao: 'incerto', impedimentos: [], conferencia: 't1' }))
     fireEvent.click(button('Não recebeu')!)
     expect(mocks.resolve).not.toHaveBeenCalled()
     const dialog = within(await screen.findByRole('alertdialog'))
     expect(dialog.getByText(/A Meta não descarta repetidos/)).toBeTruthy()
     fireEvent.click(dialog.getByRole('button', { name: 'Liberar novo envio' }))
-    await waitFor(() => expect(mocks.resolve).toHaveBeenCalledWith({ deliveryId: 'd1', recebido: false }))
+    await waitFor(() => expect(mocks.resolve).toHaveBeenCalledWith({ deliveryId: 'd1', tentativa: 't1', recebido: false }))
+  })
+
+  it('envio incerto de uma versão anterior continua à mão para conferir', () => {
+    show(destination({ situacao: 'substituido', impedimentos: [], conferencia: 't1', versaoAnterior: true }), destination({ id: 'd2', situacao: 'bloqueado' }))
+    expect(screen.getByText(/versão anterior deste resultado/)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'A Meta recebeu' })).toHaveLength(1)
   })
 
   it('quem só consulta não comprova nem confere', () => {
     mocks.denied = ['marketing.manage_sends']
-    show(destination({ situacao: 'incerto' }), destination({ id: 'd2', situacao: 'falha', podeReprocessar: true }))
+    show(destination({ situacao: 'incerto', conferencia: 't1' }), destination({ id: 'd2', situacao: 'falha', podeReprocessar: true }))
     expect(['Comprovar canal', 'A Meta recebeu', 'Não recebeu', 'Reprocessar'].map(button)).toEqual([null, null, null, null])
   })
 })

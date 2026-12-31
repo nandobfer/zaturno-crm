@@ -24,7 +24,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     const reprocess = useReprocessMeta(leadId, conversion.id)
     const resolve = useResolveMeta(leadId, conversion.id)
     const [proving, setProving] = useState(false)
-    const [answer, setAnswer] = useState<{ deliveryId: string; recebido: boolean } | null>(null)
+    const [answer, setAnswer] = useState<{ deliveryId: string; tentativa: string; recebido: boolean } | null>(null)
     const canManage = can("marketing.manage_sends")
     const { destinos } = conversion
     const canProve = canManage && destinos.length > 0 && FACTS.includes(conversion.acontecimento)
@@ -54,12 +54,12 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
                                     Reprocessar
                                 </Button>
                             )}
-                            {canManage && item.situacao === "incerto" && (
+                            {canManage && item.conferencia && (
                                 <div className="flex flex-wrap gap-2">
-                                    <Button type="button" size="sm" onClick={() => setAnswer({ deliveryId: item.id, recebido: true })}>
+                                    <Button type="button" size="sm" onClick={() => setAnswer({ deliveryId: item.id, tentativa: item.conferencia!, recebido: true })}>
                                         A Meta recebeu
                                     </Button>
-                                    <Button type="button" size="sm" onClick={() => setAnswer({ deliveryId: item.id, recebido: false })}>
+                                    <Button type="button" size="sm" onClick={() => setAnswer({ deliveryId: item.id, tentativa: item.conferencia!, recebido: false })}>
                                         Não recebeu
                                     </Button>
                                 </div>
@@ -76,6 +76,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
                 description={answer?.recebido ? "O envio é encerrado e não será repetido." : "O resultado volta para a fila e pode ser enviado de novo. A Meta não descarta repetidos: confirme só depois de conferir no Gerenciador de Eventos."}
                 confirmLabel={answer?.recebido ? "Confirmar recebimento" : "Liberar novo envio"}
                 appearance={answer?.recebido ? "primary" : "danger"}
+                errorMessage="Não foi possível registrar. Feche e confira a situação atual do envio."
                 onConfirm={async () => {
                     if (!answer) return
                     await resolve.mutateAsync(answer)
@@ -97,6 +98,7 @@ function Destination({ item }: { item: ConversionDestinationDto }) {
                 </p>
                 <ConversionStatus status={item.situacao} />
             </div>
+            {item.versaoAnterior && <p className="text-xs text-muted-foreground">Envio de uma versão anterior deste resultado. Confira na Meta para liberar o atual.</p>}
             <Impediments items={item.impedimentos} />
             {guidance.map((text) => (
                 <p key={text} className="text-xs">

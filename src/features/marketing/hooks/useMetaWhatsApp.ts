@@ -61,6 +61,11 @@ type Revision = { id: string; revisao: number }
 export const useCreateMetaConnection = () => useConnectionMutation<ConnectionCreateData, MetaConnectionDto>((path, input) => api.post(path, input))
 export const useUpdateMetaConnection = () => useConnectionMutation<ConnectionUpdateData & { id: string }, MetaConnectionDto>((path, { id, ...input }) => api.put(`${path}/${id}`, input))
 export const useReconnectMeta = () => useConnectionMutation<Revision & { credencial: string }, MetaConnectionDto>((path, { id, ...input }) => api.post(`${path}/${id}/reconnect`, input))
-export const useVerifyMeta = () => useConnectionMutation<string, MetaConnectionDto>((path, id) => api.post(`${path}/${id}/verify`))
+export const useVerifyMeta = () => useConnectionMutation<string, MetaConnectionDto>((path, id) => api.post(`${path}/${id}/verify`, {}))
 export const useTestMeta = () => useConnectionMutation<ConnectionTestInput & { id: string }, MetaTestDto>((path, { id, ...input }) => api.post(`${path}/${id}/test`, input))
-export const useMetaMode = () => useConnectionMutation<Revision & { acao: "activate" | "pause" }, MetaConnectionDto>((path, { id, revisao, acao }) => api.post(`${path}/${id}/${acao}`, { revisao }))
+export const useMetaMode = () => useConnectionMutation<Revision & { acao: "activate" | "pause" }, MetaConnectionDto>(async (path, { id, revisao, acao }) => {
+    if (acao === "pause") return api.post(`${path}/${id}/pause`, { revisao })
+    // Só o clique em "Ativar transmissão" pede a prova da confirmação.
+    const { confirmacao } = unwrapApi((await api.post<ApiResponse<{ confirmacao: string }>>(`${path}/${id}/activate/confirmation`, { revisao })).data)
+    return api.post(`${path}/${id}/activate`, { revisao, confirmacao })
+})

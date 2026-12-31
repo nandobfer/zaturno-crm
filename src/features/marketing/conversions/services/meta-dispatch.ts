@@ -49,9 +49,9 @@ export async function settleDispatch(companyId: Types.ObjectId, token: string, s
     return result.matchedCount === 1
 }
 
-/** Conferência humana de um resultado incerto. */
-export async function resolveUncertain(companyId: Types.ObjectId, deliveryId: Types.ObjectId, recebido: boolean, now: Date, session?: ClientSession): Promise<boolean> {
-    const result = await MarketingMetaDispatch.updateOne({ companyId, deliveryId, situacao: "incerta" }, { $set: { situacao: recebido ? "aceita" : "livre", concluidaEm: now } }, { session })
+/** Conferência humana de um resultado incerto. Vale só para a tentativa que a pessoa conferiu. */
+export async function resolveUncertain(companyId: Types.ObjectId, deliveryId: Types.ObjectId, token: string, recebido: boolean, now: Date, session?: ClientSession): Promise<boolean> {
+    const result = await MarketingMetaDispatch.updateOne({ companyId, deliveryId, token, situacao: "incerta" }, { $set: { situacao: recebido ? "aceita" : "livre", concluidaEm: now } }, { session })
     return result.matchedCount === 1
 }
 

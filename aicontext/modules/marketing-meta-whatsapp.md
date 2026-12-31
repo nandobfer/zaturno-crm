@@ -10,7 +10,7 @@ Conversions API for Business Messaging, Graph `v27.0` (`META_ADS_API_VERSION`), 
 
 - Envio: `POST /{datasetId}/events` com `action_source: business_messaging`, `messaging_channel: whatsapp`, `whatsapp_business_account_id` e `ctwa_clid`. `event_time` é o instante do fato. Nenhum nome, telefone, e-mail ou texto sai do CRM.
 - Eventos: `QualifiedLead` (`entrada_coluna`) e `Purchase` (`venda`, com o total dos itens aceitos). A compatibilidade é pelo acontecimento, não pelo nome do evento.
-- Prazo: 7 dias depois do fato. Permissões da credencial: `whatsapp_business_management` e `whatsapp_business_manage_events`, além do nível de acesso da Marketing API.
+- Prazo: 7 dias depois do fato. Permissões da credencial: `whatsapp_business_management` e `whatsapp_business_manage_events`, além do nível de acesso da Marketing API e da leitura dos anúncios da conta.
 - A Meta **não deduplica** eventos de mensageria: a unicidade é do CRM.
 
 ## Vínculo (`marketing_meta_whatsapp_connections`)
@@ -24,15 +24,16 @@ Número oficial, conta de anúncios, conjunto de dados já existente, credencial
 | `pausado` | não recebe fatos novos nem envia os pendentes |
 
 - **Só "Ativar transmissão" transmite.** Cadastrar, verificar, testar e reconectar nunca ativam. Simulações não viram envios: o modo faz parte da chave do processamento.
-- **Verificar** confere número, conta do WhatsApp, conjunto de dados, conta de anúncios e permissões. O que a Meta não deixa confirmar fica "Não foi possível confirmar" e impede ativar. Indisponibilidade da Meta não muda nada.
+- **Verificar** confere número, conta do WhatsApp, conjunto de dados, conta de anúncios e permissões. O que a Meta não deixa confirmar fica "Não foi possível confirmar" e impede ativar. O conjunto de dados é lido por `GET /{wabaId}/dataset`; o CRM nunca cria um. Indisponibilidade, resposta malformada ou lista incompleta não muda nada: só a busca concluída prova que um ativo não está lá.
 - Trocar um ativo ou a credencial apaga a verificação e pausa. Credencial recusada, permissão negada ou associação divergente deixam o vínculo em "Requer atenção"; corrigido, exige ativar de novo.
 - Cada evento ligado tem vigência: vale o mapeamento do instante do fato.
 - Edição, ativação e pausa enviam a `revisao` lida; divergência responde 409 `META_CONNECTION_CONFLICT`.
-- **Testar** envia um clique fictício com o código da aba Testar eventos. "Recebido" confirma só o recebimento.
+- **Testar** envia um clique fictício com o código da aba Testar eventos. "Recebido" confirma só o recebimento. Leva a `revisao` exibida: se o vínculo mudar antes ou durante o teste, responde 409 e o resultado não é gravado no destino novo.
+- **Ativar pela tela exige prova da confirmação**: `POST {id}/activate/confirmation` devolve `confirmacao`, assinada, válida por 5 minutos para a pessoa, a sessão, o vínculo e a revisão. No MCP e no Assistente vale a confirmação obrigatória da ferramenta.
 
 ## Comprovação do canal (`marketing_conversion_evidence`)
 
-Mudar de coluna ou aceitar a cotação não prova onde o cliente decidiu. No detalhe da conversão, a pessoa aponta a conversa, o anúncio que a abriu e a mensagem recebida em que o cliente confirmou. O servidor confere empresa, lead (e absorvidos), contato, conversa e ordem dos horários. Só referências são guardadas; o horário do fato não muda. Vale para uma revisão. "Em outro canal" encerra sem envio.
+Mudar de coluna ou aceitar a cotação não prova onde o cliente decidiu. No detalhe da conversão, a pessoa aponta a conversa, o anúncio que a abriu e a mensagem recebida em que o cliente confirmou. A mensagem precisa estar **entre o anúncio e o resultado**. O servidor confere empresa, lead (e absorvidos), contato, conversa e horários ao gravar, relendo interação e autorização na mesma transação (409 `EVIDENCE_CONFLICT` se mudaram), e de novo antes de enviar. Só referências são guardadas; o horário do fato não muda. Vale para uma revisão. "Em outro canal" encerra sem envio.
 
 Sem comprovação, só o envio espera: funil, cotação e venda seguem normais. Depois de enviado ou incerto, a comprovação não muda. Quando há várias interações, nenhuma é escolhida sozinha.
 
@@ -43,6 +44,7 @@ Sem comprovação, só o envio espera: funil, cotação e venda seguem normais. 
 - WhatsApp Web, mensagem sem anúncio, site, importação e eco: origem ou canal incompatível.
 - Número em mais de uma empresa sem anunciante confirmado: `vinculo_inconclusivo`. O clique descartado na captura não é reconstruído.
 - A conta e o número que receberam o clique precisam ser os do vínculo.
+- O anúncio do clique precisa ser da conta de anúncios do vínculo, lido na Meta antes do envio: de outra conta, `anunciante_divergente`; sem confirmação, `anunciante_nao_comprovado`. A simulação não consulta a Meta e não antecipa esses dois.
 
 ## Envio único (`marketing_meta_dispatches`)
 
@@ -55,12 +57,12 @@ Reserva compartilhada por **todas** as rotas Meta (E06, E07 e as próximas), em 
 | `aceita` | bloqueia: `ja_transmitido`, ou `revisao_transmitida` se a venda foi corrigida |
 | `incerta` | bloqueia até a conferência |
 
-A chamada sai fora da transação, depois de `revalidar()`. Consentimento e vínculo são escritos na transação da intenção: revogar, pausar ou editar ao mesmo tempo desfaz o envio.
+A chamada sai fora da transação, depois de `revalidar()`. Consentimento, vínculo e configuração do Marketing são escritos na transação da intenção: revogar, pausar, editar ou desligar o compartilhamento ao mesmo tempo desfaz o envio. `revalidar()` relê também plano, finalidades e prazos.
 
 ### Falhas
 
 - Limite e rede (a requisição não saiu): repete com espera.
-- Tempo esgotado, erro 5xx, 2xx sem `events_received` ou processo interrompido (mais de 2 min): **incerto**. Nunca é repetido sozinho. A pessoa confere no Gerenciador de Eventos e responde "A Meta recebeu" ou "Não recebeu"; só a segunda libera outro envio, dentro do prazo.
+- Tempo esgotado, erro 5xx, 2xx sem `events_received` ou processo interrompido (mais de 2 min): **incerto**. Nunca é repetido sozinho. A pessoa confere no Gerenciador de Eventos e responde "A Meta recebeu" ou "Não recebeu"; só a segunda libera outro envio, dentro do prazo. A resposta leva a `tentativa` mostrada: uma confirmação antiga não vale para a tentativa seguinte. Se a venda foi corrigida, o envio incerto da versão anterior continua no detalhe até a conferência; depois dela, só a versão atual é reavaliada.
 - Recusa: falha definitiva, sem o texto da Meta. Reprocessar é manual (bloqueado ou falha).
 
 "Recebido pela plataforma" não quer dizer atribuído ao anúncio.
@@ -85,7 +87,9 @@ Revogar bloqueia o que não saiu e apaga a comprovação do WhatsApp. Eliminar a
 
 ## Rotas e ferramentas
 
-- `/api/{slug}/marketing/meta-whatsapp/connections` (`options`, `{id}`, `{id}/verify|reconnect|test|activate|pause|diagnostics`).
+As mutações pela tela exigem a origem exata do CRM e `application/json` (`assertTrustedMutation`).
+
+- `/api/{slug}/marketing/meta-whatsapp/connections` (`options`, `{id}`, `{id}/verify|reconnect|test|activate|activate/confirmation|pause|diagnostics`).
 - `/api/{slug}/leads/{id}/marketing/conversions/{conversionId}/evidence`, `/meta/simulate`, `/meta/{deliveryId}/reprocess` e `/resolve`.
 - MCP e Assistente: `marketing_meta_whatsapp_listar|ler|opcoes|configurar|diagnostico|verificar|simular|testar|ativar|pausar|reprocessar`. Cadastrar, trocar a credencial, comprovar e conferir um resultado incerto ficam só na tela.
 - Tela: `/{empresa}/configuracoes/marketing/meta-whatsapp` e o detalhe da conversão em "Origem e jornada".

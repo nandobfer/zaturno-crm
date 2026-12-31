@@ -3,13 +3,18 @@ import type { ClientSession, Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
+import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingMetaDispatch, type IMarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import { MarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
+import { MarketingSettings } from "@/lib/db/models/MarketingSettings"
+import { loggerFor } from "@/lib/logger"
 import { observeMetaAttempt, observeMetaBlocks, observeMetaFact, observeMetaHttp } from "@/lib/analytics/metrics"
+import { getRetentionPolicy } from "../../../services/policy-service"
 import type { RetentionPolicy } from "../../../utils/expiration"
 import type { DeliveryStatus, Impediment } from "../../constants"
 import { destinationKey, type DeliveryRequest, type DestinationOutcome } from "../../destination-contract"
+import { marketingAvailability } from "../../services/availability"
 import { recordAttempt } from "../../services/conversion-simulator"
 import { executionOf, type DeliveryContext } from "../../services/delivery-request"
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
@@ -105,6 +110,8 @@ async function reserve(delivery: MetaDelivery, token: string, item: DeliveryCase
         const locked = await MarketingConsent.updateOne({ _id, companyId, estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { session })
         if (locked.matchedCount === 0) throw new Error("Autorização encerrada durante a avaliação")
     }
+    const enabled = await MarketingSettings.updateOne({ companyId, ativo: true, finalidades: "compartilhamento" }, { $inc: { usos: 1 } }, { session })
+    if (enabled.matchedCount === 0) throw new Error("Compartilhamento desligado durante a avaliação")
     const connection = item.connection!
     const held = await MarketingMetaWhatsAppConnection.updateOne({ _id: connection._id, companyId, revisao: connection.revisao, modo: "transmissao", atencao: null }, { $set: { usadaEm: now } }, { session })
     if (held.matchedCount === 0) throw new Error("Vínculo alterado durante a avaliação")
@@ -159,10 +166,23 @@ function settle(delivery: MetaDelivery, token: string, dispatchToken: string, ou
     })
 }
 
-function observe(modo: MetaDelivery["modo"], situacao: DeliveryStatus, impedimentos: readonly Impediment[], ocorridaEm: Date, seconds: number): void {
-    observeMetaAttempt(modo, situacao)
+/** O fim de uma transmissão, com ou sem envio. */
+const CONCLUDED: readonly DeliveryStatus[] = ["aceito", "bloqueado", "expirado", "falha", "incerto"]
+
+/** Um resultado comercial conta como fato uma vez só, na primeira conclusão, seja qual for o vínculo ou a tentativa. */
+async function firstConclusion({ companyId, conversionId }: MetaDelivery): Promise<boolean> {
+    try {
+        return (await MarketingConversion.updateOne({ _id: conversionId, companyId, metaContadaEm: null }, { $set: { metaContadaEm: new Date() } })).matchedCount === 1
+    } catch (error) {
+        loggerFor({ companyId: String(companyId), module: "marketing" }).warn({ err: error }, "[marketing] Fato da Meta não contado")
+        return false
+    }
+}
+
+async function observe(delivery: MetaDelivery, situacao: DeliveryStatus, impedimentos: readonly Impediment[], ocorridaEm: Date, seconds: number): Promise<void> {
+    observeMetaAttempt(delivery.modo, situacao)
     observeMetaBlocks(impedimentos)
-    if (modo === "transmissao" && situacao !== "pendente") observeMetaFact(situacao, ocorridaEm, seconds)
+    if (delivery.modo === "transmissao" && CONCLUDED.includes(situacao) && (await firstConclusion(delivery))) observeMetaFact(situacao, ocorridaEm, seconds)
 }
 
 export async function processMetaDelivery(claimed: MetaDelivery, token: string, context: Context): Promise<MetaStep> {
@@ -170,13 +190,16 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
     const elapsed = () => (performance.now() - started) / 1000
     const prepared = await prepare(claimed, token, context)
     if (prepared.tipo === "encerrado") {
-        if (prepared.situacao && prepared.ocorridaEm) observe(claimed.modo, prepared.situacao, prepared.impedimentos, prepared.ocorridaEm, elapsed())
+        if (prepared.situacao && prepared.ocorridaEm) await observe(claimed, prepared.situacao, prepared.impedimentos, prepared.ocorridaEm, elapsed())
         return prepared.step
     }
     const { item, dispatchToken } = prepared
     const holder: CaseHolder = { current: item }
     const revalidar: DeliveryRequest["revalidar"] = async () => {
-        const fresh = await loadDeliveryCase({ ...claimed, modo: "transmissao" }, { ...context, now: new Date() })
+        // Plano, finalidades e prazos podem ter mudado depois da intenção gravada.
+        const now = new Date()
+        const [availability, policy] = await Promise.all([marketingAvailability(String(claimed.companyId), now), getRetentionPolicy()])
+        const fresh = await loadDeliveryCase({ ...claimed, modo: "transmissao" }, { availability, policy, now })
         if (!fresh) return null
         holder.current = fresh
         // Outra revisão do vínculo é outro destino: a avaliação feita não vale para ele.
@@ -199,7 +222,7 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
     }
     const saved = await settle(claimed, token, dispatchToken, outcome, context.policy)
     if (!saved) throw new LostReservation()
-    observe("transmissao", saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
+    await observe(claimed, saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
     return done(item.lead, Boolean(saved.motivo && attentionOf(saved.motivo)))
 }
 

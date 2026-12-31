@@ -1,5 +1,6 @@
 import { decryptSecret } from "@/lib/crypto/secretBox"
 import type { DeliverySnapshot, DestinationConnector, DestinationOutcome } from "../../destination-contract"
+import { checkAdvertiser } from "./advertiser"
 import type { MetaEvent } from "./constants"
 import { META_CAPABILITIES, metaDestination, type DeliveryCase } from "./delivery-case"
 import { standingOf } from "./eligibility"
@@ -50,17 +51,22 @@ export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent,
         modo: "transmissao",
         capacidades: META_CAPABILITIES,
         processar: async ({ revalidar }) => {
-            const fresh = await revalidar()
-            if (!fresh) return { tipo: "falha", definitiva: true, motivo: "substituida" }
-            const refused = refusal("transmissao", fresh.avaliacao)
-            if (refused) return refused
             const connection = holder.current.connection!
+            const anuncioId = holder.current.resolved?.anuncioId ?? null
             let token: string
             try {
                 token = decryptSecret(connection.credencial)
             } catch {
                 return { tipo: "falha", definitiva: true, motivo: "credencial_invalida" }
             }
+            const refusedAdvertiser = await checkAdvertiser(anuncioId, connection.contaAnuncios, token)
+            if (refusedAdvertiser) return refusedAdvertiser
+            // A revalidação é a última leitura antes do envio; ela recusa outra revisão do vínculo.
+            const fresh = await revalidar()
+            if (!fresh) return { tipo: "falha", definitiva: true, motivo: "substituida" }
+            const refused = refusal("transmissao", fresh.avaliacao)
+            if (refused) return refused
+            if (holder.current.resolved?.anuncioId !== anuncioId) return { tipo: "concluido", modo: "transmissao", situacao: "bloqueado", impedimentos: ["anunciante_nao_comprovado"] }
             const outcome = toOutcome(interpretSend(await sendMetaEvent(connection.datasetId, token, eventOf(holder.current, eventoMeta))))
             onHttp(outcome)
             return outcome

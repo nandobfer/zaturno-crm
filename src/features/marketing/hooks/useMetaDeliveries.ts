@@ -34,7 +34,7 @@ function useConversionMutation<Input, Output>(leadId: string, run: (slug: string
 
 export const useSaveEvidence = (leadId: string, conversionId: string) => useConversionMutation<EvidenceSaveInput, ConversionEvidenceDto>(leadId, (slug, input) => api.put(`${path(slug, leadId, conversionId)}/evidence`, input))
 
-export const useReprocessMeta = (leadId: string, conversionId: string) => useConversionMutation<string, ConversionDetailDto>(leadId, (slug, deliveryId) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/reprocess`))
+export const useReprocessMeta = (leadId: string, conversionId: string) => useConversionMutation<string, ConversionDetailDto>(leadId, (slug, deliveryId) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/reprocess`, {}))
 
 export const useResolveMeta = (leadId: string, conversionId: string) =>
-    useConversionMutation<{ deliveryId: string; recebido: boolean }, ConversionDetailDto>(leadId, (slug, { deliveryId, recebido }) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/resolve`, { recebido }))
+    useConversionMutation<{ deliveryId: string; tentativa: string; recebido: boolean }, ConversionDetailDto>(leadId, (slug, { deliveryId, ...input }) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/resolve`, input))

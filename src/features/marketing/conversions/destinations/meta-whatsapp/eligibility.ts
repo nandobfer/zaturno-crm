@@ -13,8 +13,8 @@ export interface ResolvedInteraction {
     ocorridaEm: Date
 }
 
-/** `sem_clique` = a Meta não mandou o identificador; `indisponivel` = venceu, foi eliminado ou não pôde ser lido. */
-export type ClickState = { estado: "ok"; wabaId: string | null; phoneNumberId: string | null } | { estado: "sem_clique" | "indisponivel" }
+/** `sem_clique` = a Meta não mandou o identificador; `indisponivel` = venceu, foi eliminado ou não pôde ser lido. `anuncio` = veio o id do anúncio, que comprova a conta. */
+export type ClickState = { estado: "ok"; wabaId: string | null; phoneNumberId: string | null; anuncio: boolean } | { estado: "sem_clique" | "indisponivel" }
 
 export interface MetaCase {
     modo: "simulacao" | "transmissao"
@@ -23,7 +23,7 @@ export interface MetaCase {
     valor: ConversionEnvelope["valor"]
     vinculo: { modo: ConnectionMode; atencao: boolean; whatsappNumberId: string; wabaId: string } | null
     numero: { ativo: boolean; wabaId: string; phoneNumberId: string } | null
-    comprovacao: { canal: EvidenceChannel; numeroId: string | null; canalNumero: "meta" | "web" | null } | null
+    comprovacao: { canal: EvidenceChannel; numeroId: string | null; canalNumero: "meta" | "web" | null; mensagemValida: boolean } | null
     interacao: ResolvedInteraction | null
     clique: ClickState
 }
@@ -48,11 +48,13 @@ function proofImpediments(vinculo: MetaCase["vinculo"], numero: MetaCase["numero
     if (vinculo && comprovacao.numeroId !== vinculo.whatsappNumberId) return ["numero_divergente"]
     if (!interacao) return ["evidencia_indisponivel"]
     if (!interacao.corresponde || interacao.ocorridaEm.getTime() > ocorridaEm.getTime()) return ["interacao_divergente"]
+    if (!comprovacao.mensagemValida) return ["mensagem_divergente"]
     if (interacao.classificacao !== "anuncio_whatsapp") return [ORIGIN_IMPEDIMENT[interacao.classificacao] ?? "origem_incompativel"]
     if (clique.estado === "sem_clique") return ["clique_ausente"]
     if (clique.estado === "indisponivel") return ["evidencia_indisponivel"]
     // A conta que recebeu o clique, a do vínculo e a do número precisam ser a mesma.
     if (vinculo && (clique.wabaId !== vinculo.wabaId || (numero && clique.phoneNumberId !== numero.phoneNumberId))) return ["conta_divergente"]
+    if (!clique.anuncio) return ["anunciante_nao_comprovado"]
     return []
 }
 

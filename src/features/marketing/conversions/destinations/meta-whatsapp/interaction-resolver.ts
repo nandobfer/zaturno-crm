@@ -20,18 +20,22 @@ export interface ResolvedClick {
     clique: ClickState
     /** Só no servidor, só para o envio. */
     ctwaClid: string | null
+    /** Anúncio informado pela Meta junto do clique: serve só para conferir a conta anunciante. */
+    anuncioId: string | null
 }
 
-const NOTHING: ResolvedClick = { interacao: null, interactionId: null, evidenceId: null, clique: { estado: "indisponivel" }, ctwaClid: null }
+const NOTHING: ResolvedClick = { interacao: null, interactionId: null, evidenceId: null, clique: { estado: "indisponivel" }, ctwaClid: null, anuncioId: null }
 
-function readClick(evidence: IMarketingEvidence | null): Pick<ResolvedClick, "clique" | "ctwaClid"> {
-    if (!evidence) return { clique: { estado: "indisponivel" }, ctwaClid: null }
+function readClick(evidence: IMarketingEvidence | null): Pick<ResolvedClick, "clique" | "ctwaClid" | "anuncioId"> {
+    const unavailable = { clique: { estado: "indisponivel" as const }, ctwaClid: null, anuncioId: null }
+    if (!evidence) return unavailable
     try {
-        const data = JSON.parse(decryptSecret(evidence.dados)) as { ctwaClid?: string | null; wabaId?: string | null; phoneNumberId?: string | null }
-        if (!data.ctwaClid) return { clique: { estado: "sem_clique" }, ctwaClid: null }
-        return { clique: { estado: "ok", wabaId: data.wabaId ?? null, phoneNumberId: data.phoneNumberId ?? null }, ctwaClid: data.ctwaClid }
+        const data = JSON.parse(decryptSecret(evidence.dados)) as { ctwaClid?: string | null; sourceId?: string | null; wabaId?: string | null; phoneNumberId?: string | null }
+        if (!data.ctwaClid) return { ...unavailable, clique: { estado: "sem_clique" } }
+        const anuncioId = data.sourceId ?? null
+        return { clique: { estado: "ok", wabaId: data.wabaId ?? null, phoneNumberId: data.phoneNumberId ?? null, anuncio: Boolean(anuncioId) }, ctwaClid: data.ctwaClid, anuncioId }
     } catch {
-        return { clique: { estado: "indisponivel" }, ctwaClid: null }
+        return unavailable
     }
 }
 

@@ -22,12 +22,12 @@ const resolve = (target: unknown = proof) => resolveInteraction(target as never,
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.interaction = { _id: interactionId, leadId: lead._id, contactId, conversationId, whatsappNumberId: numberId, classificacao: 'anuncio_whatsapp', natureza: 'posterior', ocorridaEm: new Date() }
-  mocks.evidence = { _id: id(), dados: JSON.stringify({ ctwaClid: 'Clique==', wabaId: 'w1', phoneNumberId: 'p1' }) }
+  mocks.evidence = { _id: id(), dados: JSON.stringify({ ctwaClid: 'Clique==', sourceId: '900', wabaId: 'w1', phoneNumberId: 'p1' }) }
 })
 
 describe('interação comprovada', () => {
   it('usa a apontada, mesmo posterior à aquisição, com o clique original', async () => {
-    expect(await resolve()).toMatchObject({ interacao: { corresponde: true }, clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p1' }, ctwaClid: 'Clique==' })
+    expect(await resolve()).toMatchObject({ interacao: { corresponde: true }, clique: { estado: 'ok', wabaId: 'w1', phoneNumberId: 'p1', anuncio: true }, ctwaClid: 'Clique==', anuncioId: '900' })
     expect(mocks.where.mock.calls[0]![0]).toMatchObject({ _id: interactionId, companyId })
   })
 

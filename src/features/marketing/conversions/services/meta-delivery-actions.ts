@@ -1,7 +1,9 @@
 import { Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import type { ILead } from "@/lib/db/models/Lead"
+import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
+import { MarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
@@ -68,17 +70,34 @@ export async function reprocessMetaDelivery(ctx: CompanyContext, leadId: string,
     return settle(ctx, managed, conversionId, { operacao: "reprocessamento" })
 }
 
-/** A pessoa conferiu na Meta: recebido encerra; não recebido libera uma nova tentativa, dentro do prazo. */
-export async function resolveMetaDelivery(ctx: CompanyContext, leadId: string, conversionId: string, deliveryId: string, recebido: boolean, now = new Date()): Promise<ConversionDetailDto> {
-    const managed = await findManaged(ctx, leadId, conversionId, deliveryId, now)
-    const { delivery } = managed
+/** O envio que mantém este resultado impedido, mesmo de uma versão anterior ou de uma ocorrência consolidada nesta. */
+async function findDispatched(ctx: CompanyContext, leadId: string, conversionId: string, deliveryId: string, now: Date) {
+    const { lead, conversion } = await openManagedConversion(ctx, leadId, conversionId, now)
+    const { companyId } = conversion
+    const id = Types.ObjectId.isValid(deliveryId) ? new Types.ObjectId(deliveryId) : null
+    const dispatched = id && (await MarketingMetaDispatch.exists({ companyId, conversionIds: conversion._id, deliveryId: id }))
+    const delivery = id && dispatched ? ((await MarketingConversionDelivery.findOne({ _id: id, companyId }).lean()) as IMarketingConversionDelivery | null) : null
+    if (!delivery) throw new DomainError(404, "Envio não encontrado")
+    return { lead, delivery, conversion }
+}
+
+/**
+ * A pessoa conferiu na Meta a tentativa mostrada: recebida encerra; não recebida libera uma nova, dentro do prazo. Só a
+ * versão atual do resultado volta para a fila: a anterior foi cancelada e nunca é enviada.
+ */
+export async function resolveMetaDelivery(ctx: CompanyContext, leadId: string, conversionId: string, deliveryId: string, { recebido, tentativa }: { recebido: boolean; tentativa: string }, now = new Date()): Promise<ConversionDetailDto> {
+    const { lead, delivery, conversion } = await findDispatched(ctx, leadId, conversionId, deliveryId, now)
+    const { companyId } = delivery
     const policy = await getRetentionPolicy()
     await inTransaction(async (session) => {
-        const resolved = delivery.situacao === "incerto" && (await resolveUncertain(delivery.companyId, delivery._id, recebido, now, session))
-        if (!resolved) throw new DomainError(409, "Este envio não aguarda conferência.", "META_DELIVERY_NOT_UNCERTAIN")
-        const attempt = { "marketing.tentativas": (delivery.marketing.tentativas ?? 0) + 1 }
-        await recordAttempt(delivery, recebido ? "aceito" : "pendente", policy, now, session)
-        await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId: delivery.companyId }, { $set: recebido ? { situacao: "aceito", impedimentos: [], motivo: null, concluidaEm: now, ...attempt } : { ...REQUEUE(now), ...attempt } }, { session })
+        if (!(await resolveUncertain(companyId, delivery._id, tentativa, recebido, now, session))) throw new DomainError(409, "Esta tentativa não aguarda mais conferência. Recarregue e confira a situação atual.", "META_DELIVERY_NOT_UNCERTAIN")
+        const current = (await MarketingConversion.findOne({ _id: conversion._id, companyId, vigente: true }, "revisao", { session }).lean()) as { revisao: number } | null
+        const requeue = !recebido && String(delivery.conversionId) === String(conversion._id) && current?.revisao === delivery.revisao
+        const closed = { situacao: recebido ? ("aceito" as const) : ("substituido" as const), impedimentos: [], motivo: null, concluidaEm: now }
+        await recordAttempt(delivery, requeue ? "pendente" : closed.situacao, policy, now, session)
+        await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId }, { $set: { ...(requeue ? REQUEUE(now) : closed), "marketing.tentativas": (delivery.marketing.tentativas ?? 0) + 1 } }, { session })
+        // Os envios atuais parados só por esta dúvida são avaliados de novo com a resposta.
+        if (current) await MarketingConversionDelivery.updateMany({ companyId, conversionId: conversion._id, revisao: current.revisao, _id: { $ne: delivery._id }, conexaoId: { $ne: null }, situacao: "bloqueado", impedimentos: "resultado_incerto" }, { $set: REQUEUE(now) }, { session })
     })
-    return settle(ctx, managed, conversionId, { operacao: "conferencia", recebido })
+    return settle(ctx, { lead, delivery }, conversionId, { operacao: "conferencia", recebido, revisao: delivery.revisao })
 }

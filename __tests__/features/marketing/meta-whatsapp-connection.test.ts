@@ -30,7 +30,7 @@ vi.mock('@/features/marketing/services/access', () => ({ assertCanConfigureMarke
 vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated: mocks.publish }))
 vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => mocks.availability }))
-vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', () => ({ metaGet: mocks.get, metaListHas: mocks.listHas, sendMetaEvent: mocks.send }))
+vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', async (original) => ({ ...(await original<object>()), metaGet: mocks.get, metaListHas: mocks.listHas, sendMetaEvent: mocks.send }))
 
 import { activateConnection, createConnection, getConnection, nextMappings, pauseConnection, reconnectConnection, updateConnection } from '@/features/marketing/conversions/destinations/meta-whatsapp/connection-service'
 import { connectionCreateSchema } from '@/features/marketing/conversions/destinations/meta-whatsapp/schemas'
@@ -61,6 +61,7 @@ const metaConfirms = () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.touch.mockResolvedValue({ matchedCount: 1 })
   mocks.doc = active()
   mocks.numbers = [number(numberId), number(otherNumberId)]
   mocks.definitions = [{ _id: sale, nome: 'Venda', acontecimento: 'venda', ativo: true }, { _id: column, nome: 'Negociação', acontecimento: 'entrada_coluna', ativo: true }]
@@ -155,11 +156,24 @@ describe('verificação e teste', () => {
   it('o teste usa clique fictício e o código informado, sem mudar o modo', async () => {
     mocks.doc = active({ modo: 'simulacao', ativadaEm: null })
     mocks.send.mockResolvedValue({ ok: true, data: { events_received: 1 } })
-    expect(await testConnection(ctxOf(), id(), { codigoTeste: 'TEST123', eventoMeta: 'Purchase' })).toMatchObject({ resultado: 'recebido', conexao: { modo: 'simulacao' } })
+    expect(await testConnection(ctxOf(), id(), { revisao: 4, codigoTeste: 'TEST123', eventoMeta: 'Purchase' })).toMatchObject({ resultado: 'recebido', conexao: { modo: 'simulacao' } })
     const [, , event, code] = mocks.send.mock.calls[0]!
     expect([event.user_data.ctwa_clid, code]).toEqual(['teste_zaturno', 'TEST123'])
     mocks.doc = active({ verificacao: null })
-    await expect(testConnection(ctxOf(), id(), { codigoTeste: 'TEST123', eventoMeta: 'Purchase' })).rejects.toMatchObject({ status: 422 })
+    await expect(testConnection(ctxOf(), id(), { revisao: 4, codigoTeste: 'TEST123', eventoMeta: 'Purchase' })).rejects.toMatchObject({ status: 422 })
     expect(mocks.send).toHaveBeenCalledTimes(1)
+  })
+
+  it('o destino trocado antes do teste impede a chamada; durante ela, o resultado não vai para o novo', async () => {
+    const request = { revisao: 4, codigoTeste: 'TEST123', eventoMeta: 'Purchase' as const }
+    mocks.doc = active({ revisao: 5, datasetId: '88888' })
+    await expect(testConnection(ctxOf(), id(), request)).rejects.toMatchObject({ status: 409, code: 'META_CONNECTION_CONFLICT' })
+    expect(mocks.send).not.toHaveBeenCalled()
+    mocks.doc = active()
+    mocks.send.mockResolvedValue({ ok: true, data: { events_received: 1 } })
+    mocks.touch.mockResolvedValue({ matchedCount: 0 })
+    await expect(testConnection(ctxOf(), id(), request)).rejects.toMatchObject({ status: 409, code: 'META_CONNECTION_CONFLICT' })
+    expect(mocks.touch.mock.calls[0]![0]).toMatchObject({ revisao: 4 })
+    expect(mocks.audit).not.toHaveBeenCalled()
   })
 })
