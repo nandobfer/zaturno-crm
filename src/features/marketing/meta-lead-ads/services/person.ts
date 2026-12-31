@@ -17,8 +17,16 @@ import type { MappedPerson } from "../utils/mapping"
  * De quem é a submissão (ZC-96, 3.7). Só celular e documento identificam; e-mail e nome nunca associam ninguém. Pode
  * repetir depois de uma falha: cada passo reencontra o que o anterior gravou.
  */
-export type ResolvedPerson = { ok: true; client: IClient | null; contactId: Types.ObjectId | null; pendentes: string[] }
-export type PersonResult = ResolvedPerson | { ok: false; motivo: Extract<ReceiptReason, "opt_out" | "identificacao_insuficiente" | "identidade_ambigua"> }
+export interface ResolvedPerson {
+    client: IClient | null
+    contactId: Types.ObjectId | null
+    pendentes: string[]
+}
+
+/** Quem a submissão aponta, sem gravar nada. Sem cliente, há nome e celular para criar o contato. */
+export type Identity =
+    | { ok: true; client: IClient | null; contactId: Types.ObjectId | null }
+    | { ok: false; motivo: Extract<ReceiptReason, "opt_out" | "identificacao_insuficiente" | "identidade_ambigua"> }
 
 const CLIENT_FIELDS = ["documento", "razaoSocial", "nomeFantasia", "email", "cidade", "uf"] as const satisfies readonly FixedTarget[]
 const isBlank = (value: unknown) => value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)
@@ -32,8 +40,11 @@ async function clientOnlyLabels(companyId: string, pessoa: MappedPerson): Promis
     return [...CLIENT_FIELDS.filter((field) => pessoa[field]).map((field) => FIXED_TARGET_LABELS[field]), ...defs.filter((def) => keys.includes(def.chave)).map((def) => def.rotulo)]
 }
 
-/** Completa só o que está vazio na ficha; o que o cadastro recusar (fonte de dados, tipo, opções) volta como pendência. */
-export async function completeClient(ctx: CompanyContext, client: IClient, pessoa: MappedPerson): Promise<string[]> {
+/**
+ * Completa só o que está vazio na ficha; o que o cadastro recusar (fonte de dados, tipo, opções) volta como pendência.
+ * `somente` limita aos campos (rótulos) que ficaram pendentes.
+ */
+export async function completeClient(ctx: CompanyContext, client: IClient, pessoa: MappedPerson, somente?: readonly string[]): Promise<string[]> {
     const defs = await getActiveCustomFields(ctx.companyId, "clientes")
     const current = client as unknown as Record<string, unknown>
     const stored = (client.campos ?? {}) as Record<string, unknown>
@@ -42,6 +53,7 @@ export async function completeClient(ctx: CompanyContext, client: IClient, pesso
     for (const def of defs) if (!isBlank(pessoa.campos[def.chave]) && isBlank(stored[def.chave])) updates.push({ rotulo: def.rotulo, update: { campos: { [def.chave]: pessoa.campos[def.chave] } } as ClientUpdate })
     const refused: string[] = []
     for (const { rotulo, update } of updates) {
+        if (somente && !somente.includes(rotulo)) continue
         try {
             await updateClient(ctx, String(client._id), update)
         } catch (error) {
@@ -84,8 +96,7 @@ async function unidentifiedContact(ctx: CompanyContext, pessoa: MappedPerson & {
     return (doc as IContact)._id
 }
 
-export async function resolvePerson(ctx: CompanyContext, pessoa: MappedPerson, filialId: string | null): Promise<PersonResult> {
-    const { companyId } = ctx
+export async function identifyPerson(companyId: string, pessoa: MappedPerson): Promise<Identity> {
     const contacts = pessoa.celular ? ((await Contact.find({ companyId, celular: pessoa.celular, arquivadoEm: null }).lean()) as IContact[]) : []
     const owners = [...new Set(contacts.filter((item) => item.clientId).map((item) => String(item.clientId)))]
     const byDocument = pessoa.documento ? await findClient(companyId, { documento: pessoa.documento }) : null
@@ -93,10 +104,19 @@ export async function resolvePerson(ctx: CompanyContext, pessoa: MappedPerson, f
     if (contacts.some((item) => item.optOutEm) || byDocument?.optOut || byPhone?.optOut) return { ok: false, motivo: "opt_out" }
     const conflict = owners.length > 1 || (byPhone && pessoa.documento && (byDocument ? String(byDocument._id) !== String(byPhone._id) : Boolean(byPhone.documento)))
     if (conflict) return { ok: false, motivo: "identidade_ambigua" }
-
     const client = byPhone ?? byDocument
+    // Sem celular, documento novo não identifica ninguém que a empresa já conheça.
+    if (!client && !(pessoa.nome && pessoa.celular)) return { ok: false, motivo: "identificacao_insuficiente" }
+    const contact = contacts.find((item) => (client ? String(item.clientId) === String(client._id) : !item.clientId))
+    return { ok: true, client, contactId: contact?._id ?? null }
+}
+
+/** Grava a pessoa identificada: só depois de `holdReceipt`, para um cancelamento não deixar cadastro pela metade. */
+export async function savePerson(ctx: CompanyContext, pessoa: MappedPerson, identity: Extract<Identity, { ok: true }>, filialId: string | null): Promise<ResolvedPerson> {
+    const { companyId } = ctx
+    const { client } = identity
     if (client) {
-        let contactId = contacts.find((item) => String(item.clientId) === String(client._id))?._id ?? null
+        let contactId = identity.contactId
         const pendentes: string[] = []
         if (!contactId && pessoa.nome && (pessoa.celular || pessoa.telefone)) {
             const added = await addContactDetailed(ctx, String(client._id), { nome: pessoa.nome, cargo: "", celular: pessoa.celular, telefone: pessoa.telefone, principal: false }).catch((error: unknown) => {
@@ -106,25 +126,21 @@ export async function resolvePerson(ctx: CompanyContext, pessoa: MappedPerson, f
             })
             contactId = added ? new Types.ObjectId(added.contactId) : null
         }
-        return { ok: true, client, contactId, pendentes: [...pendentes, ...(await completeClient(ctx, client, pessoa))] }
+        return { client, contactId, pendentes: [...pendentes, ...(await completeClient(ctx, client, pessoa))] }
     }
 
-    const identified = Boolean(pessoa.nome && pessoa.celular)
-    // Sem celular, documento novo não identifica ninguém que a empresa já conheça.
-    if (!identified) return { ok: false, motivo: "identificacao_insuficiente" }
     const input = await newClientInput(companyId, pessoa, filialId)
-    const unidentified = contacts.find((item) => !item.clientId) ?? null
     if (input) {
         try {
-            const clientId = unidentified ? (await linkContact(ctx, String(unidentified._id), { novoCliente: input })).clientId : String((await registerClient(ctx, input))._id)
+            const clientId = identity.contactId ? (await linkContact(ctx, String(identity.contactId), { novoCliente: input })).clientId : String((await registerClient(ctx, input))._id)
             const created = await findClient(companyId, { _id: clientId })
             const contact = (await Contact.findOne({ companyId, clientId, celular: pessoa.celular }).select("_id").lean()) as Pick<IContact, "_id"> | null
-            return { ok: true, client: created, contactId: contact?._id ?? null, pendentes: [] }
+            return { client: created, contactId: contact?._id ?? null, pendentes: [] }
         } catch (error) {
             // Limite do plano ou regra do cadastro: a solicitação segue como contato, com a ficha pendente.
             if (!(error instanceof DomainError)) throw error
         }
     }
     const contactId = await unidentifiedContact(ctx, { ...pessoa, nome: pessoa.nome!, celular: pessoa.celular! })
-    return { ok: true, client: null, contactId, pendentes: await clientOnlyLabels(companyId, pessoa) }
+    return { client: null, contactId, pendentes: await clientOnlyLabels(companyId, pessoa) }
 }

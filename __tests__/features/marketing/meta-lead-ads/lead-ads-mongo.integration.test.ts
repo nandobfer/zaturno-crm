@@ -6,7 +6,7 @@ import mongoose, { Types } from 'mongoose'
  * com `MONGODB_TEST_URI` (replica set, por causa da transação); usa um banco descartável e apaga-o ao final.
  */
 const URI = process.env.MONGODB_TEST_URI
-const mocks = vi.hoisted(() => ({ read: vi.fn(), eligible: new Set<string>(), finalidades: ['atribuicao'] as string[] }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), form: vi.fn(), facts: [] as string[], policy: null as unknown, eligible: new Set<string>(), finalidades: ['atribuicao'] as string[] }))
 
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -15,12 +15,21 @@ vi.mock('@/lib/pusher/channels', async (original) => ({ ...(await original<objec
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', async (original) => ({
   ...(await original<object>()),
-  loadMarketingSettings: async () => ({ ativo: true, finalidades: mocks.finalidades, textos: [] }),
+  loadMarketingSettings: async () => ({ ativo: true, ativadoEm: new Date(0), finalidades: mocks.finalidades, textos: [] }),
   marketingPlanAvailability: async () => ({ available: true, reason: null }),
 }))
 vi.mock('@/features/users/services/company-members', async (original) => ({ ...(await original<object>()), isCompanyMember: async (_: string, id: string) => mocks.eligible.has(id) }))
 vi.mock('@/features/conversations/services/seller-eligibility', async (original) => ({ ...(await original<object>()), receivingScope: async () => 'global' }))
-vi.mock('@/features/marketing/meta-lead-ads/graph/api', async (original) => ({ ...(await original<object>()), readSubmission: mocks.read, readForm: async () => ({ ok: false, falha: 'temporaria' }) }))
+vi.mock('@/features/marketing/meta-lead-ads/graph/api', async (original) => ({ ...(await original<object>()), readSubmission: mocks.read, readForm: mocks.form }))
+vi.mock('@/features/marketing/services/policy-service', async (original) => ({ ...(await original<object>()), getRetentionPolicy: async () => mocks.policy }))
+vi.mock('@/lib/analytics/metrics', async (original) => {
+  const real = await original<typeof import('@/lib/analytics/metrics')>()
+  return {
+    ...real,
+    countLeadAds: (fact: never) => (mocks.facts.push(fact), real.countLeadAds(fact)),
+    observeLeadAdsOpportunity: (criado: boolean, seconds: number) => (mocks.facts.push(criado ? 'criado' : 'reaproveitado'), real.observeLeadAdsOpportunity(criado, seconds)),
+  }
+})
 
 import { Client } from '@/lib/db/models/Client'
 import { Company } from '@/lib/db/models/Company'
@@ -37,16 +46,25 @@ import { marketingOriginMigration } from '@/lib/db/migrations/marketing-origin'
 import { marketingMetaLeadAdsMigration } from '@/lib/db/migrations/marketing-meta-lead-ads'
 import { encryptSecret } from '@/lib/crypto/secretBox'
 import type { CompanyContext } from '@/lib/auth/context'
+import { MarketingConversion } from '@/lib/db/models/MarketingConversion'
+import { MarketingConversionDelivery } from '@/lib/db/models/MarketingConversionDelivery'
+import { MarketingEventVersion } from '@/lib/db/models/MarketingEventVersion'
+import { linkContact } from '@/features/conversations/services/conversation-service'
+import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
+import { registerConsent } from '@/features/marketing/services/consent-service'
+import { FACTORY_POLICY } from '@/features/marketing/utils/expiration'
+import { getForm, listForms } from '@/features/marketing/meta-lead-ads/services/form-service'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import { storeSubmission } from '@/features/marketing/meta-lead-ads/services/intake-service'
 import { expireReceipts, processReceiptById } from '@/features/marketing/meta-lead-ads/services/processing'
-import { recoverReceipt } from '@/features/marketing/meta-lead-ads/services/receipt-service'
+import { listReceipts, recoverReceipt } from '@/features/marketing/meta-lead-ads/services/receipt-service'
 
 const companyId = new Types.ObjectId()
 const ctx = { companyId: String(companyId), auth: { userId: String(new Types.ObjectId()), authId: 'a' }, can: () => true, scopedFilter: () => ({ companyId }), scope: async () => ({ allowed: true, dimensions: {} }) } as unknown as CompanyContext
 const questions = [['full_name', 'FULL_NAME', 'nome'], ['phone', 'PHONE', 'celular'], ['cpf', 'CPF', 'documento'], ['email', 'EMAIL', 'email']]
 const TEXT = 'Autorizo o uso publicitário'
 
+const structure = (texto = TEXT) => ({ formId: '20', nome: 'Pedido', situacaoMeta: 'ACTIVE', perguntas: questions.map(([chave, tipo]) => ({ chave, tipo, rotulo: chave, opcoes: [] })), avisos: [{ chave: 'c1', texto, premarcada: false }] })
 const submission = (answers: Record<string, string>, extra: object = {}) => ({
   ok: true,
   data: { formId: '20', criadaEm: null, respostas: Object.entries(answers).map(([pergunta, valor]) => ({ pergunta, valores: [valor] })), autorizacoes: [], plataforma: 'ig', organica: false, campanha: { id: 'c1', nome: 'Verão' }, conjunto: null, anuncio: null, ...extra },
@@ -64,6 +82,12 @@ async function seedForm(config: object = {}, company = companyId) {
 }
 const notify = (id: string, seconds = Math.floor(Date.now() / 1000)) => storeSubmission({ leadgen_id: id, page_id: '10', form_id: '20', created_time: seconds })
 const receiptOf = async () => (await MarketingMetaReceipt.findOne({ companyId }).sort({ _id: -1 }).lean())!
+async function seedClient(extra: object = {}, celular = '5541999990000') {
+  const _id = new Types.ObjectId()
+  await Client.collection.insertOne({ _id, companyId, tipoPessoa: 'pf', documento: null, razaoSocial: 'Ana Souza', email: 'ana@x.co', cidade: 'Curitiba', uf: 'PR', vendedorId: null, filialId: null, ativo: true, ...extra } as never)
+  await Contact.collection.insertOne({ companyId, clientId: _id, nome: 'Ana', celular, arquivadoEm: null } as never)
+  return _id
+}
 async function deliver(id: string) {
   await notify(id)
   const { _id } = await receiptOf()
@@ -86,11 +110,14 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     vi.unstubAllEnvs()
   })
   beforeEach(async () => {
-    for (const model of [Company, Client, Contact, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt]) await model.collection.deleteMany({})
+    for (const model of [Company, Client, Contact, Lead, LeadEvent, MarketingConsent, MarketingEvidence, MarketingInteraction, MarketingMetaForm, MarketingMetaPage, MarketingMetaReceipt, MarketingConversion, MarketingConversionDelivery, MarketingEventVersion]) await model.collection.deleteMany({})
     await Company.collection.insertOne({ _id: companyId, slug: 'acme', nome: 'Acme', ativa: true })
     mocks.eligible.clear()
     mocks.finalidades = ['atribuicao']
     mocks.read.mockReset().mockResolvedValue(submission(ANA))
+    mocks.form.mockReset().mockResolvedValue({ ok: true, data: structure() })
+    mocks.facts = []
+    mocks.policy = FACTORY_POLICY
   })
 
   it('entregas repetidas e simultâneas viram um recebimento e uma oportunidade', async () => {
@@ -219,7 +246,15 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
       return submission(ANA)
     })
     expect(await deliver('1')).toMatchObject({ estado: 'cancelado', leadId: null })
-    expect([await Lead.countDocuments(), await LeadEvent.countDocuments()]).toEqual([0, 0])
+    expect([await Lead.countDocuments(), await LeadEvent.countDocuments(), await Contact.countDocuments(), await Client.countDocuments()]).toEqual([0, 0, 0, 0])
+
+    const client = await seedClient({ email: null })
+    mocks.read.mockImplementation(async () => {
+      await MarketingMetaReceipt.updateMany({}, { $set: { estado: 'cancelado', token: null, proximaEm: null, leadgenId: null } })
+      return submission({ ...ANA, email: 'novo@x.co' })
+    })
+    expect(await deliver('2')).toMatchObject({ estado: 'cancelado', leadId: null })
+    expect([(await Client.findById(client).lean())!.email, await Client.countDocuments(), await Contact.countDocuments()]).toEqual([null, 1, 1])
   })
 
   it('falha da Meta fica na fila; a recuperação conclui sem duplicar', async () => {
@@ -285,5 +320,187 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     expect(await expireReceipts(late)).toBe(1)
     expect(await receiptOf()).toMatchObject({ estado: 'expirado', leadgenId: null, proximaEm: null })
     expect(await notify('1')).toBe(0)
+  })
+
+  it('ficha pendente: outra pessoa no mapeamento novo ou opt-out não gravam nada; a mesma pessoa completa só o que faltava', async () => {
+    await seedForm()
+    const client = await seedClient({ email: null, cidade: null })
+    const { _id } = await deliver('1')
+    const pending = () => MarketingMetaReceipt.updateOne({ _id }, { $set: { camposPendentes: ['E-mail'], leadgenId: encryptSecret('1'), proximaEm: new Date(0) } })
+    const answers = async () => (await Client.findById(client).lean())!
+
+    await pending()
+    mocks.read.mockResolvedValue(submission({ full_name: 'Bia', phone: '41988887777', email: 'bia@x.co' }))
+    await processReceiptById(_id)
+    expect((await answers()).email).toBeNull()
+    expect(await receiptOf()).toMatchObject({ estado: 'vinculado', motivo: 'identidade_divergente', camposPendentes: ['E-mail'], proximaEm: null })
+
+    await pending()
+    await Contact.collection.updateMany({}, { $set: { optOutEm: new Date() } })
+    mocks.read.mockResolvedValue(submission({ ...ANA, email: 'ana@x.co' }))
+    await processReceiptById(_id)
+    expect((await answers()).email).toBeNull()
+    expect(await receiptOf()).toMatchObject({ motivo: 'opt_out_ficha', leadgenId: null })
+
+    await pending()
+    await Contact.collection.updateMany({}, { $set: { optOutEm: null } })
+    await MarketingMetaForm.updateOne({}, { $set: { 'configuracao.campos.0.destino': 'cidade' } })
+    await processReceiptById(_id)
+    expect(await answers()).toMatchObject({ email: 'ana@x.co', cidade: null })
+    expect(await receiptOf()).toMatchObject({ motivo: null, camposPendentes: [], leadgenId: null })
+  })
+
+  it('sem a estrutura confirmada, a oportunidade entra e a autorização espera; texto trocado não vira prova', async () => {
+    await seedForm()
+    mocks.read.mockResolvedValue(submission(ANA, checked))
+    mocks.form.mockResolvedValue({ ok: false, falha: 'temporaria' })
+    const waiting = await deliver('1')
+    expect(waiting).toMatchObject({ estado: 'vinculado', origemPendente: true, leadgenId: expect.anything(), proximaEm: expect.any(Date) })
+    expect([await Lead.countDocuments(), await MarketingConsent.countDocuments(), await MarketingInteraction.countDocuments()]).toEqual([1, 0, 0])
+    mocks.form.mockResolvedValue({ ok: true, data: structure('Outro texto') })
+    await processReceiptById(waiting._id, waiting.proximaEm!)
+    expect(await receiptOf()).toMatchObject({ origemPendente: false, leadgenId: null })
+    expect([await Lead.countDocuments(), await MarketingConsent.countDocuments(), await MarketingInteraction.countDocuments()]).toEqual([1, 0, 0])
+  })
+
+  it('recusa registrada ao mesmo tempo que a primeira autorização sempre prevalece', async () => {
+    await seedForm()
+    mocks.read.mockResolvedValue(submission(ANA, checked))
+    mocks.form.mockResolvedValueOnce({ ok: false, falha: 'temporaria' })
+    const { _id, contactId, proximaEm, submetidaEm } = await deliver('1')
+    // Segura as duas gravações no mesmo ponto: sem a disputa pelo contato, nenhuma enxergaria a outra.
+    const create = MarketingConsent.create.bind(MarketingConsent)
+    let arrived = 0
+    let open = () => {}
+    const both = new Promise<void>((resolve) => (open = resolve))
+    const spy = vi.spyOn(MarketingConsent, 'create').mockImplementation((async (...args: Parameters<typeof create>) => {
+      const saved = await create(...args)
+      if (++arrived === 2) open()
+      await Promise.race([both, new Promise((resolve) => setTimeout(resolve, 400))])
+      return saved
+    }) as never)
+    const refusal = { finalidade: 'atribuicao', manifestacao: 'recusada', fonte: 'whatsapp', manifestadaEm: new Date(submetidaEm.getTime() + 500).toISOString(), textoVersao: 0, evidenciaRef: 'conversa' } as const
+    await Promise.all([processReceiptById(_id, proximaEm!), registerConsent(ctx, String(contactId), refusal, new Date(submetidaEm.getTime() + 2000))])
+    spy.mockRestore()
+    expect(await MarketingConsent.countDocuments({ estado: 'recusada' })).toBe(1)
+    expect([await MarketingConsent.countDocuments({ estado: 'autorizada' }), await MarketingInteraction.countDocuments({ bloqueadaEm: null }), await MarketingEvidence.countDocuments()]).toEqual([0, 0, 0])
+    expect((await Lead.findOne().lean())!.origemMarketing?.aquisicao?.campanha ?? null).toBeNull()
+  })
+
+  it('a eliminação acompanha o contato mesclado: envio anterior a ela não recria a autorização', async () => {
+    await seedForm()
+    const first = await deliver('1')
+    mocks.read.mockResolvedValue({ ok: false, falha: 'temporaria' })
+    const waiting = await deliver('2')
+    await eraseContactMarketing(ctx, String(first.contactId))
+    const client = await seedClient()
+    await linkContact(ctx, String(first.contactId), { clientId: String(client) })
+    const survivor = (await Contact.findOne({ clientId: client }).lean())!
+    expect([await Contact.countDocuments(), survivor.marketingEliminadoEm]).toEqual([1, expect.any(Date)])
+    mocks.read.mockResolvedValue(submission(ANA, checked))
+    await processReceiptById(waiting._id, waiting.proximaEm!)
+    expect(await MarketingMetaReceipt.findById(waiting._id).lean()).toMatchObject({ estado: 'vinculado', contactId: survivor._id, origemPendente: false })
+    expect([await MarketingConsent.countDocuments({ estado: 'autorizada' }), await MarketingInteraction.countDocuments()]).toEqual([0, 0])
+  })
+
+  it('a conversão do lead espera a origem do formulário e só então é avaliada', async () => {
+    mocks.finalidades = ['atribuicao', 'compartilhamento']
+    await seedForm()
+    await MarketingEventVersion.create({ companyId, definitionId: new Types.ObjectId(), versao: 1, nome: 'Lead', acontecimento: 'criacao_lead', referencia: null, ativo: true, inicio: new Date(0), fim: null, autor: 'a' })
+    mocks.read.mockResolvedValue(submission(ANA, checked))
+    mocks.form.mockResolvedValueOnce({ ok: false, falha: 'temporaria' })
+    const waiting = await deliver('1')
+    await runConversionsRoutine()
+    expect(await MarketingConversion.findOne().lean()).toMatchObject({ situacao: 'pendente' })
+    expect((await MarketingConversionDelivery.findOne().lean())!.concluidaEm ?? null).toBeNull()
+    await processReceiptById(waiting._id, waiting.proximaEm!)
+    await MarketingConversionDelivery.updateMany({}, { $set: { 'marketing.proximaEm': new Date(0) } })
+    await runConversionsRoutine()
+    const saved = (await MarketingConversion.findOne().lean())!
+    expect(saved.situacao).not.toBe('pendente')
+    expect(saved.impedimentos).not.toContain('sem_origem')
+    expect((await MarketingConversionDelivery.findOne().lean())!.concluidaEm).toBeInstanceOf(Date)
+  })
+
+  it('prazo global menor vale na hora, para o que chega e para o que já estava guardado', async () => {
+    await seedForm()
+    mocks.read.mockResolvedValue({ ok: false, falha: 'temporaria' })
+    const old = await deliver('1')
+    const recebidaEm = new Date(Date.now() - 2 * 86_400_000)
+    await MarketingMetaReceipt.updateOne({ _id: old._id }, { $set: { recebidaEm, proximaEm: new Date(0) } })
+    const prazos = { ...FACTORY_POLICY.prazos, retencaoEvidencias: 1 }
+    mocks.policy = { versao: 1, prazos, revisoes: [{ versao: 1, prazos, em: new Date() }] }
+    mocks.read.mockClear()
+    await processReceiptById(old._id)
+    expect(mocks.read).not.toHaveBeenCalled()
+    await expect(recoverReceipt(ctx, String(old._id))).rejects.toMatchObject({ status: 409 })
+    expect((await listReceipts(ctx, { page: 1, limit: 20, estado: 'expirado' } as never)).itens).toMatchObject([{ estado: 'expirado', podeRecuperar: false, expiraEm: null }])
+    expect((await listReceipts(ctx, { page: 1, limit: 20, pendentes: true } as never)).total).toBe(0)
+    await notify('2')
+    const fresh = await receiptOf()
+    expect(fresh.expiraEm.getTime() - fresh.recebidaEm.getTime()).toBe(86_400_000)
+    expect(await expireReceipts()).toBe(1)
+  })
+
+  it('resposta do token antigo que chega depois da reconexão não prende o recebimento', async () => {
+    await seedForm()
+    mocks.read.mockImplementationOnce(async () => {
+      await MarketingMetaPage.updateOne({}, { $set: { accessToken: encryptSecret('novo'), estado: 'operacional' } })
+      return { ok: false, falha: 'acesso' }
+    })
+    const saved = await deliver('1')
+    expect(saved).toMatchObject({ estado: 'retentativa', proximaEm: expect.any(Date) })
+    expect((await MarketingMetaPage.findOne().lean())!.estado).toBe('operacional')
+    await processReceiptById(saved._id, new Date(Date.now() + 1000))
+    expect((await receiptOf()).estado).toBe('vinculado')
+  })
+
+  it('perfil limitado a uma filial ou à carteira não recebe pendências nem o destino', async () => {
+    const seller = String(new Types.ObjectId())
+    mocks.eligible.add(seller)
+    await seedForm({ distribuicao: 'fixo', vendedorId: new Types.ObjectId(seller) })
+    mocks.read.mockResolvedValue(submission({ full_name: 'Bia' }))
+    await deliver('1')
+    const { _id } = (await MarketingMetaForm.findOne().lean())!
+    expect((await listForms(ctx))[0].pendencias).toBe(1)
+    expect(await getForm(ctx, String(_id))).toMatchObject({ pendencias: 1, configuracao: { vendedorId: seller } })
+    for (const dimension of ['filial', 'carteira']) {
+      const limited = { ...ctx, can: (key: string) => key !== 'marketing.configure', scope: async () => ({ allowed: true, dimensions: { [dimension]: { kind: 'values', values: ['x'] } } }) } as unknown as CompanyContext
+      expect((await listForms(limited))[0].pendencias).toBeNull()
+      const detail = await getForm(limited, String(_id))
+      expect(detail).toMatchObject({ pendencias: null, configuracao: null, colunas: [], filiais: [], vendedores: [], mapeamento: { campos: expect.any(Array) } })
+      expect(JSON.stringify(detail)).not.toContain(seller)
+    }
+  })
+
+  it('telemetria conta cada recebimento, pendência e resolução uma vez', async () => {
+    await seedForm()
+    mocks.read.mockResolvedValue({ ok: false, falha: 'temporaria' })
+    const waiting = await deliver('1')
+    await notify('1')
+    await processReceiptById(waiting._id, waiting.proximaEm!)
+    expect(mocks.facts).toEqual(['recebido', 'temporaria'])
+    mocks.read.mockResolvedValue(submission(ANA))
+    await processReceiptById(waiting._id, (await receiptOf()).proximaEm!)
+    await processReceiptById(waiting._id, new Date(Date.now() + 86_400_000))
+    expect(mocks.facts).toEqual(['recebido', 'temporaria', 'consultado', 'criado', 'recuperado'])
+    mocks.facts = []
+    await deliver('2')
+    expect(mocks.facts).toEqual(['recebido', 'consultado', 'reaproveitado'])
+  })
+
+  it('coletor com defeito não interfere na oportunidade', async () => {
+    const runtime = globalThis as unknown as { zaturnoMetrics?: unknown }
+    const before = runtime.zaturnoMetrics
+    const broken = vi.fn(() => { throw new Error('coleta') })
+    runtime.zaturnoMetrics = { countLeadAds: broken, observe: broken, observeLeadAdsDelay: broken }
+    try {
+      await seedForm()
+      expect(await deliver('1')).toMatchObject({ estado: 'vinculado', criado: true })
+      expect(broken).toHaveBeenCalled()
+      expect(await Lead.countDocuments()).toBe(1)
+    } finally {
+      runtime.zaturnoMetrics = before
+    }
   })
 })

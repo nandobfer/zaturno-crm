@@ -24,7 +24,7 @@ export function MetaLeadAdsTab() {
         )
     }
     if (overview.isError || !overview.data) return <ErrorState title="Não foi possível carregar os formulários da Meta" description={apiErrorMessage(overview.error, "Tente novamente.")} onRetry={() => void overview.refetch()} />
-    const canConfigure = can("marketing.configure")
+    const canConfigure = overview.data.podeConfigurar
     return (
         <div className="space-y-4">
             {overview.data.indisponivel && <Alert appearance="warning">{overview.data.indisponivel}</Alert>}

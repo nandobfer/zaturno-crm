@@ -9,6 +9,7 @@ import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES } from "../constants"
 import { currentConsent } from "../utils/eligibility"
 import { closeInteractions } from "./consent-effects"
+import { lockContactConsents } from "./consent-service"
 import { refreshLeadOrigin } from "./journey-query"
 import { closeConversions } from "../conversions/services/conversion-privacy"
 import { mergeConversions } from "../conversions/services/occurrence-merge"
@@ -38,12 +39,19 @@ export async function mergeConversationJourney(companyId: string, from: Types.Ob
     await MarketingInteraction.updateMany({ companyId: new Types.ObjectId(companyId), conversationId: from }, { $set: { conversationId: to } }, { session })
 }
 
+/** A eliminação pedida por um lado vale para o contato que fica. Chamada ANTES de apagar o de origem, na mesma transação. */
+export async function carryErasure(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession): Promise<void> {
+    const source = (await Contact.findOne({ _id: from, companyId }, "marketingEliminadoEm", { session }).lean()) as Pick<IContact, "marketingEliminadoEm"> | null
+    if (source?.marketingEliminadoEm) await Contact.updateOne({ _id: to, companyId }, { $max: { marketingEliminadoEm: source.marketingEliminadoEm } }, { session })
+}
+
 /**
  * Contatos unidos: as manifestações do contato removido ficam no histórico como herdadas (não autorizam nada para o
  * outro). Se um lado autorizava e o outro recusou ou revogou, a autorização fica bloqueada até uma manifestação nova.
  */
 export async function mergeContactMarketing(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession, now = new Date()): Promise<void> {
     const company = new Types.ObjectId(companyId)
+    await lockContactConsents(companyId, to, session)
     const consents = (await MarketingConsent.find({ companyId: company, contactId: { $in: [from, to] } }, null, { session }).lean()) as IMarketingConsent[]
     if (consents.length > 0) {
         const policy = await getRetentionPolicy()
@@ -62,7 +70,5 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
     await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingMetaReceipt.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
-    const erased = (await Contact.findOne({ _id: from, companyId: company }, "marketingEliminadoEm", { session }).lean()) as Pick<IContact, "marketingEliminadoEm"> | null
-    if (erased?.marketingEliminadoEm) await Contact.updateOne({ _id: to, companyId: company }, { $max: { marketingEliminadoEm: erased.marketingEliminadoEm } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }

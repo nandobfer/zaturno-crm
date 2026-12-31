@@ -69,6 +69,16 @@ describe('autorização dos canais privados', () => {
     expect(await isChannelAuthorized(onlyKeys(['integrations.ai.view']), 'private-integration-ai_custom_', deps())).toBe(false)
   })
 
+  it('ZC-96: canal de Marketing exige a permissão do módulo; recebimentos, também o alcance da empresa inteira', async () => {
+    const withKeys = (permissoes: string[], extra: object = {}) => buildAuthContext(makeUser([], [vinculo(IDS.companyA, [IDS.branch1])], { cargos: [makeRoleRow('perfil-teste', { permissoes, ...extra })] }))
+    const allowed = async (who: ReturnType<typeof withKeys>) => [await isChannelAuthorized(who, `private-company-${IDS.companyA}-marketing`, deps()), await isChannelAuthorized(who, `private-company-${IDS.companyA}-marketing-receipts`, deps())]
+    expect(await allowed(withKeys(['funnel.view']))).toEqual([false, false])
+    expect(await allowed(withKeys(['marketing.view']))).toEqual([true, true])
+    expect(await allowed(withKeys(['marketing.configure']))).toEqual([true, true])
+    for (const escopos of [['empresa', 'filial'], ['empresa', 'carteira']]) expect(await allowed(withKeys(['marketing.view'], { escopos }))).toEqual([true, false])
+    expect(await isChannelAuthorized(auth(['diretoria']), `private-company-${IDS.companyB}-marketing`, deps())).toBe(false)
+  })
+
   it('canal de usuário só para o próprio usuário', async () => {
     expect(await isChannelAuthorized(auth(['vendedor']), `private-user-${IDS.user}`, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), 'private-user-outro', deps())).toBe(false)

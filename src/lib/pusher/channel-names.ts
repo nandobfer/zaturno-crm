@@ -8,6 +8,10 @@ export const companyBranchChannel = (companyId: string, branchId: string) =>
     `private-company-${companyId}-branch-${branchId}`
 export const companyConversationChannel = (companyId: string, conversationId: string) =>
     `private-company-${companyId}-conversation-${conversationId}`
+/** Configuração de Marketing (páginas e formulários): quem consulta ou configura o Marketing. */
+export const companyMarketingChannel = (companyId: string) => `private-company-${companyId}-marketing`
+/** Recebimentos de formulários: só quem, além disso, não tem limite de filial nem de carteira. */
+export const companyMarketingReceiptsChannel = (companyId: string) => `private-company-${companyId}-marketing-receipts`
 export const userChannel = (userId: string) => `private-user-${userId}`
 export const integrationChannel = (id: string) => `private-integration-${id}`
 /** Canal GLOBAL do painel de cursos do Aprender (administração; sem dado de empresa). */

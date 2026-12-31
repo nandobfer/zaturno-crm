@@ -87,7 +87,12 @@ describe.skipIf(!URI)('conexão das páginas da Meta no MongoDB real', () => {
     await expect(connect(person())).rejects.toMatchObject({ status: 422, code: 'META_PERMISSIONS_MISSING' })
     mocks.subscribe.mockResolvedValueOnce({ ok: true, data: false })
     await expect(connect(person())).rejects.toMatchObject({ status: 422, code: 'META_SUBSCRIPTION_FAILED' })
-    expect(await MarketingMetaPage.countDocuments()).toBe(0)
+    mocks.forms.mockResolvedValueOnce({ ok: false, falha: 'temporaria' })
+    await expect(connect(person())).rejects.toBeInstanceOf(Error)
+    expect(await MarketingMetaPage.countDocuments({ estado: 'operacional' })).toBe(0)
+    mocks.forms.mockResolvedValueOnce({ ok: true, data: [] })
+    await connect(person())
+    expect(await MarketingMetaPage.countDocuments({ estado: 'operacional' })).toBe(1)
   })
 
   it('desconectar apaga o acesso, pausa e cancela só o da empresa; a assinatura sai com a última empresa', async () => {
@@ -105,6 +110,14 @@ describe.skipIf(!URI)('conexão das páginas da Meta no MongoDB real', () => {
     expect(mocks.unsubscribe).not.toHaveBeenCalled()
     await disconnectPage(b, second.id)
     expect(mocks.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('desconectar não interrompe o recebimento que já está gravando a pessoa e a oportunidade', async () => {
+    const ctx = person()
+    const page = await connect(ctx)
+    await MarketingMetaReceipt.create({ companyId: ctx.companyId, chave: 'k', pageId: '10', formId: '20', submetidaEm: new Date(), recebidaEm: new Date(), estado: 'processando', token: 't', gravandoAte: new Date(Date.now() + 60_000), expiraEm: new Date(Date.now() + 1e6), apagarEm: new Date(Date.now() + 1e7) })
+    await disconnectPage(ctx, page.id)
+    expect(await MarketingMetaReceipt.findOne().lean()).toMatchObject({ estado: 'processando', token: 't' })
   })
 
   it('reconectar mantém o formulário configurado e devolve à fila o que esperava acesso', async () => {

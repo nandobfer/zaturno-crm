@@ -12,7 +12,8 @@ import { getActiveCustomFields } from "@/features/custom-fields/services/custom-
 import { creatableColumns } from "@/features/funnel/board"
 import { getFunnelBoard } from "@/features/funnel/services/funnel-board-service"
 import { listCompanyMembers } from "@/features/users/services/company-members"
-import { assertCanConfigureMarketing, assertCanReadSettings } from "../../services/access"
+import { assertCanConfigureMarketing, assertCanReadSettings, canConfigureMarketing } from "../../services/access"
+import { getRetentionPolicy } from "../../services/policy-service"
 import { loadMarketingSettings } from "../../services/settings-service"
 import { getLeadAdsLoginConfig } from "../config"
 import { BLOCKED_STATES, CUSTOM_TARGET_PREFIX, DISTRIBUTION_LABELS, FIXED_TARGETS, FIXED_TARGET_LABELS, PAGE_STATE_LABELS, RECEIPT_REASONS } from "../constants"
@@ -20,11 +21,13 @@ import { listPageForms, type MetaFormStructure } from "../graph/api"
 import type { MetaFormConfigInput, MetaFormSimulateInput } from "../schemas"
 import type { LeadAdsOverviewDto, MetaFormDetailDto, MetaFormListItemDto, MetaSimulationDto } from "../types"
 import { mapAnswers, structureChanges } from "../utils/mapping"
+import { overdueReceipts, recoverableReceipts } from "../utils/retention"
 import { findPage, graphFailure, leadAdsUnavailable, markPageForReconnection } from "./connection-service"
 import { destinationIssue } from "./destination"
 import { canReceiveLead, chooseSeller } from "./distribution"
-import { publishLeadAdsUpdated } from "./events"
+import { publishLeadAdsUpdated, publishReceiptsUpdated } from "./events"
 import { kickLeadAdsQueue } from "./processing"
+import { seesEverything } from "./receipt-service"
 
 /** Formulários autorizados pela empresa (ZC-96): sincronização, configuração, simulação, ativação e pausa. */
 const FORM_AUDIT_ENTITY = "MarketingMetaFormulario"
@@ -53,13 +56,15 @@ export async function getOverview(ctx: CompanyContext): Promise<LeadAdsOverviewD
     assertCanReadSettings(ctx)
     await dbConnect()
     const companyId = new Types.ObjectId(ctx.companyId)
-    const [login, indisponivel, pages, forms] = await Promise.all([
+    const [podeConfigurar, login, indisponivel, pages, forms] = await Promise.all([
+        canConfigureMarketing(ctx),
         getLeadAdsLoginConfig(),
         leadAdsUnavailable(ctx.companyId),
         MarketingMetaPage.find({ companyId }).sort({ nome: 1 }).lean() as Promise<IMarketingMetaPage[]>,
         MarketingMetaForm.find({ companyId }).select("pageId ativo").lean() as Promise<IMarketingMetaForm[]>,
     ])
     return {
+        podeConfigurar,
         login,
         indisponivel,
         paginas: pages.map((page) => {
@@ -78,7 +83,7 @@ export async function getOverview(ctx: CompanyContext): Promise<LeadAdsOverviewD
     }
 }
 
-const listItem = (form: IMarketingMetaForm, pages: ReadonlyMap<string, string>, pendencias: number): MetaFormListItemDto => ({
+const listItem = (form: IMarketingMetaForm, pages: ReadonlyMap<string, string>, pendencias: number | null): MetaFormListItemDto => ({
     id: String(form._id),
     pageId: form.pageId,
     paginaNome: pages.get(form.pageId) ?? "Página removida",
@@ -92,7 +97,14 @@ const listItem = (form: IMarketingMetaForm, pages: ReadonlyMap<string, string>, 
 })
 
 const pageNames = async (companyId: string) => new Map(((await MarketingMetaPage.find({ companyId }).select("pageId nome").lean()) as IMarketingMetaPage[]).map((page) => [page.pageId, page.nome]))
-const pendingOf = (form: Pick<IMarketingMetaForm, "companyId" | "pageId" | "formId">) => MarketingMetaReceipt.countDocuments({ companyId: form.companyId, pageId: form.pageId, formId: form.formId, estado: { $in: [...BLOCKED_STATES] } })
+
+/** Pendências por formulário. Ainda não têm oportunidade nem filial: só quem alcança a empresa inteira sabe quantas são. */
+async function pendingCounts(ctx: CompanyContext, form?: Pick<IMarketingMetaForm, "pageId" | "formId">, now = new Date()): Promise<((item: Pick<IMarketingMetaForm, "pageId" | "formId">) => number) | null> {
+    if (!(await seesEverything(ctx))) return null
+    const where = { companyId: new Types.ObjectId(ctx.companyId), estado: { $in: [...BLOCKED_STATES] }, $nor: [overdueReceipts(await getRetentionPolicy(), now)], ...(form ? { pageId: form.pageId, formId: form.formId } : {}) }
+    const rows = await MarketingMetaReceipt.aggregate<{ _id: { pageId: string; formId: string }; total: number }>([{ $match: where }, { $group: { _id: { pageId: "$pageId", formId: "$formId" }, total: { $sum: 1 } } }])
+    return ({ pageId, formId }) => rows.find((row) => row._id.pageId === pageId && row._id.formId === formId)?.total ?? 0
+}
 
 export async function listForms(ctx: CompanyContext): Promise<MetaFormListItemDto[]> {
     assertCanReadSettings(ctx)
@@ -101,9 +113,9 @@ export async function listForms(ctx: CompanyContext): Promise<MetaFormListItemDt
     const [forms, pages, pending] = await Promise.all([
         MarketingMetaForm.find({ companyId }).sort({ ativo: -1, nome: 1 }).lean() as Promise<IMarketingMetaForm[]>,
         pageNames(ctx.companyId),
-        MarketingMetaReceipt.aggregate<{ _id: { pageId: string; formId: string }; total: number }>([{ $match: { companyId, estado: { $in: [...BLOCKED_STATES] } } }, { $group: { _id: { pageId: "$pageId", formId: "$formId" }, total: { $sum: 1 } } }]),
+        pendingCounts(ctx),
     ])
-    return forms.map((form) => listItem(form, pages, pending.find((item) => item._id.pageId === form.pageId && item._id.formId === form.formId)?.total ?? 0))
+    return forms.map((form) => listItem(form, pages, pending?.(form) ?? null))
 }
 
 async function findForm(ctx: CompanyContext, id: string): Promise<IMarketingMetaForm> {
@@ -123,9 +135,11 @@ export async function getForm(ctx: CompanyContext, id: string): Promise<MetaForm
     assertCanReadSettings(ctx)
     const form = await findForm(ctx, id)
     const { companyId } = ctx
-    const [pages, pendencias, destinos, board, branches, members] = await Promise.all([
+    // Destino e distribuição (coluna, filial, vendedores) são de quem administra; quem só consulta vê o mapeamento.
+    const manages = await canConfigureMarketing(ctx)
+    const [pages, pending, destinos, board, branches, members] = await Promise.all([
         pageNames(companyId),
-        pendingOf(form),
+        pendingCounts(ctx, form),
         availableTargets(companyId),
         getFunnelBoard(companyId),
         Branch.find({ companyId, ativa: true }).select("nome").sort({ nome: 1 }).lean() as unknown as Promise<Array<{ _id: Types.ObjectId; nome: string }>>,
@@ -133,10 +147,11 @@ export async function getForm(ctx: CompanyContext, id: string): Promise<MetaForm
     ])
     const config = form.configuracao
     return {
-        ...listItem(form, pages, pendencias),
+        ...listItem(form, pages, pending?.(form) ?? null),
+        mapeamento: config && { campos: config.campos.map(({ pergunta, destino }) => ({ pergunta, destino })), autorizacoes: config.autorizacoes.map(({ aviso, finalidade }) => ({ aviso, finalidade })) },
         perguntas: form.perguntas.map((item) => ({ chave: item.chave, rotulo: item.rotulo || item.chave, tipo: item.tipo, opcoes: item.opcoes.map((option) => option.valor) })),
         avisos: form.avisos.map(({ chave, texto, premarcada }) => ({ chave, texto, premarcada })),
-        configuracao: config && {
+        configuracao: !manages || !config ? null : {
             campos: config.campos.map(({ pergunta, destino }) => ({ pergunta, destino })),
             autorizacoes: config.autorizacoes.map(({ aviso, finalidade }) => ({ aviso, finalidade })),
             coluna: config.coluna,
@@ -147,9 +162,9 @@ export async function getForm(ctx: CompanyContext, id: string): Promise<MetaForm
             rodizio: config.rodizio.map(String),
         },
         destinos,
-        colunas: creatableColumns(board).map((column) => ({ id: column.key, label: column.nome })),
-        filiais: branches.map((branch) => ({ id: String(branch._id), label: branch.nome })),
-        vendedores: members.map((member) => ({ id: member.id, label: member.nome })),
+        colunas: !manages ? [] : creatableColumns(board).map((column) => ({ id: column.key, label: column.nome })),
+        filiais: !manages ? [] : branches.map((branch) => ({ id: String(branch._id), label: branch.nome })),
+        vendedores: !manages ? [] : members.map((member) => ({ id: member.id, label: member.nome })),
         sincronizadoEm: form.sincronizadoEm.toISOString(),
     }
 }
@@ -197,9 +212,10 @@ async function buildConfig(companyId: string, form: IMarketingMetaForm, input: M
 /** A correção solta o que esperava por ela. */
 async function resumeBlocked(form: IMarketingMetaForm, now: Date): Promise<void> {
     await MarketingMetaReceipt.updateMany(
-        { companyId: form.companyId, pageId: form.pageId, formId: form.formId, estado: { $in: ["mapeamento", "destino", "identificacao"] }, expiraEm: { $gt: now }, leadgenId: { $ne: null } },
+        { companyId: form.companyId, pageId: form.pageId, formId: form.formId, estado: { $in: ["mapeamento", "destino", "identificacao"] }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null } },
         { $set: { estado: "retentativa", proximaEm: now, tentativas: 0 } },
     )
+    await publishReceiptsUpdated(String(form.companyId))
     kickLeadAdsQueue()
 }
 

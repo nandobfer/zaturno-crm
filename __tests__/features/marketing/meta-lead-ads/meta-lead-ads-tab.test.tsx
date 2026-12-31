@@ -37,7 +37,7 @@ const form = { id: 'f1', pageId: '10', paginaNome: 'Loja', nome: 'Pedido', situa
 
 beforeEach(() => {
   mocks.denied = []
-  mocks.overview = { login, indisponivel: null, paginas: [page] }
+  mocks.overview = { podeConfigurar: true, login, indisponivel: null, paginas: [page] }
   mocks.forms = [form]
   mocks.receipts = []
   for (const name of ['verify', 'sync', 'disconnect', 'active', 'configure', 'simulate', 'retry']) mocks.action[name] = vi.fn().mockResolvedValue({})
@@ -46,7 +46,7 @@ afterEach(() => cleanup())
 
 describe('Configurações › Marketing › Formulários da Meta', () => {
   it('sem a integração configurada, explica e não deixa conectar', () => {
-    mocks.overview = { login: { ...login, disponivel: false, motivo: 'Ainda não foi configurada pelo administrador.' }, indisponivel: null, paginas: [] }
+    mocks.overview = { podeConfigurar: true, login: { ...login, disponivel: false, motivo: 'Ainda não foi configurada pelo administrador.' }, indisponivel: null, paginas: [] }
     render(<MetaLeadAdsTab />)
     expect(screen.getByText('Ainda não foi configurada pelo administrador.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Conectar página' }) as HTMLButtonElement).disabled).toBe(true)
@@ -54,6 +54,7 @@ describe('Configurações › Marketing › Formulários da Meta', () => {
 
   it('quem só vê o Marketing não recebe nenhuma ação', () => {
     mocks.denied = ['marketing.configure']
+    mocks.overview = { ...mocks.overview, podeConfigurar: false }
     render(<MetaLeadAdsTab />)
     expect(screen.getByRole('article', { name: 'Pedido' })).toBeTruthy()
     for (const name of ['Conectar página', 'Desconectar', 'Configurar', 'Ativar']) expect(screen.queryByRole('button', { name })).toBeNull()

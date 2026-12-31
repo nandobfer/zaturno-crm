@@ -4,12 +4,14 @@ import { MarketingMetaForm } from "@/lib/db/models/MarketingMetaForm"
 import { MarketingMetaPage, type IMarketingMetaPage } from "@/lib/db/models/MarketingMetaPage"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { encryptSecret } from "@/lib/crypto/secretBox"
+import { getRetentionPolicy } from "../../services/policy-service"
 import { addDays } from "../../utils/expiration"
 import { LEAD_ADS } from "../constants"
 import type { LeadgenValue } from "../schemas"
 import { submissionKey } from "../utils/identity"
+import { recoveryDays } from "../utils/retention"
 import { leadAdsUnavailable } from "./connection-service"
-import { publishLeadAdsUpdated } from "./events"
+import { publishReceiptsUpdated } from "./events"
 import { countReceived } from "./telemetry"
 
 /**
@@ -20,6 +22,8 @@ export async function storeSubmission(value: LeadgenValue, now = new Date()): Pr
     await dbConnect()
     const submetidaEm = new Date(value.created_time * 1000)
     const pages = (await MarketingMetaPage.find({ pageId: value.page_id, estado: { $ne: "desconectada" } }).select("companyId").lean()) as Array<Pick<IMarketingMetaPage, "companyId">>
+    if (pages.length === 0) return 0
+    const policy = await getRetentionPolicy()
     let stored = 0
     for (const { companyId } of pages) {
         // A hora da Meta vem em segundos: sem a folga, a submissão do mesmo segundo da ativação ficaria de fora.
@@ -37,7 +41,8 @@ export async function storeSubmission(value: LeadgenValue, now = new Date()): Pr
                     recebidaEm: now,
                     estado: "recebido",
                     proximaEm: now,
-                    expiraEm: addDays(now, LEAD_ADS.recuperacaoDias),
+                    expiraEm: addDays(now, recoveryDays(policy)),
+                    politicaVersao: policy.versao,
                     apagarEm: addDays(now, LEAD_ADS.controleDias),
                 },
             },
@@ -50,7 +55,7 @@ export async function storeSubmission(value: LeadgenValue, now = new Date()): Pr
         if (!result?.upsertedCount) continue
         stored += 1
         countReceived()
-        await publishLeadAdsUpdated(String(companyId))
+        await publishReceiptsUpdated(String(companyId))
     }
     return stored
 }

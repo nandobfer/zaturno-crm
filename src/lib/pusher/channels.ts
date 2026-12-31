@@ -11,6 +11,8 @@ export {
     companyAllChannel,
     companyBranchChannel,
     companyConversationChannel,
+    companyMarketingChannel,
+    companyMarketingReceiptsChannel,
     integrationChannel,
     learningChannel,
     userChannel,

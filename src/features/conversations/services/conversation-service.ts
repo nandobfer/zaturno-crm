@@ -3,7 +3,7 @@ import { sendReadReceiptOnOpen } from "@/features/whatsapp/inbound/read-on-open"
 import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { inTransaction } from "@/lib/db/transaction"
-import { mergeContactMarketing, mergeConversationJourney } from "@/features/marketing/services/journey-merge"
+import { carryErasure, mergeContactMarketing, mergeConversationJourney } from "@/features/marketing/services/journey-merge"
 import { Client, type IClient } from "@/lib/db/models/Client"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation, type IConversation } from "@/lib/db/models/Conversation"
@@ -211,6 +211,7 @@ export async function linkContact(
 
     if (existing) {
         await inTransaction(async (session) => {
+            await carryErasure(ctx.companyId, contact._id, existing._id, session)
             // Mesma disputa de `claimContact`: quem chega depois é desfeito inteiro.
             const removed = await Contact.deleteOne({ _id: contact._id, companyId: ctx.companyId, clientId: null }, { session })
             if (removed.deletedCount === 0) throw alreadyLinked()

@@ -38,7 +38,7 @@ vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }))
 vi.mock('@/features/funnel/services/lead-link-service', () => ({ attachContactLeadToClient: mocks.attachLead }))
 // Jornada publicitária (ZC-93): coberta em __tests__/features/marketing.
-vi.mock('@/features/marketing/services/journey-merge', () => ({ mergeContactMarketing: vi.fn(), mergeConversationJourney: vi.fn() }))
+vi.mock('@/features/marketing/services/journey-merge', () => ({ carryErasure: vi.fn(), mergeContactMarketing: vi.fn(), mergeConversationJourney: vi.fn() }))
 vi.mock('@/features/whatsapp/outbound', () => ({ sendOutbound: mocks.sendOutbound, WHATSAPP_NOT_CONFIGURED: 'WHATSAPP_NOT_CONFIGURED' }))
 vi.mock('@/features/conversations/services/conversation-events', () => ({
   publishConversationUpdated: vi.fn(),

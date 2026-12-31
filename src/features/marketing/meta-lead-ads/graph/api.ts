@@ -109,7 +109,9 @@ export async function listPageForms(pageId: string, token: string): Promise<Lead
 
 export async function readForm(formId: string, token: string): Promise<LeadGraphResult<MetaFormStructure>> {
     const result = await leadGraph<RawForm>(formId, { label: "Ler formulário", token, query: { fields: FORM_FIELDS } })
-    return result.ok ? { ok: true, data: { ...toForm(result.data), formId } } : result
+    if (!result.ok) return result
+    // Sem as perguntas, a resposta não descreve o formulário: não substitui a estrutura guardada.
+    return Array.isArray(result.data.questions) ? { ok: true, data: { ...toForm(result.data), formId } } : { ok: false, falha: "temporaria" }
 }
 
 export interface MetaSubmission {

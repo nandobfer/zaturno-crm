@@ -76,7 +76,7 @@ function FormRow({ form, canConfigure, onOpen }: { form: MetaFormListItemDto; ca
                     <h3 className="text-sm font-semibold wrap-anywhere">{form.nome}</h3>
                     <p className="text-xs text-muted-foreground wrap-anywhere">
                         {form.paginaNome}
-                        {form.pendencias > 0 ? ` · ${form.pendencias} ${form.pendencias === 1 ? "pendência" : "pendências"}` : ""}
+                        {form.pendencias ? ` · ${form.pendencias} ${form.pendencias === 1 ? "pendência" : "pendências"}` : ""}
                     </p>
                 </div>
                 <Lozenge appearance={form.ativo ? "success" : "neutral"}>{form.ativo ? "Ativo" : form.configurado ? "Pausado" : "Não configurado"}</Lozenge>

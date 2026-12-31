@@ -28,6 +28,8 @@ const contactSchema = new Schema(
         optOutEm: { type: Date, default: null },
         /** Última eliminação dos dados publicitários (ZC-96): nada anterior a ela volta por uma retomada. */
         marketingEliminadoEm: { type: Date },
+        /** Só serializa as manifestações de Marketing do contato (`lockContactConsents`). */
+        marketingRevisao: { type: Number },
     },
     { collection: "contacts" },
 )

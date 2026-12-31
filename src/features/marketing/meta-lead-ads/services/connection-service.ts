@@ -10,13 +10,15 @@ import { recordAudit } from "@/lib/audit/record"
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secretBox"
 import { loggerFor } from "@/lib/logger"
 import { assertCanConfigureMarketing } from "../../services/access"
+import { getRetentionPolicy } from "../../services/policy-service"
 import { loadMarketingSettings, marketingPlanAvailability } from "../../services/settings-service"
 import { LEAD_ADS_UNAVAILABLE_MESSAGE, getLeadAdsConfig } from "../config"
 import { LEAD_ADS } from "../constants"
 import { exchangeLeadAdsCode, listAuthorizedPages, listPageForms, missingScopes, subscribeLeadgen, unsubscribeLeadgen, type AuthorizedPage } from "../graph/api"
 import type { LeadGraphFailure } from "../graph/client"
 import type { AuthorizedPageDto } from "../types"
-import { publishLeadAdsUpdated } from "./events"
+import { recoverableReceipts } from "../utils/retention"
+import { publishLeadAdsUpdated, publishReceiptsUpdated } from "./events"
 
 /**
  * Conexão das páginas (ZC-96): a autorização é da pessoa e da empresa que a abriram, vale uma vez e por poucos minutos.
@@ -105,13 +107,18 @@ export async function connectPage(ctx: CompanyContext, input: { sessaoId: string
         { upsert: true, returnDocument: "after" },
     ).lean()) as IMarketingMetaPage
     // O que parou por falta de acesso volta à fila.
-    await MarketingMetaReceipt.updateMany({ companyId, pageId: page.id, estado: "reconexao", expiraEm: { $gt: now } }, { $set: { estado: "retentativa", proximaEm: now, tentativas: 0 } })
+    await resumeReconnected({ companyId, pageId: page.id }, now)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: PAGE_AUDIT_ENTITY, entidadeId: String(saved._id), acao: before ? "ATUALIZAR" : "CRIAR", antes: before ? { estado: before.estado } : undefined, depois: { nome: page.nome, estado: "operacional" } })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ paginaId: String(saved._id), reconexao: Boolean(before) }, "[lead-ads] Página conectada")
     const { saveForms } = await import("./form-service")
     await saveForms(companyId, page.id, forms.data, now)
     await publishLeadAdsUpdated(ctx.companyId)
     return { id: String(saved._id) }
+}
+
+async function resumeReconnected({ companyId, pageId }: Pick<IMarketingMetaPage, "companyId" | "pageId">, now: Date): Promise<void> {
+    const { modifiedCount } = await MarketingMetaReceipt.updateMany({ companyId, pageId, estado: "reconexao", ...recoverableReceipts(await getRetentionPolicy(), now) }, { $set: { estado: "retentativa", proximaEm: now, tentativas: 0 } })
+    if (modifiedCount > 0) await publishReceiptsUpdated(String(companyId))
 }
 
 export async function findPage(ctx: Pick<CompanyContext, "companyId">, id: string): Promise<IMarketingMetaPage> {
@@ -142,23 +149,25 @@ export async function verifyPage(ctx: CompanyContext, id: string, now = new Date
     }
     if (!subscribed.data) throw new DomainError(422, "A Meta não confirmou o envio dos formulários desta página.", "META_SUBSCRIPTION_FAILED")
     await MarketingMetaPage.updateOne({ _id: page._id, companyId: page.companyId, "accessToken.ct": page.accessToken.ct }, { $set: { estado: "operacional", problema: null, assinadaEm: page.assinadaEm ?? now, verificadaEm: now } })
-    if (page.estado !== "operacional") await MarketingMetaReceipt.updateMany({ companyId: page.companyId, pageId: page.pageId, estado: "reconexao", expiraEm: { $gt: now } }, { $set: { estado: "retentativa", proximaEm: now, tentativas: 0 } })
+    if (page.estado !== "operacional") await resumeReconnected(page, now)
     await publishLeadAdsUpdated(ctx.companyId)
 }
 
 /** Apaga a credencial, pausa os formulários e cancela o que ainda não virou oportunidade. */
-export async function disconnectPage(ctx: CompanyContext, id: string): Promise<void> {
+export async function disconnectPage(ctx: CompanyContext, id: string, now = new Date()): Promise<void> {
     await assertCanConfigureMarketing(ctx)
     const page = await findPage(ctx, id)
     if (page.estado === "desconectada") return
     const where = { companyId: page.companyId, pageId: page.pageId }
     await MarketingMetaPage.updateOne({ _id: page._id, companyId: page.companyId }, { $set: { estado: "desconectada", accessToken: null, problema: null, assinadaEm: null } })
     await MarketingMetaForm.updateMany(where, { $set: { ativo: false }, $inc: { versao: 1 } })
-    await MarketingMetaReceipt.updateMany({ ...where, leadId: null, estado: { $nin: ["vinculado", "opt_out", "expirado", "cancelado"] } }, { $set: { estado: "cancelado", motivo: "pagina_desconectada", leadgenId: null, proximaEm: null, token: null } })
+    // O que já começou a gravar termina inteiro; se falhar, a retomada encontra a página desconectada e cancela.
+    await MarketingMetaReceipt.updateMany({ ...where, leadId: null, gravandoAte: { $not: { $gt: now } }, estado: { $nin: ["vinculado", "opt_out", "expirado", "cancelado"] } }, { $set: { estado: "cancelado", motivo: "pagina_desconectada", leadgenId: null, proximaEm: null, token: null } })
     // A assinatura é do app na página: outra empresa conectada a ela ainda precisa dos eventos.
     const { appId } = await getLeadAdsConfig()
     const shared = await MarketingMetaPage.exists({ pageId: page.pageId, estado: { $ne: "desconectada" } })
     if (page.accessToken && appId && !shared) await unsubscribeLeadgen(page.pageId, decryptSecret(page.accessToken), appId)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: PAGE_AUDIT_ENTITY, entidadeId: id, acao: "ATUALIZAR", antes: { estado: page.estado }, depois: { estado: "desconectada" } })
+    await publishReceiptsUpdated(ctx.companyId)
     await publishLeadAdsUpdated(ctx.companyId)
 }

@@ -24,11 +24,16 @@ export function assertMarketing(ctx: CompanyContext, ...keys: PermissionKey[]): 
 
 export const assertCanReadSettings = (ctx: CompanyContext) => assertMarketing(ctx, "marketing.view", "marketing.configure")
 
+/** Configurar vale para a empresa inteira: exige a permissão e todas as filiais. */
+export async function canConfigureMarketing(ctx: CompanyContext): Promise<boolean> {
+    if (!ctx.can("marketing.configure")) return false
+    const scope = await ctx.scope("marketing.configure")
+    return scope.allowed && (!scope.dimensions.filial || scope.dimensions.filial.kind === "global")
+}
+
 export async function assertCanConfigureMarketing(ctx: CompanyContext): Promise<void> {
     assertMarketing(ctx, "marketing.configure")
-    const scope = await ctx.scope("marketing.configure")
-    const filial = scope.allowed ? scope.dimensions.filial : undefined
-    if (!scope.allowed || (filial && filial.kind !== "global")) throw new DomainError(403, "Configurar o Marketing exige acesso a todas as filiais da empresa", "MARKETING_SCOPE")
+    if (!(await canConfigureMarketing(ctx))) throw new DomainError(403, "Configurar o Marketing exige acesso a todas as filiais da empresa", "MARKETING_SCOPE")
 }
 
 export async function findMarketingContact(ctx: CompanyContext, contactId: string): Promise<IContact> {

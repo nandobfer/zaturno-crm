@@ -10,7 +10,7 @@ import { encryptSecret } from "@/lib/crypto/secretBox"
 import { inTransaction } from "@/lib/db/transaction"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { setPlainAcquisition } from "../../services/attribution-service"
-import { loadConsents } from "../../services/consent-service"
+import { loadConsents, lockContactConsents } from "../../services/consent-service"
 import { publishLeadOrigin } from "../../services/events"
 import { refreshLeadOrigin } from "../../services/journey-query"
 import { getRetentionPolicy } from "../../services/policy-service"
@@ -37,6 +37,10 @@ interface OriginInput {
     /** Ainda há ficha a completar: o id da submissão continua guardado, cifrado, até o prazo. */
     manterId: boolean
 }
+
+/** Há caixa marcada pela pessoa ligada a uma finalidade: a prova exige o texto do formulário confirmado agora na Meta. */
+export const claimsProof = (config: IMarketingMetaForm["configuracao"], submission: Pick<MetaSubmission, "autorizacoes">): boolean =>
+    Boolean(config?.autorizacoes.some(({ aviso }) => submission.autorizacoes.some((item) => item.aviso === aviso && item.marcada)))
 
 /** Só a caixa marcada pela pessoa, com o texto conferido, prova a manifestação; a hora é a da submissão. */
 async function registerProof({ receipt, form, submission }: OriginInput, enabled: readonly ConsentPurpose[], policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<void> {
@@ -89,6 +93,8 @@ export async function associateSubmission(input: OriginInput, now = new Date()):
         ).lean()
         if (!closed || enabled.length === 0) return none
         const current = { ...receipt, contactId: (closed as IMarketingMetaReceipt).contactId }
+        // Uma recusa ou revogação ao mesmo tempo disputa o contato: quem perde refaz e enxerga a outra.
+        if (current.contactId) await lockContactConsents(String(companyId), current.contactId, session)
         await registerProof({ ...input, receipt: current }, enabled, policy, now, session)
         if (!enabled.includes("atribuicao")) return none
 

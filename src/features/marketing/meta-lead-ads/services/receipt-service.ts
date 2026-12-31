@@ -7,18 +7,21 @@ import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
 import { leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { assertCanConfigureMarketing, assertMarketing } from "../../services/access"
+import { assertCanConfigureMarketing, assertMarketing, canConfigureMarketing } from "../../services/access"
+import { getRetentionPolicy } from "../../services/policy-service"
 import { BLOCKED_STATES, RECEIPT_REASONS, RECEIPT_STATE_LABELS, type ReceiptReason } from "../constants"
 import type { MetaReceiptQuery } from "../schemas"
 import type { MetaReceiptDto, MetaReceiptListDto } from "../types"
-import { publishLeadAdsUpdated } from "./events"
+import { publishReceiptsUpdated } from "./events"
+import { overdueReceipts, receiptExpiry } from "../utils/retention"
 import { kickLeadAdsQueue } from "./processing"
 
 /** Consulta e recuperação dos recebimentos (ZC-96): nunca devolvem resposta, identidade nem id da Meta. */
 const RECOVERABLE = [...BLOCKED_STATES, "retentativa"] as const
 
-async function seesEverything(ctx: CompanyContext): Promise<boolean> {
-    const scope = await ctx.scope("marketing.view")
+/** Alcança a empresa inteira (sem limite de filial nem de carteira)? Vale também para o que é contado dos recebimentos. */
+export async function seesEverything(ctx: CompanyContext): Promise<boolean> {
+    const scope = await ctx.scope(ctx.can("marketing.view") ? "marketing.view" : "marketing.configure")
     return scope.allowed && (!scope.dimensions.filial || scope.dimensions.filial.kind === "global") && (!scope.dimensions.carteira || scope.dimensions.carteira.kind === "global")
 }
 
@@ -31,13 +34,18 @@ async function reachableLeads(ctx: CompanyContext, ids: Types.ObjectId[]): Promi
 
 const canRecover = (doc: IMarketingMetaReceipt) => Boolean(doc.leadgenId) && ((RECOVERABLE as readonly string[]).includes(doc.estado) || (doc.estado === "vinculado" && doc.camposPendentes.length > 0))
 
-export async function listReceipts(ctx: CompanyContext, query: MetaReceiptQuery): Promise<MetaReceiptListDto> {
+export async function listReceipts(ctx: CompanyContext, query: MetaReceiptQuery, now = new Date()): Promise<MetaReceiptListDto> {
     assertMarketing(ctx, "marketing.view")
     await dbConnect()
     const companyId = new Types.ObjectId(ctx.companyId)
+    const policy = await getRetentionPolicy()
+    // O prazo vencido já vale na leitura, com ou sem a limpeza feita.
+    const overdue = { $and: [{ leadgenId: { $ne: null } }, overdueReceipts(policy, now)] }
     const where: Record<string, unknown> = { companyId }
-    if (query.estado) where.estado = query.estado
-    else if (query.pendentes) where.$or = [{ estado: { $in: RECOVERABLE } }, { estado: "vinculado", "camposPendentes.0": { $exists: true } }]
+    if (query.estado === "expirado") where.$or = [{ estado: "expirado" }, { leadId: null, ...overdue }]
+    else if (query.estado) Object.assign(where, { estado: query.estado }, query.estado === "vinculado" ? {} : { $nor: [overdue] })
+    else if (query.pendentes) where.$nor = [overdue]
+    if (query.pendentes && !query.estado) where.$or = [{ estado: { $in: RECOVERABLE } }, { estado: "vinculado", "camposPendentes.0": { $exists: true } }]
     if (query.formularioId) {
         const form = (await MarketingMetaForm.findOne({ _id: query.formularioId, companyId }).select("pageId formId").lean()) as Pick<IMarketingMetaForm, "pageId" | "formId"> | null
         if (!form) throw new DomainError(404, "Formulário não encontrado")
@@ -54,23 +62,27 @@ export async function listReceipts(ctx: CompanyContext, query: MetaReceiptQuery)
         MarketingMetaForm.find({ companyId }).select("pageId formId nome").lean() as Promise<IMarketingMetaForm[]>,
     ])
     const leads = await reachableLeads(ctx, docs.flatMap((doc) => (doc.leadId ? [doc.leadId] : [])))
-    const manages = ctx.can("marketing.configure")
+    const manages = await canConfigureMarketing(ctx)
     const itens = docs.map((doc): MetaReceiptDto => {
         const form = forms.find((item) => item.pageId === doc.pageId && item.formId === doc.formId)
+        const venceEm = doc.leadgenId ? receiptExpiry(policy, doc) : null
+        const vencido = Boolean(venceEm && venceEm <= now)
+        const estado = vencido && !doc.leadId ? "expirado" : doc.estado
+        const motivo = estado === doc.estado ? doc.motivo : "prazo_encerrado"
         return {
             id: String(doc._id),
             formularioId: form ? String(form._id) : null,
             formularioNome: form?.nome ?? "Formulário removido",
-            estado: doc.estado,
-            estadoLabel: RECEIPT_STATE_LABELS[doc.estado],
-            explicacao: doc.motivo && doc.estado !== "processando" ? (RECEIPT_REASONS[doc.motivo as ReceiptReason]?.texto ?? null) : doc.camposPendentes.length ? "Alguns dados não puderam ser gravados na ficha. Vincule o contato a um cliente ou corrija os campos e tente de novo." : null,
+            estado,
+            estadoLabel: RECEIPT_STATE_LABELS[estado],
+            explicacao: motivo && estado !== "processando" ? (RECEIPT_REASONS[motivo as ReceiptReason]?.texto ?? null) : doc.camposPendentes.length ? "Alguns dados não puderam ser gravados na ficha. Vincule o contato a um cliente ou corrija os campos e tente de novo." : null,
             camposPendentes: doc.camposPendentes,
             recebidaEm: doc.recebidaEm.toISOString(),
             resolvidaEm: doc.resolvidaEm?.toISOString() ?? null,
-            expiraEm: doc.leadgenId ? doc.expiraEm.toISOString() : null,
+            expiraEm: vencido ? null : (venceEm?.toISOString() ?? null),
             leadId: doc.leadId ? (leads.get(String(doc.leadId)) ?? null) : null,
             criado: doc.criado,
-            podeRecuperar: manages && canRecover(doc),
+            podeRecuperar: manages && !vencido && canRecover(doc),
         }
     })
     return { itens, page: query.page, limit: query.limit, total }
@@ -82,11 +94,12 @@ export async function recoverReceipt(ctx: CompanyContext, id: string, now = new 
     const doc = Types.ObjectId.isValid(id) ? ((await MarketingMetaReceipt.findOne({ _id: id, companyId: ctx.companyId }).lean()) as IMarketingMetaReceipt | null) : null
     if (!doc) throw new DomainError(404, "Recebimento não encontrado")
     const refused = () => new DomainError(409, "Este recebimento não pode ser processado de novo.", "RECEIPT_NOT_RECOVERABLE")
-    if (!canRecover(doc) || doc.expiraEm <= now) throw refused()
+    const policy = await getRetentionPolicy()
+    if (!canRecover(doc) || receiptExpiry(policy, doc) <= now) throw refused()
     const result = await MarketingMetaReceipt.updateOne({ _id: doc._id, companyId: ctx.companyId, estado: doc.estado, token: null }, { $set: { proximaEm: now, tentativas: 0, ...(doc.leadId ? {} : { estado: "retentativa" }) } })
     if (result.matchedCount === 0) throw refused()
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "MarketingMetaRecebimento", entidadeId: id, acao: "EXECUTAR", antes: { estado: doc.estado, motivo: doc.motivo }, depois: { acao: "recuperar" } })
-    await publishLeadAdsUpdated(ctx.companyId)
+    await publishReceiptsUpdated(ctx.companyId, doc.leadId)
     kickLeadAdsQueue()
     return { id }
 }

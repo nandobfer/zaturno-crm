@@ -6,6 +6,9 @@
  * - `private-company-{companyId}-branch-{branchId}`: vínculo + permissão + filial no escopo.
  * - `private-company-{companyId}-conversation-{id}`: vínculo + `conversations.view` + conversa
  *   dentro de todos os escopos (delegado ao verificador de conversa).
+ * - `private-company-{companyId}-marketing`: vínculo + `marketing.view` ou `marketing.configure` (páginas e formulários).
+ * - `private-company-{companyId}-marketing-receipts`: idem + escopos `filial` e `carteira` GLOBAIS (os recebimentos sem
+ *   oportunidade não têm filial; quem tem limite é avisado pelo evento da oportunidade).
  * - `private-user-{userId}`: o próprio usuário (id do Mongo).
  * - `private-integration-{id}`: a permissão de ver declarada na integração (em geral `integrations.{id}.view`; as de IA,
  *   `ai_providers`, `ai` e os provedores customizados `ai_custom_<slug>`, usam `integrations.ai.view`) — canal GLOBAL,
@@ -51,6 +54,7 @@ export type ParsedChannel =
     | { kind: "company-all"; companyId: string }
     | { kind: "company-branch"; companyId: string; branchId: string }
     | { kind: "company-conversation"; companyId: string; conversationId: string }
+    | { kind: "company-marketing"; companyId: string; receipts: boolean }
     | { kind: "user"; userId: string }
     | { kind: "integration"; integrationId: string }
     | { kind: "learning" }
@@ -64,6 +68,7 @@ const AI_CUSTOM_INTEGRATION = /^ai_custom_[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 const COMPANY_ALL = new RegExp(`^private-company-(${OBJECT_ID})-all$`)
 const COMPANY_BRANCH = new RegExp(`^private-company-(${OBJECT_ID})-branch-(${OBJECT_ID})$`)
 const COMPANY_CONVERSATION = new RegExp(`^private-company-(${OBJECT_ID})-conversation-(${OBJECT_ID})$`)
+const COMPANY_MARKETING = new RegExp(`^private-company-(${OBJECT_ID})-marketing(-receipts)?$`)
 
 export function parseChannel(channel: string): ParsedChannel {
     if (channel === LEARNING_CHANNEL) return { kind: "learning" }
@@ -76,6 +81,8 @@ export function parseChannel(channel: string): ParsedChannel {
     if (match) return { kind: "company-branch", companyId: match[1]!, branchId: match[2]! }
     match = COMPANY_CONVERSATION.exec(channel)
     if (match) return { kind: "company-conversation", companyId: match[1]!, conversationId: match[2]! }
+    match = COMPANY_MARKETING.exec(channel)
+    if (match) return { kind: "company-marketing", companyId: match[1]!, receipts: Boolean(match[2]) }
     if (channel.startsWith("private-user-")) return { kind: "user", userId: channel.slice("private-user-".length) }
     if (channel.startsWith("private-integration-")) {
         return { kind: "integration", integrationId: channel.slice("private-integration-".length) }
@@ -130,6 +137,12 @@ export async function isChannelAuthorized(
             const ctx = await deps.companyContextById(auth, parsed.companyId)
             if (!ctx || !ctx.auth.can("conversations.view")) return false
             return deps.canAccessConversation(ctx, parsed.conversationId)
+        }
+        case "company-marketing": {
+            const ctx = await deps.companyContextById(auth, parsed.companyId)
+            if (!ctx || !ctx.auth.canAny(["marketing.view", "marketing.configure"])) return false
+            const restricted: readonly string[] = parsed.receipts ? restrictedScopes(scopes, ctx.auth.roles) : []
+            return !restricted.includes("filial") && !restricted.includes("carteira")
         }
         default:
             return false

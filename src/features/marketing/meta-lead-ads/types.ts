@@ -21,6 +21,8 @@ export interface MetaPageDto {
 }
 
 export interface LeadAdsOverviewDto {
+    /** Tem a permissão e alcança todas as filiais. */
+    podeConfigurar: boolean
     login: LeadAdsLoginConfigDto
     /** Por que o recebimento não funciona agora (Marketing desligado ou fora do plano). */
     indisponivel: string | null
@@ -61,13 +63,16 @@ export interface MetaFormListItemDto {
     configurado: boolean
     /** Perguntas ou caixas de autorização que mudaram na Meta depois do mapeamento. */
     revisar: string[]
-    pendencias: number
+    /** `null` = a pessoa não alcança a empresa inteira. */
+    pendencias: number | null
     versao: number
 }
 
 export interface MetaFormDetailDto extends MetaFormListItemDto {
     perguntas: MetaQuestionDto[]
     avisos: Array<{ chave: string; texto: string; premarcada: boolean }>
+    mapeamento: Pick<MetaFormConfigDto, "campos" | "autorizacoes"> | null
+    /** Mapeamento, destino e distribuição; `null` também para quem não administra os formulários (nem recebe as opções). */
     configuracao: MetaFormConfigDto | null
     destinos: Array<{ id: string; label: string }>
     colunas: Array<{ id: string; label: string }>

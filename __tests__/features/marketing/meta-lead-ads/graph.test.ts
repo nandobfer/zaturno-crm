@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ warn: vi.fn(), fetch: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ logger: { warn: mocks.warn, info: vi.fn(), error: vi.fn() }, loggerFor: () => ({ warn: mocks.warn, info: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/integrations/config', () => ({ getIntegrationConfig: async () => ({ graphApiVersion: 'v23.0' }) }))
 
-import { readSubmission, subscribeLeadgen, unsubscribeLeadgen } from '@/features/marketing/meta-lead-ads/graph/api'
+import { listPageForms, readForm, readSubmission, subscribeLeadgen, unsubscribeLeadgen } from '@/features/marketing/meta-lead-ads/graph/api'
 import { classifyGraphFailure } from '@/features/marketing/meta-lead-ads/graph/client'
 
 const reply = (body: string, status = 200) => new Response(body, { status })
@@ -41,6 +41,17 @@ describe('Graph dos formulários', () => {
     mocks.fetch.mockResolvedValueOnce(subscribed('feed')).mockResolvedValueOnce(reply('{"success":true}')).mockResolvedValueOnce(subscribed('feed'))
     expect(await subscribeLeadgen('p', 'tok', 'app')).toEqual({ ok: true, data: false })
     expect((mocks.fetch.mock.calls[1][0] as URL).searchParams.get('subscribed_fields')).toBe('feed,leadgen')
+  })
+
+  it('lista vazia da Meta vale; resposta sem a coleção ou paginação sem cursor não', async () => {
+    mocks.fetch.mockResolvedValueOnce(reply('{"data":[]}'))
+    expect(await listPageForms('p', 'tok')).toEqual({ ok: true, data: [] })
+    for (const body of ['{}', '{"data":null}', '{"data":[{"id":"1"}],"paging":{"next":"https://x"}}']) {
+      mocks.fetch.mockResolvedValueOnce(reply(body))
+      expect(await listPageForms('p', 'tok')).toEqual({ ok: false, falha: 'temporaria' })
+    }
+    mocks.fetch.mockResolvedValueOnce(reply('{"id":"1"}'))
+    expect(await readForm('1', 'tok')).toEqual({ ok: false, falha: 'temporaria' })
   })
 
   it('desconectar tira só o leadgen', async () => {

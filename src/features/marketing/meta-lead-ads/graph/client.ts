@@ -68,9 +68,13 @@ export async function leadGraphList<T>(path: string, options: LeadGraphOptions):
     for (let page = 0; page < MAX_PAGES; page++) {
         const result = await leadGraph<{ data?: T[]; paging?: { next?: string; cursors?: { after?: string } } }>(path, { ...options, query: { limit: 100, ...options.query, after } })
         if (!result.ok) return result
-        items.push(...(result.data.data ?? []))
-        after = result.data.paging?.next ? result.data.paging.cursors?.after : undefined
-        if (!after) break
+        const { data, paging } = result.data
+        after = paging?.next ? paging.cursors?.after : undefined
+        // Sem a coleção ou sem como seguir adiante, a leitura não foi comprovada: não vale como lista vazia.
+        if (!Array.isArray(data) || (paging?.next && !after)) break
+        items.push(...data)
+        if (!after) return { ok: true, data: items }
     }
-    return { ok: true, data: items }
+    logger.warn({ label: options.label }, "[lead-ads] A Meta devolveu uma lista incompleta")
+    return { ok: false, falha: "temporaria" }
 }

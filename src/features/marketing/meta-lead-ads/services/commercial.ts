@@ -34,7 +34,7 @@ interface OpenInput {
 async function settle({ receipt, form, pessoa, camposPendentes, now }: OpenInput, leadId: Types.ObjectId, criado: boolean, session?: ClientSession): Promise<void> {
     const result = await MarketingMetaReceipt.updateOne(
         { _id: receipt._id, companyId: receipt.companyId, token: receipt.token, leadId: null },
-        { $set: { estado: "vinculado", motivo: null, camposPendentes, leadId, contactId: pessoa.contactId, clientId: pessoa.client?._id ?? null, criado, origemPendente: true, resolvidaEm: now, configuracaoVersao: form.configuracao.versao } },
+        { $set: { estado: "vinculado", motivo: null, gravandoAte: null, camposPendentes, leadId, contactId: pessoa.contactId, clientId: pessoa.client?._id ?? null, criado, origemPendente: true, resolvidaEm: now, configuracaoVersao: form.configuracao.versao } },
         { session },
     )
     if (result.matchedCount === 0) throw new LostReceiptError()
@@ -69,6 +69,13 @@ async function reuse(input: OpenInput, open: ILead): Promise<void> {
     if (!assigned) return
     await recordAudit({ companyId, userId: LEAD_ADS_ACTOR.id, authId: LEAD_ADS_ACTOR.id, entidade: "Lead", entidadeId: String(open._id), acao: "ATUALIZAR", antes: { responsavelId: null }, depois: { responsavelId } })
     await publishLeadAssigned(open, responsavelId)
+}
+
+/** Há oportunidade aberta ou vendedor para uma nova: conferido antes de gravar a pessoa. */
+export async function hasDestination(form: ConfiguredForm, { client, contactId }: Pick<ResolvedPerson, "client" | "contactId">): Promise<boolean> {
+    if ((client || contactId) && (await findOpenLead(String(form.companyId), { clientId: client?._id ?? null, contactId }))) return true
+    const filial = client ? (client.filialId ?? null) : form.configuracao.filialId
+    return (await chooseSeller(form, { filialId: filial ? String(filial) : null, carteiraId: client?.vendedorId ?? null })).ok
 }
 
 /** `null` = nenhum vendedor configurado pode receber. */
