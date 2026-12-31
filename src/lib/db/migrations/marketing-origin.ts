@@ -60,7 +60,7 @@ export function marketingIndexPlan(): Array<{ model: Model<never>; specs: IndexS
     const models = [MarketingSettings, MarketingInteraction, MarketingEvidence, MarketingConsent] as unknown as Model<never>[]
     return [
         ...models.map((model) => ({ model, specs: specsOf(model) })),
-        { model: Lead as unknown as Model<never>, specs: specsOf(Lead as unknown as Model<never>, hasField(/^(mensagemOrigemId|mensagensAbsorvidas|origemMarketing)/)) },
+        { model: Lead as unknown as Model<never>, specs: specsOf(Lead as unknown as Model<never>, hasField(/^(mensagemOrigemId|mensagensAbsorvidas|leadsAbsorvidos|origemMarketing)/)) },
         { model: Message as unknown as Model<never>, specs: specsOf(Message as unknown as Model<never>, hasField(/^marketing\./)) },
     ]
 }

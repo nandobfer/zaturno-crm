@@ -17,6 +17,7 @@ import { loadConsents } from "./consent-service"
 import { publishLeadOrigin } from "./events"
 import { refreshLeadOrigin } from "./journey-query"
 import { getRetentionPolicy } from "./policy-service"
+import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { isCollectionEnabled } from "./settings-service"
 
 /**
@@ -80,8 +81,7 @@ export async function associateOrigin(message: AssociableMessage, now = new Date
     const { marketing } = message
     if (!marketing.leadId) return null
     const companyId = String(message.companyId)
-    const lead = (await Lead.findOne({ _id: marketing.leadId, companyId: message.companyId }).lean()) as ILead | null
-    // Mesclado entre a leitura da mensagem e agora: a retomada lê o lead que ficou.
+    const lead = (await Lead.findOne({ ...leadOrSurvivor(marketing.leadId), companyId: message.companyId }).lean()) as ILead | null
     if (!lead) throw new Error("Lead da mensagem não encontrado para associar a origem")
     const origem = marketing.origem
     if (!origem) return marketing.criado ? "desconhecida" : null
@@ -108,8 +108,8 @@ async function recordInteraction(message: AssociableMessage, policy: RetentionPo
     const { companyId } = message
     const current = (await Message.findOne({ _id: message._id, companyId }, "conversationId marketing", { session }).lean()) as Pick<IMessage, "conversationId" | "marketing"> | null
     const origem = current?.marketing?.origem
-    if (!current?.marketing || !origem) return "eliminada"
-    const lead = (await Lead.findOne({ _id: current.marketing.leadId, companyId }, null, { session }).lean()) as ILead | null
+    if (!current?.marketing?.leadId || !origem) return "eliminada"
+    const lead = (await Lead.findOne({ ...leadOrSurvivor(current.marketing.leadId), companyId }, null, { session }).lean()) as ILead | null
     if (!lead) throw new Error("Lead mesclado durante a associação da origem")
     const conversation = (await Conversation.findOne({ _id: current.conversationId, companyId }, "contactId whatsappNumberId", { session }).lean()) as Pick<IConversation, "contactId" | "whatsappNumberId"> | null
     const contactId = conversation?.contactId ?? lead.contactId

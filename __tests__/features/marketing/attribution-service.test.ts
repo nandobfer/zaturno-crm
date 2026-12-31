@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   afterConsentRead: vi.fn(),
   transaction: vi.fn(),
   lead: null as Record<string, unknown> | null,
+  leadFind: vi.fn(),
   leadUpdate: vi.fn(),
+  consentUpdate: vi.fn(),
   interactionUpsert: vi.fn(),
   evidenceUpsert: vi.fn(),
   refresh: vi.fn(),
@@ -21,10 +23,10 @@ const SESSION = { id: 'sessao' }
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/db/transaction', () => ({ inTransaction: mocks.transaction }))
 vi.mock('@/lib/db/models/Message', () => ({ Message: { findOne: () => chain(mocks.message) } }))
-vi.mock('@/lib/db/models/Lead', () => ({ Lead: { findOne: () => chain(mocks.lead), updateOne: mocks.leadUpdate } }))
+vi.mock('@/lib/db/models/Lead', () => ({ Lead: { findOne: (...a: unknown[]) => { mocks.leadFind(...a); return chain(mocks.lead) }, updateOne: mocks.leadUpdate } }))
 vi.mock('@/lib/db/models/Conversation', () => ({ Conversation: { findOne: () => chain({ contactId: CONTACT, whatsappNumberId: null }) } }))
 vi.mock('@/lib/db/models/MarketingConsent', () => ({
-  MarketingConsent: { updateOne: vi.fn(async (filter: { estado: string }) => ({ matchedCount: mocks.consent?.estado === filter.estado ? 1 : 0 })) },
+  MarketingConsent: { updateOne: mocks.consentUpdate },
 }))
 vi.mock('@/lib/db/models/MarketingInteraction', () => ({ MarketingInteraction: { findOneAndUpdate: (...a: unknown[]) => { mocks.interactionUpsert(...a); return chain({ _id: new Types.ObjectId() }) } } }))
 vi.mock('@/lib/db/models/MarketingEvidence', () => ({ MarketingEvidence: { updateOne: mocks.evidenceUpsert } }))
@@ -62,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.afterConsentRead.mockReset()
   mocks.transaction.mockImplementation((run: (session: unknown) => unknown) => run(SESSION))
+  mocks.consentUpdate.mockImplementation(async (filter: { estado: string }) => ({ matchedCount: mocks.consent?.estado === filter.estado ? 1 : 0 }))
   mocks.leadUpdate.mockResolvedValue({ modifiedCount: 1 })
   mocks.refresh.mockResolvedValue(null)
   mocks.lead = { _id: new Types.ObjectId(), companyId: COMPANY, contactId: CONTACT, clientId: null, mensagemOrigemId: ID }
@@ -75,6 +78,25 @@ describe('associateOrigin', () => {
     expect(mocks.interactionUpsert.mock.calls[0]![2]).toMatchObject({ upsert: true, session: SESSION })
     expect(mocks.evidenceUpsert.mock.calls[0]![2]).toMatchObject({ upsert: true, session: SESSION })
     expect(mocks.refresh).toHaveBeenCalledWith(String(COMPANY), mocks.lead!._id, expect.objectContaining({ session: SESSION }))
+  })
+
+  it('muda a autorização na mesma sessão, antes de gravar a interação: é o que força a disputa com a eliminação', async () => {
+    await associateOrigin(input(), NOW)
+    expect(mocks.consentUpdate).toHaveBeenCalledTimes(1)
+    expect(mocks.consentUpdate).toHaveBeenCalledWith(expect.objectContaining({ _id: mocks.consent!._id, companyId: COMPANY, estado: 'autorizada' }), { $inc: { usos: 1 } }, { session: SESSION })
+    expect(mocks.consentUpdate.mock.invocationCallOrder[0]).toBeLessThan(mocks.interactionUpsert.mock.invocationCallOrder[0]!)
+  })
+
+  it('vínculo com lead já mesclado: busca também quem o absorveu e grava a interação nele', async () => {
+    const removed = new Types.ObjectId()
+    mocks.lead = { ...mocks.lead, mensagemOrigemId: undefined, leadsAbsorvidos: [removed] }
+    mocks.message = { conversationId: new Types.ObjectId(), marketing: { ...marketing(), leadId: removed } }
+    await associateOrigin(input({ ...marketing(), leadId: removed }), NOW)
+    expect(mocks.leadFind).toHaveBeenCalledTimes(2)
+    for (const [filter] of mocks.leadFind.mock.calls) expect(filter).toEqual({ companyId: COMPANY, $or: [{ _id: removed }, { leadsAbsorvidos: removed }] })
+    const update = mocks.interactionUpsert.mock.calls[0]![1]
+    expect(update.$set.leadId).toBe(mocks.lead!._id)
+    expect(update.$setOnInsert.natureza).toBe('posterior')
   })
 
   it('eliminação entre a leitura da autorização e a gravação: nada publicitário é gravado', async () => {

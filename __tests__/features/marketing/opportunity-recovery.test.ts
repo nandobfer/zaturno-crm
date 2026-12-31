@@ -3,12 +3,14 @@ import { Types } from 'mongoose'
 
 /** Falha no meio da resolução com lead REUTILIZADO (ZC-93): mensagem e leads em memória, automação do funil real. */
 type Doc = Record<string, unknown>
-const state = vi.hoisted(() => ({ message: {} as Record<string, unknown>, leads: [] as Array<Record<string, unknown>>, failReply: false, failFinish: false, createLead: vi.fn(), order: [] as string[] }))
+const state = vi.hoisted(() => ({ message: {} as Record<string, unknown>, leads: [] as Array<Record<string, unknown>>, failReply: false, failFinish: false, beforeClaim: null as null | (() => void), createLead: vi.fn(), order: [] as string[] }))
 const chain = (value: unknown) => {
   const query = { sort: () => query, select: () => query, lean: async () => value }
   return query
 }
 const same = (a: unknown, b: unknown) => String(a ?? null) === String(b ?? null)
+const matches = (doc: Doc, filter: Doc): boolean =>
+  Object.entries(filter).every(([key, value]) => (key === '$or' ? (value as Doc[]).some((item) => matches(doc, item)) : Array.isArray(doc[key]) ? (doc[key] as unknown[]).some((item) => same(item, value)) : same(doc[key], value)))
 
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn(), error: vi.fn() }) }))
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
@@ -29,7 +31,7 @@ vi.mock('@/features/funnel/services/lead-creation-service', () => ({
 vi.mock('@/lib/db/models/Lead', () => ({
   OPEN_LEAD_FILTER: { emAndamento: true },
   Lead: {
-    findOne: (filter: Doc) => chain(state.leads.find((lead) => Object.entries(filter).every(([key, value]) => same(lead[key], value))) ?? null),
+    findOne: (filter: Doc) => chain(state.leads.find((lead) => matches(lead, filter)) ?? null),
     updateOne: async (filter: Doc, update: { $set: Doc }) => {
       if (state.failReply) throw new Error('queda')
       state.order.push('resposta')
@@ -43,6 +45,7 @@ vi.mock('@/lib/db/models/Message', () => ({
     findOne: () => chain({ marketing: state.message }),
     updateOne: async (filter: Doc, { $set }: { $set: Doc }) => {
       if (state.failFinish && $set['marketing.resolvida']) throw new Error('queda')
+      if ($set['marketing.leadId']) state.beforeClaim?.()
       if ('marketing.leadId' in filter && !same(state.message.leadId, filter['marketing.leadId'])) return { modifiedCount: 0 }
       if ($set['marketing.leadId']) state.order.push('vinculo')
       for (const [key, value] of Object.entries($set)) state.message[key.replace('marketing.', '')] = value
@@ -61,7 +64,7 @@ const newLead = (clientId: Types.ObjectId | null) => ({ _id: new Types.ObjectId(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(state, { message: { estado: 'pendente', resolvida: false, leadId: null, criado: false, origem: null, evidencia: null, tentativas: 0 }, leads: [], failReply: false, failFinish: false, order: [] })
+  Object.assign(state, { message: { estado: 'pendente', resolvida: false, leadId: null, criado: false, origem: null, evidencia: null, tentativas: 0 }, leads: [], failReply: false, failFinish: false, beforeClaim: null, order: [] })
 })
 
 describe.each([['cliente', CLIENT], ['contato sem cliente', null]])('retomada com lead reutilizado (%s)', (_label, clientId) => {
@@ -99,4 +102,21 @@ it('lead criado por outra entrada ao mesmo tempo também fica gravado na mensage
   state.failFinish = true
   await expect(settleOpportunity(message(), { _id: CONTACT, clientId: null, filialId: null, optOutEm: null } as never, { skip: false })).rejects.toThrow('queda')
   expect(String(state.message.leadId)).toBe(String(other._id))
+})
+
+it('mescla entre a escolha do lead e a gravação do vínculo: a retomada aplica a resposta ao sobrevivente', async () => {
+  const a = newLead(null)
+  const b: Doc = { ...newLead(CLIENT), leadsAbsorvidos: [a._id] }
+  state.leads = [a]
+  // A mescla remove A sem alcançar a mensagem, que ainda não apontava para ele.
+  state.beforeClaim = () => { state.leads = [b] }
+  state.failReply = true
+  await expect(settleOpportunity(message(), { _id: CONTACT, clientId: null, filialId: null, optOutEm: null } as never, { skip: false })).rejects.toThrow('queda')
+  expect(String(state.message.leadId)).toBe(String(a._id))
+
+  state.failReply = false
+  await settleOpportunity(message(), { _id: CONTACT, clientId: CLIENT, filialId: null, optOutEm: null } as never, { skip: false })
+  expect(state.message).toMatchObject({ resolvida: true, criado: false })
+  expect(b.respondeuEm).toBeInstanceOf(Date)
+  expect(state.createLead).not.toHaveBeenCalled()
 })

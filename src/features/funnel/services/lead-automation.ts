@@ -6,6 +6,7 @@ import { recordAudit } from "@/lib/audit/record"
 import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import type { LeadStage } from "../constants"
 import { checkTransition } from "../utils/transitions"
+import { leadOrSurvivor } from "../utils/absorbed-lead"
 import { topOrder } from "../utils/ordering"
 import { publishLeadMoved, recordLeadEvent } from "./lead-access"
 import { createLead, findLeadCreatedBy, findOpenLead } from "./lead-creation-service"
@@ -122,9 +123,9 @@ export async function onClientReply(companyId: string, clientId: string | Types.
     if (lead) await replyToLead(companyId, lead, at)
 }
 
-/** Resposta aplicada ao lead já escolhido para a mensagem (pode repetir). Encerrado desde então, ele não muda. */
+/** Resposta aplicada ao lead já escolhido para a mensagem (pode repetir). Mesclado, vale o que ficou; encerrado, não muda. */
 export async function applyInboundReply(companyId: string, leadId: Types.ObjectId, at: Date): Promise<void> {
-    const lead = (await Lead.findOne({ _id: leadId, companyId, ...OPEN_LEAD_FILTER }).lean()) as ILead | null
+    const lead = (await Lead.findOne({ ...leadOrSurvivor(leadId), companyId, ...OPEN_LEAD_FILTER }).lean()) as ILead | null
     if (lead) await replyToLead(companyId, lead, at)
 }
 

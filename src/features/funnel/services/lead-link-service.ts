@@ -54,7 +54,12 @@ async function mergeInto(ctx: CompanyContext, temp: ILead, target: ILead): Promi
         await mergeJourney(ctx.companyId, temp._id, { leadId: target._id, clientId: target.clientId }, session)
         await Lead.deleteOne({ _id: temp._id, companyId: ctx.companyId }, { session })
         const absorbed = [...(temp.mensagemOrigemId ? [temp.mensagemOrigemId] : []), ...(temp.mensagensAbsorvidas ?? [])]
-        if (absorbed.length > 0) await Lead.updateOne({ _id: target._id, companyId: ctx.companyId }, { $addToSet: { mensagensAbsorvidas: { $each: absorbed } } }, { session })
+        // Redirecionamento durável: uma mensagem em processamento ainda pode gravar o id do temporário depois daqui.
+        await Lead.updateOne(
+            { _id: target._id, companyId: ctx.companyId },
+            { $addToSet: { leadsAbsorvidos: { $each: [temp._id, ...(temp.leadsAbsorvidos ?? [])] }, ...(absorbed.length > 0 ? { mensagensAbsorvidas: { $each: absorbed } } : {}) } },
+            { session },
+        )
         if (target.responsavelId || !temp.responsavelId) return target
         return (await Lead.findOneAndUpdate(
             { _id: target._id, companyId: ctx.companyId },

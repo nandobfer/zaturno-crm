@@ -15,13 +15,20 @@ vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn(
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/pusher/channels', () => ({ publishCompanyEvent: vi.fn() }))
 
+vi.mock('@/features/marketing/services/settings-service', async (original) => ({ ...(await original<object>()), isCollectionEnabled: async () => true }))
+
 import { Contact } from '@/lib/db/models/Contact'
 import { Conversation } from '@/lib/db/models/Conversation'
 import { Lead } from '@/lib/db/models/Lead'
+import { LeadEvent } from '@/lib/db/models/LeadEvent'
+import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
+import { MarketingEvidence } from '@/lib/db/models/MarketingEvidence'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { Message } from '@/lib/db/models/Message'
 import { marketingIndexPlan, marketingOriginMigration } from '@/lib/db/migrations/marketing-origin'
 import { findLeadCreatedBy } from '@/features/funnel/services/lead-creation-service'
+import { attachContactLeadToClient } from '@/features/funnel/services/lead-link-service'
+import { recoverPendingOrigins, settleOpportunity } from '@/features/marketing/services/recovery-service'
 import { refreshLeadOrigin } from '@/features/marketing/services/journey-query'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import type { CompanyContext } from '@/lib/auth/context'
@@ -40,6 +47,26 @@ async function seedLead(extra: Record<string, unknown> = {}) {
   return _id
 }
 
+const adminCtx = () => ({ companyId: String(companyId), auth: { userId: String(new Types.ObjectId()), authId: 'a' }, can: () => true, scopedFilter: () => ({ companyId }) }) as unknown as CompanyContext
+
+/** Contato autorizado com uma mensagem de anúncio ainda por associar. */
+async function seedPending(marketing: Record<string, unknown>) {
+  const contactId = new Types.ObjectId()
+  const conversationId = new Types.ObjectId()
+  const messageId = new Types.ObjectId()
+  await Contact.collection.insertOne({ _id: contactId, companyId, nome: 'Ana', celular: '41999990000' })
+  await Conversation.collection.insertOne({ _id: conversationId, companyId, contactId })
+  await MarketingConsent.create({
+    companyId, contactId, finalidade: 'atribuicao', estado: 'autorizada', fonte: 'whatsapp', textoVersao: 1, evidenciaRef: 'conversa', manifestadaEm: new Date(NOW.getTime() - DAY), registradaEm: NOW,
+    registradaPor: 'a', politicaVersao: 0, validaAte: new Date(NOW.getTime() + 300 * DAY),
+  })
+  await Message.collection.insertOne({
+    _id: messageId, companyId, conversationId, enviadaEm: NOW, recebidaEm: NOW, conteudo: { texto: 'Oi' },
+    marketing: { estado: 'pendente', resolvida: false, leadId: null, criado: false, origem: { classificacao: 'anuncio_whatsapp', titulo: 'Verão', registravel: true }, evidencia: { v: 'cifrado' }, tentativas: 0, ...marketing },
+  })
+  return { contactId, messageId }
+}
+
 describe.skipIf(!URI)('origem publicitária no MongoDB real', () => {
   beforeAll(async () => {
     await mongoose.connect(URI!, { dbName: `zc93_marketing_${Date.now()}_${process.pid}`, autoIndex: false })
@@ -50,7 +77,7 @@ describe.skipIf(!URI)('origem publicitária no MongoDB real', () => {
     await mongoose.disconnect()
   })
   beforeEach(async () => {
-    for (const model of [Lead, Message, Conversation, Contact, MarketingInteraction]) await model.collection.deleteMany({})
+    for (const model of [Lead, LeadEvent, Message, Conversation, Contact, MarketingConsent, MarketingEvidence, MarketingInteraction]) await model.collection.deleteMany({})
   })
 
   it('a migração cria os índices, repete sem erro e aceita um equivalente com outro nome', async () => {
@@ -117,5 +144,48 @@ describe.skipIf(!URI)('origem publicitária no MongoDB real', () => {
     expect(await Conversation.collection.countDocuments({ _id: conversationId })).toBe(1)
     const lead = await Lead.findById(leadId).lean()
     expect(lead?.origemMarketing?.ultima ?? null).toBeNull()
+  })
+
+  it('mescla entre a escolha do lead e a gravação do vínculo: a retomada leva a interação ao sobrevivente', async () => {
+    const { contactId, messageId } = await seedPending({})
+    const clientId = new Types.ObjectId()
+    const contact = { _id: contactId, clientId: null, filialId: null, optOutEm: null }
+    const a = await seedLead({ contactId, clientId: null, respondeuEm: NOW })
+    const b = await seedLead({ clientId, etapa: 'venda_quente', respondeuEm: NOW })
+    const update = Message.updateOne.bind(Message)
+    const spy = vi.spyOn(Message, 'updateOne')
+      // Vínculo: a mescla conclui antes dele. Conclusão: o processo cai.
+      .mockImplementationOnce(((...args: Parameters<typeof update>) =>
+        (async () => {
+          await attachContactLeadToClient(adminCtx(), { contactId, targetContactId: contactId, client: { _id: clientId, filialId: null }, converter: false })
+          return update(...args)
+        })()) as never)
+      .mockImplementationOnce((() => Promise.reject(new Error('queda'))) as never)
+    await expect(settleOpportunity((await Message.findById(messageId).lean()) as never, contact as never, { skip: false })).rejects.toThrow('queda')
+    spy.mockRestore()
+    expect(await Lead.exists({ _id: a })).toBeNull()
+
+    await settleOpportunity((await Message.findById(messageId).lean()) as never, { ...contact, clientId } as never, { skip: false })
+    expect(await recoverPendingOrigins(new Date(NOW.getTime() + 600_000))).toEqual({ concluidas: 1, pendentes: 0 })
+    const saved = await MarketingInteraction.find({ companyId }).lean()
+    expect(saved.map((item) => String(item.leadId))).toEqual([String(b)])
+    expect(String((await Lead.findById(b).lean())?.origemMarketing?.ultima?.interacaoId)).toBe(String(saved[0]!._id))
+  })
+
+  it('eliminação entre a leitura e a escrita da autorização: a associação não recria interação nem evidência', async () => {
+    const leadId = await seedLead()
+    const { contactId } = await seedPending({ resolvida: true, leadId })
+    const update = MarketingConsent.updateOne.bind(MarketingConsent)
+    const spy = vi.spyOn(MarketingConsent, 'updateOne').mockImplementationOnce(((...args: Parameters<typeof update>) =>
+      (async () => {
+        await eraseContactMarketing(adminCtx(), String(contactId), NOW)
+        return update(...args)
+      })()) as never)
+    await recoverPendingOrigins(new Date(NOW.getTime() + 600_000))
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+    expect(await MarketingInteraction.countDocuments({})).toBe(0)
+    expect(await MarketingEvidence.countDocuments({})).toBe(0)
+    expect((await MarketingConsent.findOne({ contactId }).lean())?.estado).toBe('revogada')
   })
 })

@@ -48,6 +48,8 @@ export interface ILead {
     mensagemOrigemId?: Types.ObjectId | null
     /** Mensagens que criaram os leads temporários absorvidos por este (ZC-93): a retomada delas chega aqui. */
     mensagensAbsorvidas?: Types.ObjectId[]
+    /** Leads removidos ao serem mesclados neste (ZC-93): quem ainda guarda o id antigo chega aqui. */
+    leadsAbsorvidos?: Types.ObjectId[]
     /** Resumo da origem publicitária (ZC-93), sem identificador de clique; a jornada fica em `marketing_interactions`. */
     origemMarketing?: ILeadMarketingOrigin | null
     /** Sobe a cada recálculo do resumo: um recálculo só grava sobre a revisão que leu. */
@@ -140,6 +142,7 @@ const leadSchema = new Schema<ILead>(
         },
         mensagemOrigemId: { type: Schema.Types.ObjectId, ref: "Message" },
         mensagensAbsorvidas: { type: [{ type: Schema.Types.ObjectId, ref: "Message" }], default: undefined },
+        leadsAbsorvidos: { type: [{ type: Schema.Types.ObjectId, ref: "Lead" }], default: undefined },
         origemMarketingRevisao: { type: Number },
         origemMarketing: {
             type: new Schema<ILeadMarketingOrigin>({ aquisicao: { type: originEntrySchema, default: null }, primeira: { type: originEntrySchema, default: null }, ultima: { type: originEntrySchema, default: null } }, { _id: false }),
@@ -182,6 +185,7 @@ leadSchema.index({ companyId: 1, "garimpagem.desqualificacao.em": -1 }, { partia
 // Uma mensagem cria no máximo um lead (ZC-93), mesmo depois de ele ser encerrado.
 leadSchema.index({ companyId: 1, mensagemOrigemId: 1 }, { unique: true, partialFilterExpression: { mensagemOrigemId: { $type: "objectId" } } })
 leadSchema.index({ companyId: 1, mensagensAbsorvidas: 1 }, { partialFilterExpression: { mensagensAbsorvidas: { $type: "objectId" } } })
+leadSchema.index({ companyId: 1, leadsAbsorvidos: 1 }, { partialFilterExpression: { leadsAbsorvidos: { $type: "objectId" } } })
 leadSchema.index({ companyId: 1, "origemMarketing.aquisicao.classificacao": 1 }, { partialFilterExpression: { "origemMarketing.aquisicao.classificacao": { $type: "string" } } })
 leadSchema.index(
     { companyId: 1, clientId: 1 },

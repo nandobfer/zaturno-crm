@@ -293,6 +293,8 @@ describe('vínculo do contato ao cliente', () => {
     expect(result).toEqual({ leadId: 'lead-client', mesclado: true })
     expect(mocks.leadEventUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ leadId: 'lead-temp' }), { $set: { leadId: 'lead-client' } }, expect.anything())
     expect(mocks.leadDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-temp' }), expect.anything())
+    // Redirecionamento para quem ainda guarda o id do temporário (ZC-93).
+    expect(mocks.leadUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'lead-client' }), { $addToSet: { leadsAbsorvidos: { $each: ['lead-temp'] } } }, expect.anything())
     expect(mocks.recordAudit).toHaveBeenCalledWith(expect.objectContaining({ entidade: 'Lead', entidadeId: 'lead-temp', acao: 'EXCLUIR' }))
     expect(mocks.leadEventCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'mescla' }))
   })
