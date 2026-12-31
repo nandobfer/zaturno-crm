@@ -146,7 +146,7 @@ export const marketingGoogleTools: McpToolDef[] = [
     routeTool({
         name: "marketing_google_envio_repetir",
         title: "Repetir envio ao Google Ads",
-        description: "Avalia ou envia de novo um acontecimento com podeRepetir = true. Se a situação for incerto, a pessoa precisa conferir antes no Google Ads que ele não chegou.",
+        description: "Avalia ou envia de novo um acontecimento com podeRepetir = true. Informe a tentativa exibida em marketing_google_envio_ler. Se a situação for incerto, a pessoa precisa conferir antes no Google Ads que ele não chegou.",
         ...manage,
         input: z.object({ ...deliveryId, ...shapeOf(deliveryRetrySchema) }),
         method: "POST",

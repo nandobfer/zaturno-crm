@@ -3,8 +3,10 @@ import { ALERT_REF_ACTIONS, ALERT_TYPE_DEFS, IGNORE_REASON_LABELS, type AlertRef
 import type { AlertDto } from "../types"
 
 /** Endereço do registro de origem (botão do detalhe). */
-export function alertRefHref(slug: string, ref: { tipo: AlertRefKind; clientId: string | null }, team = false): string {
+export function alertRefHref(slug: string, ref: { id?:string;tipo: AlertRefKind; clientId: string | null }, team = false): string {
     // Tarefa de outra pessoa só aparece na visão Equipe das Tarefas.
+    if(ref.tipo==="marketing")return `/${slug}/marketing/diagnostico?periodo=todos&destino=${ref.id}`
+    if(ref.tipo==="marketing_config")return `/${slug}/configuracoes/marketing`
     if (ref.tipo === "task") return ref.clientId ? `/${slug}/tarefas?cliente=${ref.clientId}&situacao=todas${team ? "&visao=equipe" : ""}` : `/${slug}/tarefas${team ? "?visao=equipe" : ""}`
     if (ref.tipo === "client") return ref.clientId ? `/${slug}/clientes/${ref.clientId}` : `/${slug}/clientes`
     if (ref.tipo === "whatsapp_costs") return `/${slug}/configuracoes/whatsapp/custos`
@@ -45,7 +47,7 @@ export function toAlertDto(alert: IAlert, slug: string, names: Map<string, strin
                   emLote: alert.fechamento.emLote === true,
               }
             : null,
-        ref: { tipo: alert.ref.tipo, acao: ALERT_REF_ACTIONS[alert.ref.tipo], href: alertRefHref(slug, { tipo: alert.ref.tipo, clientId }, responsavelId !== viewerId) },
+        ref: { tipo: alert.ref.tipo, acao: ALERT_REF_ACTIONS[alert.ref.tipo], href: alertRefHref(slug, { id:String(alert.ref.id),tipo: alert.ref.tipo, clientId }, responsavelId !== viewerId) },
         historico: [...(alert.historico ?? [])].reverse().map((entry) => ({
             tipo: entry.tipo,
             em: iso(entry.em)!,

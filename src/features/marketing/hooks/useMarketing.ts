@@ -122,5 +122,15 @@ export function useMarketingRealtime() {
     const slug = useCompanySlug()
     const queryClient = useQueryClient()
     const refresh = () => void queryClient.invalidateQueries({ queryKey: marketingKeys.all(slug) })
-    useCompanyRealtime({ "lead-updated": refresh, [MARKETING_UPDATED_EVENT]: refresh })
+    useCompanyRealtime({
+        "pusher:subscription_succeeded": refresh,
+        "company-plan-changed": refresh,
+        "alerts-changed": refresh,
+        "conversation-updated": refresh,
+        "lead-created": refresh,
+        "lead-moved": refresh,
+        "lead-assigned": refresh,
+        "lead-updated": refresh,
+        [MARKETING_UPDATED_EVENT]: refresh,
+    })
 }

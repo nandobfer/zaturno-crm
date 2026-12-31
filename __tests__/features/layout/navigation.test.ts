@@ -17,12 +17,12 @@ describe("navegação em seções (padrão SideNavigation do DS Zaturno)", () =>
         const byArea = Object.fromEntries(COMPANY_AREAS.map((area) => [area.label, COMPANY_NAV.filter((section) => section.area === area.id).flatMap((section) => section.items.map((item) => item.label))]))
         expect(byArea).toEqual({
             Vendas: ["Meu dia", "Dashboard", "Alertas", "Minha carteira", "Tarefas", "Agenda", "Funil", "Visitas", "Atendimento"],
-            Marketing: ["Campanhas", "Ofertas", "Oportunidades", "Resultado"],
+            Marketing: ["Marketing", "Campanhas", "Ofertas", "Oportunidades", "Resultado"],
             Gestão: ["Carteiras"],
             Cadastros: ["Produtos", "Estoque", "Clientes", "Empresa", "Usuários", "Perfis"],
             Empresa: ["Configurações", "Meu plano"],
         })
-        expect(COMPANY_NAV_ITEMS).toHaveLength(22)
+        expect(COMPANY_NAV_ITEMS).toHaveLength(23)
     })
 
     it("ZC-17: Cadastros › Empresa e Usuários só com as chaves da empresa", () => {

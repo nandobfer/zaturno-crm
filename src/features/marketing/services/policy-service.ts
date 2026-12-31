@@ -6,6 +6,7 @@ import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/l
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
+import { MarketingReconciliation } from "@/lib/db/models/MarketingReconciliation"
 import { MarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
@@ -56,7 +57,8 @@ export const ATTEMPT_PATHS: ExpiryPaths = { marco: "em", venceEm: "venceEm", ver
 
 /** Conversões (ZC-95): seguem o prazo da jornada; as tentativas, as comprovações do canal (ZC-100), os sinais do site (ZC-99) e os lotes do Google Ads (ZC-98), o das evidências. */
 const CONVERSION_TARGETS: Partial<Record<RetentionField, RetentionTarget[]>> = {
-    retencaoJornada: [{ model: MarketingConversion as unknown as Model<never>, paths: CONVERSION_PATHS, where: {} }],
+    retencaoJornada: [{model:MarketingReconciliation as unknown as Model<never>,paths:{marco:"semana",versao:"politicaVersao",venceEm:"venceEm"},where:{}},
+        { model: MarketingConversion as unknown as Model<never>, paths: CONVERSION_PATHS, where: {} }],
     retencaoEvidencias: [
         { model: MarketingConversionAttempt as unknown as Model<never>, paths: ATTEMPT_PATHS, where: {} },
         { model: MarketingConversionEvidence as unknown as Model<never>, paths: CONVERSION_PATHS, where: {} },

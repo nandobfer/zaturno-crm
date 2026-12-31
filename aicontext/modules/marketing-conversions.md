@@ -77,7 +77,10 @@ Destino (canal, conexão, conta e ação) e modo fazem parte da chave do process
 
 `__tests__/features/marketing/{conversion-rules,event-definition-service}.test.ts`, `conversion-{settings,history}.test.tsx` e `conversions-mongo.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável).
 
-
 ### Meta — Formulários (ZC-101)
 
 O processador distingue `formularioMeta` de WhatsApp e compartilha a reserva, a proteção das saídas e a conclusão. A mescla une `marcosFormulario`. O histórico distingue o estágio externo, o conjunto e o modo. Veja [Conversion Leads](marketing-meta-conversion-leads.md).
+
+## Painel de Marketing (ZC-102)
+
+A seleção de eventos dos indicadores é por definição na configuração da empresa. Veja [Painel](marketing-dashboard.md).

@@ -48,10 +48,14 @@ export interface IMarketingConversionDelivery {
     chavePixel: PixelKeyState | null
     /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
     transmitidaEm: Date | null
+    revisaoMetaEnviada?: number | null
     situacao: DeliveryStatus
     impedimentos: Impediment[]
     criadaEm: Date
     concluidaEm: Date | null
+    aceiteConfirmado?:boolean
+    falhaElegivel?:boolean
+    recuperada?:boolean
     marketing: QueueMarker
     formularioMeta?: { configuracao: number; etapa: string; ordem: number; datasetId: string; nome: string; receiptId: Types.ObjectId | null; interactionId?: Types.ObjectId | null; elegivelEm?: Date | null }
     google?: IGoogleDelivery | null
@@ -89,10 +93,12 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
         chavePixel: { type: String, enum: [...PIXEL_KEY_STATES, null], default: null },
         transmitidaEm: { type: Date, default: null },
+        revisaoMetaEnviada: Number,
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         criadaEm: { type: Date, required: true },
         concluidaEm: { type: Date, default: null },
+        aceiteConfirmado:Boolean, falhaElegivel:Boolean, recuperada:Boolean,
         marketing: { type: queueMarkerSchema, required: true },
         formularioMeta: { type: new Schema({ configuracao: Number, etapa: String, ordem: Number, datasetId: String, nome: String, receiptId: Schema.Types.ObjectId, interactionId: Schema.Types.ObjectId, elegivelEm: Date }, { _id: false }) },
         google: { type: googleSchema },

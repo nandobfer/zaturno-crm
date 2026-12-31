@@ -1,3 +1,7 @@
+import {observeDashboard} from "@/lib/analytics/metrics"
+import {evaluateGoogle} from "./evaluate"
+import {googleContext} from "./context"
+import {evidence,retryable} from "../../dashboard/evidence"
 import { Types, type PipelineStage } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
@@ -30,6 +34,7 @@ const includes = <T extends string>(list: readonly T[], value: string): value is
 type Named = Pick<IMarketingGoogleMapping, "_id" | "contaId" | "acaoId" | "contaNome" | "acaoNome" | "configuracao">
 type ConversionState = Pick<IMarketingConversion, "_id" | "vigente" | "revisao" | "consolidadaEm">
 
+export const attemptVersion=(row:IMarketingConversionDelivery)=>`${row.revisao}:${row.marketing.tentativas}:${row.situacao}:${row.google?.ultimaEm?.getTime()??0}`
 function toDto(delivery: IMarketingConversionDelivery, conversion: ConversionState, names: ReadonlyMap<string, Named>, duplicated: boolean, canManage: boolean): Omit<GoogleDeliveryDto, "tentativas"> {
     const google = delivery.google!
     const named = names.get(`${google.contaId}:${google.acaoId}`)
@@ -51,7 +56,7 @@ function toDto(delivery: IMarketingConversionDelivery, conversion: ConversionSta
         proximaEm: delivery.marketing.estado === "pendente" ? delivery.marketing.proximaEm.toISOString() : null,
         // A Data Manager API atualiza o valor, mas não desfaz a conversão.
         correcaoExterna: transmitted && (!conversion.vigente || duplicated),
-        podeRepetir: canManage && current && delivery.modo !== "validacao_externa" && includes(RETRYABLE_STATUSES, delivery.situacao),
+        tentativa:attemptVersion(delivery),podeRepetir: canManage && current && retryable(delivery),
         validacao: linked ? { vinculoId: String(linked._id), configuracao: linked.configuracao, contaNome: linked.contaNome, acaoNome: linked.acaoNome || "Ação sem nome" } : null,
     }
 }
@@ -133,19 +138,29 @@ const assertCurrent = ({ conversao, revisao }: DeliveryRow) => {
 }
 
 /** Avalia de novo ou reenvia com a mesma identidade. Depois de um resultado incerto, só com a conferência da pessoa. */
-export async function retryDelivery(ctx: CompanyContext, id: string, { confirmarIncerto }: DeliveryRetryData, now = new Date()): Promise<GoogleDeliveryDto> {
+export async function retryDelivery(ctx: CompanyContext, id: string, { confirmarIncerto,tentativa }: DeliveryRetryData, now = new Date()): Promise<GoogleDeliveryDto> {
     assertMarketing(ctx, "marketing.manage_sends")
     assertCanSee(ctx)
     const row = await openDelivery(ctx, id, true)
     assertCurrent(row)
     if (row.modo === "validacao_externa" || !includes(RETRYABLE_STATUSES, row.situacao)) throw new DomainError(409, "Este envio não pode ser repetido na situação atual", "MARKETING_GOOGLE_NOT_RETRYABLE")
     if (row.situacao === "incerto" && !confirmarIncerto) throw new DomainError(409, "O Google pode já ter recebido este marco. Confira no Google Ads e confirme para enviar de novo.", "MARKETING_GOOGLE_UNCERTAIN")
+    const context=await googleContext(row.companyId)
+    const proof=(await evidence([row],context.policy,now)).get(id)
+    const {resultado}=await evaluateGoogle(row,context)
+    const { google } = row
+    if (!retryable(row) || tentativa !== attemptVersion(row) || proof?.aceito || resultado.tipo !== "pronto" || !google ||
+        resultado.destino.contaId !== google.contaId || resultado.destino.acaoId !== google.acaoId ||
+        (google.mapeamentoId != null && String(resultado.mapping._id) !== String(google.mapeamentoId)) ||
+        (google.configuracao != null && resultado.configuracao !== google.configuracao))
+        throw new DomainError(409, "Confira a tentativa e os impedimentos atuais antes de repetir.")
     const saved = await MarketingConversionDelivery.updateOne(
-        { _id: row._id, companyId: row.companyId, situacao: row.situacao, "marketing.token": null },
+        { _id: row._id, companyId: row.companyId,revisao:row.revisao,aceiteConfirmado:{$ne:true}, situacao: row.situacao, "marketing.token": null,"marketing.tentativas":row.marketing.tentativas,"google.ultimaEm":row.google?.ultimaEm??null },
         { $set: { situacao: "pendente", impedimentos: [], concluidaEm: null, "marketing.estado": "pendente", "marketing.proximaEm": now, "marketing.reservadaAte": null, "google.motivo": null, "google.falhas": 0, "google.loteMaximo": null } },
     )
     if (saved.matchedCount === 0) throw new DomainError(409, "Este envio está sendo processado agora. Aguarde o resultado.", "MARKETING_GOOGLE_BUSY")
     await audit(ctx, row, "repetir", { situacaoAnterior: row.situacao, confirmarIncerto })
+    observeDashboard("ads_painel","recuperacao",+now)
     processSoon(row)
     return getDelivery(ctx, id, now)
 }

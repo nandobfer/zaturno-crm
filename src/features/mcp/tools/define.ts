@@ -47,6 +47,7 @@ interface ToolBase<S extends z.ZodObject> {
     description: string
     dominio: McpToolDomain
     risco: McpRisk
+    todasPermissoes?:boolean
     permissoes: readonly PermissionKey[]
     input: S
     /**

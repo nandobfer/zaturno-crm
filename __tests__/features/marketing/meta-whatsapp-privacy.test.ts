@@ -69,6 +69,8 @@ describe('eliminação e prazo', () => {
   it('a comprovação segue o prazo de evidências, inclusive na estimativa de impacto', () => {
     expect(retentionTargets('retencaoEvidencias').map(({ model }) => (model as { modelName?: string }).modelName).filter(Boolean)).toEqual(['MarketingEvidence', 'MarketingWebConversionEvidence', 'MarketingGoogleRequest'])
     expect(retentionTargets('retencaoEvidencias')).toHaveLength(5)
-    expect(retentionTargets('retencaoJornada')).toHaveLength(2)
+    const journey = retentionTargets('retencaoJornada')
+    expect(journey).toHaveLength(3)
+    expect(journey.some(({ model }) => model.modelName === 'MarketingReconciliation')).toBe(true)
   })
 })

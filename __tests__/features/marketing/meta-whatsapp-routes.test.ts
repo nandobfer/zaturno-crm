@@ -66,7 +66,7 @@ const ROUTES: Array<[string, unknown, string, unknown, string[], ReturnType<type
   ['ler comprovação', evidence.GET, 'GET', undefined, [SEND], mocks.evidence],
   ['comprovar', evidence.PUT, 'PUT', { canal: 'outro' }, [SEND], mocks.saveEvidence],
   ['simular', simulate.POST, 'POST', { conexaoId: ID }, [VIEW], mocks.simulate],
-  ['reprocessar', reprocess.POST, 'POST', undefined, [SEND], mocks.reprocess],
+  ['reprocessar', reprocess.POST, 'POST', {tentativas:0,situacao:'falha'}, [SEND], mocks.reprocess],
   ['conferir', resolve.POST, 'POST', { recebido: true, tentativa: 't1' }, [SEND], mocks.resolve],
 ]
 

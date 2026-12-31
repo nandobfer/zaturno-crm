@@ -216,3 +216,7 @@ mostra **"Fecha sozinho quando"** (fixo por tipo, `ALERT_TYPE_DEFS[tipo].fechaQu
 - `__tests__/lib/db/alerts-permissions-migration.test.ts` e `alerts-bulk-ignore-permission-migration.test.ts`.
 - `__tests__/lib/permissions/dependencies.test.ts`: `alerts.bulk_ignore` exige `alerts.resolve`; só o Gerente
   tem o lote no bootstrap.
+
+## Painel de Marketing (ZC-102)
+
+Em Configurações › Alertas › Marketing, os três tipos começam desligados. Padrões: 3 falhas definitivas de marcos distintos até novo aceite; credencial recusada ou reconexão (7 dias se houver vencimento definitivo, sem inferir pelo token renovável); queda de 15 pontos no aceite por etapa e destino entre semanas encerradas com 30 marcos conhecidos cada. Coleta incompleta preserva o episódio. Alertas agregados exigem visão de equipe e escopo integral de Marketing e funil.

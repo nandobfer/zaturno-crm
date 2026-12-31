@@ -1,3 +1,4 @@
+import {measureRecovery} from "../../dashboard/recovery-metrics"
 import type { ClientSession, Types } from "mongoose"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
@@ -61,6 +62,7 @@ async function write(delivery: IMarketingConversionDelivery, held: Record<string
         { _id: delivery._id, companyId: delivery.companyId, ...held },
         {
             $set: {
+                ...(result.situacao==="aceito"?{aceiteConfirmado:true}:{}),
                 situacao: result.situacao,
                 impedimentos: result.impedimentos ?? [],
                 concluidaEm: final ? now : null,
@@ -112,7 +114,10 @@ export async function closeRequest(
     })
     // Lote recuperado depois de uma parada: a chamada não pode ter passado do tempo limite dela.
     const endedAt = new Date(Math.min(now.getTime(), request.em.getTime() + GOOGLE_PROCESSING.timeoutMs))
-    for (const { before, situacao } of saved) await measure(before, situacao, endedAt, phase)
+    for (const { before, situacao } of saved) {
+        if (phase === "envio" && estado === "rejeitada") await measureRecovery(before, situacao, "recusa_google")
+        await measure(before, situacao, endedAt, phase)
+    }
 }
 
 /**
@@ -127,7 +132,10 @@ export async function acceptItems(request: Pick<IMarketingGoogleRequest, "_id" |
     for (const delivery of pending) {
         const avisos: SendWarning[] = [...(delivery.google?.avisos ?? []), ...(avisoDoLote ? (["aviso_do_lote"] as const) : [])]
         const before = await inTransaction((session) => write(delivery, held, { situacao: "aceito", avisos }, policy, aceitoEm, session))
-        if (before) await measure(before, "aceito", aceitoEm, "envio")
+        if (before) {
+            await measureRecovery(before, "aceito", "protocolo_google")
+            await measure(before, "aceito", aceitoEm, "envio")
+        }
     }
 }
 

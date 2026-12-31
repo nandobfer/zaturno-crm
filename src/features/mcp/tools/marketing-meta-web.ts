@@ -1,3 +1,4 @@
+import {retryMetaSchema} from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { z } from "zod"
 import { webConnectionTestSchema, webConnectionUpdateSchema } from "@/features/marketing/conversions/destinations/meta-web/schemas"
 import { connectionRevisionSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
@@ -148,7 +149,7 @@ export const marketingMetaWebTools: McpToolDef[] = [
         dominio: "marketing",
         risco: "destructive",
         permissoes: ["marketing.manage_sends"],
-        input: z.object({ ...conversionId, deliveryId: objectIdParam("Id do destino em marketing_conversao_ler") }),
+        input: z.object({ ...conversionId, ...retryMetaSchema.shape, deliveryId: objectIdParam("Id do destino em marketing_conversao_ler") }),
         method: "POST",
         path: `${CONVERSION}/meta/[deliveryId]/reprocess`,
         load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/[conversionId]/meta/[deliveryId]/reprocess/route"),

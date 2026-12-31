@@ -15,6 +15,7 @@ export interface IMarketingSettings {
     companyId: Types.ObjectId
     ativo: boolean
     ativadoEm: Date | null
+    indicadores?: { qualificados: string[]; demonstracoes: string[] }
     finalidades: ConsentPurpose[]
     /** Todas as versões dos textos; vale a maior de cada finalidade. */
     textos: IMarketingConsentText[]
@@ -31,6 +32,7 @@ const settingsSchema = new Schema<IMarketingSettings>(
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
         ativo: { type: Boolean, default: false },
         ativadoEm: { type: Date, default: null },
+        indicadores: { type: new Schema({qualificados: [String], demonstracoes: [String]}, {_id:false}), default: undefined },
         finalidades: { type: [{ type: String, enum: CONSENT_PURPOSES }], default: () => ["atribuicao"] },
         textos: {
             type: [

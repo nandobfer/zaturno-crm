@@ -11,7 +11,7 @@ vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => 
 vi.mock('@/features/marketing/hooks/useMetaDeliveries', () => ({
   useConversionEvidence: () => mocks.evidence,
   useSaveEvidence: () => ({ isPending: false, mutateAsync: mocks.save }),
-  useReprocessMeta: () => ({ isPending: false, mutate: mocks.reprocess }),
+  useReprocessMeta: () => ({ isPending: false, mutateAsync: mocks.reprocess }),
   useResolveMeta: () => ({ isPending: false, mutateAsync: mocks.resolve }),
 }))
 
@@ -50,10 +50,12 @@ describe('destinos da conversão', () => {
     expect(container.textContent).not.toMatch(/Atribuído/)
   })
 
-  it('falha pode ser reprocessada', () => {
+  it('falha exige confirmação da tentativa antes de reprocessar', async () => {
     show(destination({ situacao: 'falha', impedimentos: [], motivo: 'A Meta recusou o evento.', podeReprocessar: true }))
     fireEvent.click(button('Reprocessar')!)
-    expect(mocks.reprocess).toHaveBeenCalledWith('d1', expect.anything())
+    expect(mocks.reprocess).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', {name:'Confirmar reprocessamento'}))
+    await waitFor(()=>expect(mocks.reprocess).toHaveBeenCalledWith({id:'d1',tentativas:0,situacao:'falha'}))
   })
 
   it('liberar novo envio de um resultado incerto exige confirmar', async () => {

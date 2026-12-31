@@ -28,14 +28,17 @@ export type PolicyUpdateInput = z.infer<typeof policyUpdateSchema>
 
 const consentText = z.string().trim().min(CONSENT_TEXT_MIN, `Escreva ao menos ${CONSENT_TEXT_MIN} caracteres`).max(CONSENT_TEXT_MAX, `Use no máximo ${CONSENT_TEXT_MAX} caracteres`)
 
+const selection=z.array(z.string().regex(/^[a-f\d]{24}$/, "Evento inválido")).refine(ids=>new Set(ids).size===ids.length,"Evento repetido")
+export const indicatorsSchema=z.strictObject({qualificados:selection, demonstracoes:selection})
 export const marketingSettingsPatchSchema = z
     .strictObject({
         versao: z.number().int().min(0).describe("Versão lida da configuração (protege a edição concorrente)"),
         ativo: z.boolean().optional().describe("Liga ou desliga o módulo Marketing da empresa"),
+        indicadores: indicatorsSchema.optional(),
         finalidades: z.array(z.enum(CONSENT_PURPOSES)).max(CONSENT_PURPOSES.length).optional().describe("Finalidades publicitárias habilitadas"),
         textos: z.strictObject({ atribuicao: consentText.optional(), compartilhamento: consentText.optional() }).optional().describe("Texto apresentado ao contato em cada finalidade; mudar cria uma versão nova"),
     })
-    .refine((value) => value.ativo !== undefined || value.finalidades !== undefined || value.textos !== undefined, { message: "Informe o que mudar" })
+    .refine((value) => value.indicadores !== undefined || value.ativo !== undefined || value.finalidades !== undefined || value.textos !== undefined, { message: "Informe o que mudar" })
 export type MarketingSettingsPatch = z.infer<typeof marketingSettingsPatchSchema>
 
 export const consentRegisterSchema = z.strictObject({

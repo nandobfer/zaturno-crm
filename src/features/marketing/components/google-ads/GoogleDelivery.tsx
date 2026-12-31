@@ -17,6 +17,7 @@ const MODE_LABELS = { simulacao: "Simulação local", validacao_externa: "Valida
 function Confirmation({ delivery, kind, onClose }: { delivery: GoogleDeliverySummary; kind: "validar" | "repetir"; onClose: () => void }) {
     const validate = useValidateDelivery()
     const retry = useRetryDelivery()
+    const [tentativa]=useState(delivery.tentativa)
     const uncertain = delivery.situacao === "incerto"
     const destination = `${delivery.contaNome} › ${delivery.acaoNome}`
     // O destino é o da abertura: se o vínculo mudar por baixo, o servidor recusa e a pessoa confere de novo.
@@ -25,23 +26,23 @@ function Confirmation({ delivery, kind, onClose }: { delivery: GoogleDeliverySum
         kind === "validar"
             ? { title: "Validar com o Google?", description: `Destino: ${seen?.contaNome} › ${seen?.acaoNome}. ${EXTERNAL_VALIDATION_NOTICE} Dados: ${SHARED_DATA}.`, label: "Validar com o Google", done: "Validação iniciada" }
             : uncertain
-              ? { title: "Enviar de novo?", description: `O Google pode já ter recebido este acontecimento. Confirme só depois de conferir em ${destination} que ele não chegou.`, label: "Conferi, enviar de novo", done: "Novo envio iniciado" }
+              ? { title: "Enviar de novo?", description: `O Google pode já ter recebido este acontecimento. Confirme só depois de conferir em ${destination} que ele não chegou.`, label: "Conferi, enviar de novo", done: "Reprocessamento solicitado" }
               : delivery.modo === "transmissao"
-                ? { title: "Enviar de novo?", description: `O acontecimento é avaliado de novo e, se estiver tudo certo, enviado a ${destination}.`, label: "Enviar de novo", done: "Novo envio iniciado" }
+                ? { title: "Enviar de novo?", description: `O acontecimento é avaliado de novo e, se estiver tudo certo, enviado a ${destination}.`, label: "Enviar de novo", done: "Reprocessamento solicitado" }
                 : { title: "Simular de novo?", description: "O acontecimento é avaliado de novo só no CRM. Nada é enviado ao Google.", label: "Simular de novo", done: "Nova simulação iniciada" }
     return (
         <ConfirmDialog
             open
             onOpenChange={(open) => !open && onClose()}
             title={copy.title}
-            description={copy.description}
+            description={kind === "validar" ? copy.description : `${MODE_LABELS[delivery.modo]} · ${destination}. ${copy.description}`}
             confirmLabel={copy.label}
             appearance={uncertain && kind === "repetir" ? "danger" : "primary"}
             errorMessage="Não foi possível iniciar. A situação pode ter mudado: feche, confira e tente de novo."
             onConfirm={async () => {
                 if (kind === "validar") {
                     if (seen) await validate.mutateAsync({ id: delivery.id, vinculoId: seen.vinculoId, configuracao: seen.configuracao })
-                } else await retry.mutateAsync({ id: delivery.id, confirmarIncerto: uncertain })
+                } else await retry.mutateAsync({ id: delivery.id, confirmarIncerto: uncertain,tentativa })
                 toast.success(copy.done)
                 onClose()
             }}

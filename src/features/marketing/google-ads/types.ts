@@ -95,6 +95,7 @@ export interface GoogleDeliveryDto {
     proximaEm: string | null
     /** O marco foi desfeito ou unificado depois do envio: a correção é feita no Google Ads. */
     correcaoExterna: boolean
+    tentativa?: string
     podeRepetir: boolean
     /** Destino que a validação usaria agora; `null` = não pode validar. */
     validacao: { vinculoId: string; configuracao: number; contaNome: string; acaoNome: string } | null

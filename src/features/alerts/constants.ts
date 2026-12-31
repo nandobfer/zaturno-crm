@@ -4,7 +4,7 @@
  */
 
 /** Tipos que funcionam (ligáveis em Configurações › Alertas). */
-export const ACTIVE_ALERT_TYPES = ["atividade_vencida", "lead_sem_responsavel", "proposta_sem_resposta", "lead_parado", "visita_atrasada", "sem_proxima_acao", "custo_whatsapp"] as const
+export const ACTIVE_ALERT_TYPES = ["atividade_vencida", "lead_sem_responsavel", "proposta_sem_resposta", "lead_parado", "visita_atrasada", "sem_proxima_acao", "custo_whatsapp","marketing_falhas","marketing_credencial","marketing_queda"] as const
 export type ActiveAlertType = (typeof ACTIVE_ALERT_TYPES)[number]
 
 /** Tipos mostrados como "Em desenvolvimento" (sempre desligados). */
@@ -32,28 +32,30 @@ export const ALERT_BAND_APPEARANCE = { agir_agora: "danger", atencao: "warning",
 
 export const ALERT_BAND_ORDER: Record<AlertBand, number> = { agir_agora: 0, atencao: 1, acompanhar: 2 }
 
-export type AlertDeadlineUnit = "dias" | "dias_uteis" | "horas"
+export type AlertDeadlineUnit = "dias" | "dias_uteis" | "horas" | "falhas" | "pontos"
 
-export const ALERT_UNIT_LABELS: Record<AlertDeadlineUnit, string> = { dias: "Prazo (dias)", dias_uteis: "Prazo (dias úteis)", horas: "Prazo (horas)" }
+export const ALERT_UNIT_LABELS: Record<AlertDeadlineUnit, string> = {falhas:"Falhas consecutivas",pontos:"Pontos percentuais", dias: "Prazo (dias)", dias_uteis: "Prazo (dias úteis)", horas: "Prazo (horas)" }
 
-export const ALERT_GROUPS = ["vendas", "campo", "carteira", "custos"] as const
+export const ALERT_GROUPS = ["vendas", "campo", "carteira", "custos","marketing"] as const
 export type AlertGroup = (typeof ALERT_GROUPS)[number]
 
 export const ALERT_GROUP_LABELS: Record<AlertGroup, { titulo: string; descricao: string }> = {
     vendas: { titulo: "Vendas", descricao: "Atividades, leads e propostas do funil." },
     campo: { titulo: "Campo", descricao: "Visitas e a equipe na rua." },
     carteira: { titulo: "Carteira e financeiro", descricao: "Distribuição das carteiras e títulos dos clientes." },
+    marketing:{titulo:"Marketing",descricao:"Saúde dos envios publicitários e das conexões."},
     custos: { titulo: "Custos", descricao: "Gasto com WhatsApp e limites." },
 }
 
 /** Registro de origem do alerta (botão do detalhe). */
-export type AlertRefKind = "task" | "lead" | "proposal" | "client" | "whatsapp_costs"
+export type AlertRefKind = "task" | "lead" | "proposal" | "client" | "whatsapp_costs" | "marketing" | "marketing_config"
 
 export const ALERT_REF_ACTIONS: Record<AlertRefKind, string> = {
     task: "Abrir atividade",
     lead: "Abrir no funil",
     proposal: "Abrir proposta",
     client: "Abrir cliente",
+    marketing:"Abrir diagnóstico",marketing_config:"Configurar conexões",
     whatsapp_costs: "Abrir custos",
 }
 
@@ -152,6 +154,9 @@ export const ALERT_TYPE_DEFS: Record<AlertType, AlertTypeDef> = {
         fechaQuando: "O vendedor fizer o check-out de uma visita a este cliente.",
         ref: "client",
     },
+    marketing_falhas:{label:"Falhas consecutivas de envio",descricao:"Marcos diferentes recusados pelo mesmo destino.",grupo:"marketing",faixa:"agir_agora",unidade:"falhas",prazoPadrao:3,min:1,max:10000,fechaQuando:"Um novo envio for aceito.",ref:"marketing",padraoLigado:false},
+    marketing_credencial:{label:"Credencial vencida ou próxima do vencimento",descricao:"Antecedência quando houver prazo definitivo. Sem data informada, só uma recusa ou pedido de reconexão gera alerta.",grupo:"marketing",faixa:"agir_agora",unidade:"dias",prazoPadrao:7,min:0,max:365,fechaQuando:"A conexão voltar a ser válida e verificada.",ref:"marketing_config",padraoLigado:false},
+    marketing_queda:{label:"Queda na taxa de aceite",descricao:"Compara duas semanas completas de transmissões por etapa e destino.",grupo:"marketing",faixa:"atencao",unidade:"pontos",prazoPadrao:15,min:1,max:100,fechaQuando:"A queda ficar abaixo do limite em períodos comparáveis.",ref:"marketing",padraoLigado:false},
     custo_whatsapp: {
         label: "Custo do WhatsApp perto do limite",
         descricao: "Gasto com WhatsApp no mês do plano chegando ao limite mensal (plano, empresa ou número).",

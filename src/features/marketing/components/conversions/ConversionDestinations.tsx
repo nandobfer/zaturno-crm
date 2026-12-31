@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { listItem } from "@/components/motion/presets"
 import { Button } from "@/components/zaturno/button"
 import { ConfirmDialog } from "@/components/zaturno/confirm-dialog"
-import { apiErrorMessage } from "@/lib/api"
+
 import { usePermissions } from "@/features/users/hooks/usePermissions"
 import { META_WEB_LABEL } from "../../conversions/destinations/meta-web/constants"
 import { META_EVENT_FACT, META_EVENT_LABELS } from "../../conversions/destinations/meta-whatsapp/constants"
@@ -28,6 +28,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     const { can } = usePermissions()
     const reprocess = useReprocessMeta(leadId, conversion.id)
     const resolve = useResolveMeta(leadId, conversion.id)
+    const [retry,setRetry]=useState<ConversionDestinationDto|null>(null)
     const [proving, setProving] = useState(false)
     const [answer, setAnswer] = useState<{ deliveryId: string; tentativa: string; recebido: boolean } | null>(null)
     const canManage = can("marketing.manage_sends")
@@ -35,8 +36,6 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
     const canProve = canManage && conversion.acontecimento !== "submissao_site" && destinos.some((item) => item.canal === "meta_web" || (item.canal === "meta_whatsapp" && FACTS.includes(conversion.acontecimento)))
     if (destinos.length === 0) return null
 
-    const retry = (id: string) =>
-        reprocess.mutate(id, { onSuccess: () => toast.success("Envio colocado na fila"), onError: (error) => toast.error(apiErrorMessage(error, "Não foi possível reprocessar.")) })
     return (
         <section className="space-y-2" aria-labelledby="conversao-destinos">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -56,7 +55,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
                             <Destination item={item} />
                             {item.formularioMeta && !item.versaoAnterior && <Simulation leadId={leadId} conversionId={conversion.id} connection={item.conexaoId} />}
                             {canManage && item.podeReprocessar && (
-                                <Button type="button" size="sm" appearance="subtle" iconBefore={RotateCcw} isLoading={reprocess.isPending && reprocess.variables === item.id} onClick={() => retry(item.id)}>
+                                <Button type="button" size="sm" appearance="subtle" iconBefore={RotateCcw} isLoading={reprocess.isPending && reprocess.variables?.id === item.id} onClick={() => setRetry(item)}>
                                     Reprocessar
                                 </Button>
                             )}
@@ -74,6 +73,7 @@ export function ConversionDestinations({ leadId, conversion }: { leadId: string;
                     ))}
                 </AnimatePresence>
             </ul>
+            {retry&&<ConfirmDialog open title="Reprocessar este evento?" description={`${retry.eventoMeta} · ${retry.conexaoNome} · ${retry.modo==='transmissao'?'Envio real: se estiver elegível, será enviado novamente à Meta.':'Simulação local: nada será enviado.'}`} confirmLabel="Confirmar reprocessamento" errorMessage="Confira a situação atual e os impedimentos antes de tentar novamente." onOpenChange={open=>!open&&setRetry(null)} onConfirm={async()=>{await reprocess.mutateAsync({id:retry.id,tentativas:retry.tentativas,situacao:retry.situacao});toast.success('Reprocessamento solicitado');setRetry(null)}}/>}
             {proving && <ConversionEvidenceDialog leadId={leadId} conversionId={conversion.id} onClose={() => setProving(false)} />}
             <ConfirmDialog
                 open={Boolean(answer)}

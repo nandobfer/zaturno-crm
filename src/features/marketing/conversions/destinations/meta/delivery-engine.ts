@@ -1,3 +1,4 @@
+import {measureRecovery} from "../../../dashboard/recovery-metrics"
 import { randomUUID } from "crypto"
 import type { ClientSession, Model, Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
@@ -174,12 +175,12 @@ async function authorizeSend(vinculos: Model<never>, delivery: MetaDelivery, tok
     const started = performance.now()
     await inTransaction(async (session) => {
         await holdAuthorization(vinculos, delivery.companyId, item, session)
-        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date(), ...(item.chavePixel === undefined ? {} : { chavePixel: item.chavePixel }) }, session)
+        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date(), revisaoMetaEnviada: item.connection!.revisao, ...(item.chavePixel === undefined ? {} : { chavePixel: item.chavePixel }) }, session)
         await registerDeparture({ companyId: delivery.companyId, token: dispatchToken, conexaoId: item.connection!._id, consentIds: item.evaluation.autorizacoes.map(({ _id }) => _id) }, session)
     })
     // A confirmação do banco demorou: a espera de quem pausou pode acabar antes desta chamada, então ela não sai.
     if (performance.now() - started < DEPARTURE_START_MS) return
-    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: delivery.transmitidaEm ?? null })
+    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: delivery.transmitidaEm ?? null, revisaoMetaEnviada: delivery.revisaoMetaEnviada ?? null })
     throw new Error("Autorização de saída vencida antes do envio")
 }
 
@@ -290,6 +291,7 @@ async function processDelivery<Case extends MetaCaseBase>(channel: MetaChannel<C
     }
     const saved = await settle(channel.vinculos, claimed, token, dispatchToken, outcome, context.policy, item.connection!.revisao)
     if (!saved) throw new LostReservation()
+    if (called) await measureRecovery(claimed, saved.situacao, outcome)
     await observe(channel, claimed, saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
     return done(item.lead, Boolean(saved.atencao))
 }

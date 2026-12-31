@@ -56,6 +56,7 @@ async function toDto(companyId: string): Promise<MarketingSettingsDto> {
     const [settings, plano, policy, numerosCompartilhados] = await Promise.all([loadMarketingSettings(companyId), marketingPlanAvailability(companyId), getRetentionPolicy(), countSharedNumbers(companyId)])
     const textos = Object.fromEntries(CONSENT_PURPOSES.map((purpose) => [purpose, currentText(settings.textos, purpose)])) as Record<ConsentPurpose, IMarketingConsentText | null>
     return {
+        indicadores:settings.indicadores,
         ativo: settings.ativo,
         plano,
         finalidades: [...settings.finalidades],
@@ -73,7 +74,8 @@ export async function getMarketingSettings(ctx: CompanyContext): Promise<Marketi
     return toDto(ctx.companyId)
 }
 
-const auditView = (settings: Pick<IMarketingSettings, "ativo" | "finalidades" | "textos">) => ({
+const auditView = (settings: Pick<IMarketingSettings, "indicadores" | "ativo" | "finalidades" | "textos">) => ({
+    indicadores:settings.indicadores,
     ativo: settings.ativo,
     finalidades: [...settings.finalidades],
     textos: Object.fromEntries(CONSENT_PURPOSES.map((purpose) => [purpose, currentText(settings.textos, purpose)?.versao ?? null])),
@@ -90,7 +92,14 @@ export async function updateMarketingSettings(ctx: CompanyContext, patch: Market
         const current = currentText(textos, finalidade)
         if (texto && texto !== current?.texto) textos.push({ versao: (current?.versao ?? 0) + 1, finalidade, texto, criadoEm: now, criadoPor: ctx.auth.userId })
     }
-    const next = { ativo: patch.ativo ?? before.ativo, finalidades: patch.finalidades ? CONSENT_PURPOSES.filter((item) => patch.finalidades!.includes(item)) : before.finalidades, textos }
+    if(patch.indicadores){
+      const {listEvents}=await import('../conversions/services/event-definition-service')
+      const {eventos}=await listEvents(ctx)
+      for(const key of ['qualificados','demonstracoes'] as const){
+        if(patch.indicadores[key].some(id=>!eventos.some(e=>e.id===id && e.situacao==="ativo" && e.referenciaNome && e.acontecimento===(key==='qualificados'?'entrada_coluna':'compromisso'))))throw new DomainError(422,'Escolha eventos ativos e compatíveis com cada indicador.')
+      }
+    }
+    const next = { indicadores:patch.indicadores??before.indicadores, ativo: patch.ativo ?? before.ativo, finalidades: patch.finalidades ? CONSENT_PURPOSES.filter((item) => patch.finalidades!.includes(item)) : before.finalidades, textos }
     if (next.ativo) {
         // Desligar é sempre possível; ligar (ou manter ligado mudando algo) exige os requisitos.
         if (!before.ativo) {

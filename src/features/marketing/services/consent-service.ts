@@ -112,6 +112,8 @@ export async function endAuthorizations(
     await (finalidade === "atribuicao" ? discardWebOrigins : blockSharing)({ companyId, contactId, ate: input.ate, em }, session)
     const active = (await loadConsents(companyId, contactId, finalidade, session)).filter((record) => record.estado === "autorizada" && record.manifestadaEm <= input.ate)
     const ids = active.map((record) => record._id)
+    const {MarketingReconciliation}=await import("@/lib/db/models/MarketingReconciliation")
+    await MarketingReconciliation.updateMany({companyId},{$set:{resultados:[],leads:0,vendas:0,cursor:null,estado:"pendente",token:null,ate:null,inicio:em,corte:em,fim:null,motivo:"Atualização de privacidade"}},{session})
     if (ids.length === 0) return { ids, leads: [] }
     await MarketingConsent.updateMany({ _id: { $in: ids }, companyId: new Types.ObjectId(companyId), estado: "autorizada" }, { $set: { estado: "revogada", encerramento: closing(input.policy, em, input.por) } }, { session })
     const leads = finalidade === "atribuicao" ? await closeInteractions(companyId, ids, em, session) : []

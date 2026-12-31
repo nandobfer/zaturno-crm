@@ -34,7 +34,7 @@ const mapping = {
 }
 const connection = { id: 'c1', rotulo: 'Conta Google', situacao: 'ativa', contas: [], acoes: [{ id: 'a1', nome: 'Compra', contaNome: 'Loja', janelaDias: 30, umaPorClique: false, primaria: true, aceitaContato: false }], atualizadaEm: null, versao: 1 }
 const delivery = {
-  id: 'd1', modo: 'transmissao', revisao: 1, contaNome: 'Loja', acaoNome: 'Compra', situacao: 'incerto', impedimentos: [], motivo: 'Sem confirmação.', avisos: [], ultimaEm: null, proximaEm: null, correcaoExterna: false, podeRepetir: true, validacao: null,
+  id: 'd1', tentativa:'t1', modo: 'transmissao', revisao: 1, contaNome: 'Loja', acaoNome: 'Compra', situacao: 'incerto', impedimentos: [], motivo: 'Sem confirmação.', avisos: [], ultimaEm: null, proximaEm: null, correcaoExterna: false, podeRepetir: true, validacao: null,
   leadId: 'l1', leadCodigo: 'L-1', acontecimento: 'venda', eventos: ['Venda'], ocorridaEm: '2026-12-20T12:00:00.000Z',
 }
 const overview = (extra: object = {}) => loaded({ configurado: true, indisponivel: null, conexoes: [connection], vinculos: [mapping], eventos: [{ id: 'e1', nome: 'Venda', ativo: true }], sites: [], podeAtivar: true, ...extra })
@@ -72,7 +72,7 @@ describe('subaba Google Ads', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enviar de novo' }))
     expect(mocks.retry).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Conferi, enviar de novo' }))
-    await waitFor(() => expect(mocks.retry).toHaveBeenCalledWith({ id: 'd1', confirmarIncerto: true }))
+    await waitFor(() => expect(mocks.retry).toHaveBeenCalledWith({ id: 'd1', tentativa:'t1', confirmarIncerto: true }))
   })
 
   it('validar avisa que os dados saem do CRM, mostra o destino atual e confirma exatamente ele', async () => {

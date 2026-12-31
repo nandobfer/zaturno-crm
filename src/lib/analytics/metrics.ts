@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_meta_web" | "ads_conversion_leads" | "ads_referencia" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_painel" | "ads_reconciliacao" | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_google" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "ads_meta_web" | "ads_conversion_leads" | "ads_referencia" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -55,6 +55,7 @@ function newSeries() {
 
 /** Somente agregados de cardinalidade fixa. O processo não guarda requisições, conteúdo ou erros. */
 export class Metrics {
+    readonly marketingPanel=new Map<string,number>()
     private readonly series = new Map<Operation, ReturnType<typeof newSeries>>()
     private readonly originAbsences = new Map<OriginAbsence, number>()
 
@@ -304,6 +305,7 @@ export class Metrics {
         const memory = process.memoryUsage()
         const cpu = process.cpuUsage()
         const lines = [
+            ...Array.from(this.marketingPanel,([key,count])=>`zaturno_${key.split(":")[0]}_total{resultado="${key.split(":")[1]}"} ${count}`),
             "# TYPE zaturno_process_cpu_seconds_total counter",
             `zaturno_process_cpu_seconds_total ${(cpu.user + cpu.system) / 1e6}`,
             "# TYPE zaturno_process_uptime_seconds gauge",
@@ -614,6 +616,11 @@ export function observeReferenceRejection(reason: ReferenceRejection): void {
     measured((metrics) => metrics.countReference("rejeicao", reason))
 }
 
+export function observeDashboard(operation:'ads_painel'|'ads_reconciliacao',result:'abertura'|'filtro'|'automatica'|'ferramenta'|'erro'|'completa'|'interrompida'|'parcial'|'recuperacao'|'elegivel'|'recuperada',start:number){measured(metrics=>{
+ if(result!=='elegivel'&&result!=='recuperada')metrics.observe(operation,result==='erro'||result==='interrompida'?'error':'success',Math.max(0,Date.now()-start)/1000)
+ const key=operation+':'+result
+ metrics.marketingPanel.set(key,(metrics.marketingPanel.get(key)??0)+1)
+})}
 export type StageMark = "elegivel" | "aceito" | "recuperado" | "ausente" | "invalido" | "ambiguo" | "prazo"
 export function observeStageMark(mark:StageMark){
     measured(m=>m.countStage(mark==="aceito"?"aceitos":mark==="recuperado"?'recuperacoes{resultado="aceito"}':mark==="elegivel"?'fatos{resultado="elegivel"}':`bloqueios{categoria="${mark}"}`))

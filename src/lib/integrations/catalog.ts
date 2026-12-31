@@ -178,6 +178,7 @@ export const CONVERSATION_RESERVATION_JOB_ID = "conversa-reserva-vencida"
 /** Retoma o encaminhamento das mensagens recebidas que parou no meio (ZC-90). */
 export const INBOUND_ROUTING_JOB_ID = "atendimento-encaminhamento-pendente"
 /** Prazos, retomada das associações e saneamento da origem publicitária (ZC-93). */
+export const RECONCILIATION_JOB_ID="marketing-reconciliacao"
 export const MARKETING_JOB_ID = "marketing-retencao"
 /** Reconhece e avalia localmente as conversões dos eventos comerciais (ZC-95). */
 export const MARKETING_CONVERSIONS_JOB_ID = "marketing-conversoes"
@@ -340,6 +341,9 @@ export const DEFAULT_CRON_JOBS: CronJobConfig[] = [
         kind: "internal",
         schedule: { type: "interval", minutes: 5 },
         enabled: true,
+    },
+    {
+        id: RECONCILIATION_JOB_ID,label:"Marketing — Reconciliação semanal",kind:"internal",schedule:{type:"weekly",days:[1],time:"06:00"},enabled:true,
     },
     {
         // Conversões (ZC-95): lê os fatos gravados no funil, nas cotações e na agenda. Só simulação local.
