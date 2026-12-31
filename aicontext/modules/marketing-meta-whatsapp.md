@@ -111,3 +111,7 @@ Com conta real: cadastrar, verificar, testar com o código da aba Testar eventos
 ## Testes
 
 `__tests__/features/marketing/meta-whatsapp-*.test.ts(x)`; `meta-whatsapp-mongo.integration.test.ts` só roda com `MONGODB_TEST_URI` (replica set descartável).
+
+## Painel de Marketing (ZC-102)
+
+Reprocessar na ficha exige confirmação com o modo e o vínculo e envia `tentativas` e `situacao` da leitura para detectar conflito. Veja [Painel](marketing-dashboard.md).

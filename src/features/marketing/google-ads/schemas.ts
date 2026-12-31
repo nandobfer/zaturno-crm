@@ -63,5 +63,5 @@ export const deliveryValidateSchema = z.strictObject({
 })
 export type DeliveryValidateData = z.infer<typeof deliveryValidateSchema>
 
-export const deliveryRetrySchema = z.strictObject({ confirmarIncerto: z.boolean().default(false).describe("Obrigatório true quando a situação é incerto: a pessoa conferiu no Google Ads que o acontecimento não chegou") })
+export const deliveryRetrySchema = z.strictObject({ tentativa:z.string().max(128).optional().describe("Identificação da tentativa exibida no envio"), confirmarIncerto: z.boolean().default(false).describe("Obrigatório true quando a situação é incerto: a pessoa conferiu no Google Ads que o acontecimento não chegou") })
 export type DeliveryRetryData = z.output<typeof deliveryRetrySchema>

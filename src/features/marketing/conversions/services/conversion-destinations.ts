@@ -5,7 +5,8 @@ import { MarketingMetaWebConnection } from "@/lib/db/models/MarketingMetaWebConn
 import { MarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
 import { META_WEB_CHANNEL } from "../destinations/meta-web/constants"
 import { webGuided } from "../destinations/meta-web/guidance"
-import { REPROCESSABLE, SEND_REASON_LABELS } from "../destinations/meta-whatsapp/constants"
+import {retryable} from "../../dashboard/evidence"
+import { SEND_REASON_LABELS } from "../destinations/meta-whatsapp/constants"
 import { guided } from "../destinations/meta-whatsapp/guidance"
 import type { ConversionDestinationDto } from "../destinations/meta-whatsapp/types"
 
@@ -27,7 +28,7 @@ function toDestination(row: IMarketingConversionDelivery, names: Map<string, str
         tentativas: row.marketing.tentativas ?? 0,
         proximaTentativaEm: row.situacao === "pendente" && row.marketing.estado === "pendente" ? (row.marketing.proximaEm?.toISOString() ?? null) : null,
         chavePixel: row.chavePixel && row.chavePixel !== "nao_se_aplica" ? row.chavePixel : null,
-        podeReprocessar: !versaoAnterior && REPROCESSABLE.includes(row.situacao),
+        podeReprocessar: !versaoAnterior && !conferencia&&retryable(row),
         conferencia,
         versaoAnterior,
     }

@@ -21,7 +21,7 @@ export function umamiScriptAttributes() {
 const PUBLIC_PAGES = ["/", "/sign-in", "/sign-up", "/inicio", "/assinar", "/termos", "/privacidade",
     "/agente-assistente", "/agente-atendente", "/agente-classificador", "/agente-garimpeiro"]
 const GLOBAL_AREAS = ["administracao", "perfil", "aprender"]
-const CRM_AREAS = ["meu-dia", "dashboard", "alertas", "carteira", "tarefas", "agenda", "funil", "visitas", "atendimento",
+const CRM_AREAS = ["meu-dia", "marketing", "dashboard", "alertas", "carteira", "tarefas", "agenda", "funil", "visitas", "atendimento",
     "campanhas", "ofertas", "classificador", "carteiras", "produtos", "estoque", "clientes", "empresa", "usuarios",
     "perfis", "configuracoes", "meu-plano"]
 

@@ -61,3 +61,5 @@ export type EvidenceSaveInput = z.infer<typeof evidenceSaveSchema>
 
 export const uncertainResolveSchema = z.strictObject({ recebido: z.boolean(), tentativa: z.string().min(1).max(100) })
 export const metaSimulateSchema = z.strictObject({ conexaoId: objectId("Escolha o vínculo").describe("Id do vínculo (marketing_meta_whatsapp_listar)") })
+
+export const retryMetaSchema=z.strictObject({tentativas:z.number().int().nonnegative(),situacao:z.enum(['falha','bloqueado'])})

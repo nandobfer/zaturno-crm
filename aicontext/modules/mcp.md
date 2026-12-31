@@ -698,3 +698,7 @@ Meta Ads — WhatsApp (ZC-100): `marketing_meta_whatsapp_*` espelham as rotas do
 Meta Ads (ZC-99, `tools/marketing-meta-web.ts`): `marketing_meta_web_*`, com as mesmas regras. Revogar também fica só na tela. Ver `marketing-meta-web.md`.
 
 Formulários da Meta (ZC-96): `marketing_meta_*` consulta páginas, formulários e recebimentos, simula, verifica, sincroniza e recupera; configurar, ativar ou pausar e desconectar são destrutivas. Conectar página não tem ferramenta.
+
+## Painel de Marketing (ZC-102)
+
+O domínio marketing expõe painel_consultar, origens_comparar, campanhas_com_vendas, leads_listar, leads_sem_atendimento, envios_diagnosticar, reconciliacoes_listar e reconciliacao_ler (prefixo `marketing_`). `todasPermissoes` exige as duas folhas na descoberta. Recuperações continuam destrutivas com confirmação e dados da tentativa.

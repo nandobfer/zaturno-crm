@@ -16,6 +16,14 @@ const META_ADS = '/[slug]/marketing/meta-ads/connections'
 const SITES = '/[slug]/marketing/sites'
 const GOOGLE = '/[slug]/marketing/google-ads'
 const EXPECTED = [
+  ['marketing_painel_consultar', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/dashboard'],
+  ['marketing_origens_comparar', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/dashboard'],
+  ['marketing_campanhas_com_vendas', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/dashboard'],
+  ['marketing_leads_listar', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/dashboard/leads'],
+  ['marketing_leads_sem_atendimento', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/dashboard/leads'],
+  ['marketing_envios_diagnosticar', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/diagnostics'],
+  ['marketing_reconciliacoes_listar', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/reconciliations'],
+  ['marketing_reconciliacao_ler', 'read', 'marketing.view,funnel.view', 'GET /[slug]/marketing/reconciliations/[id]'],
   ['marketing_meta_paginas_listar', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}`],
   ['marketing_meta_pagina_verificar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/verify`],
   ['marketing_meta_pagina_sincronizar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/sync`],
@@ -165,4 +173,9 @@ describe('ferramentas de Marketing', () => {
       expect(Object.keys(tool(name).input.shape), name).toEqual(expect.arrayContaining(['origemMarketing', 'campanhaMarketing', 'tipoInteracao']))
     }
   })
+})
+
+it('painel só é oferecido com ambas as permissões',()=>{
+ const panel=marketingTools.find(t=>t.name==='marketing_painel_consultar')!
+ for(const keys of [[],['marketing.view'],['funnel.view'],['marketing.view','funnel.view']])expect(personCanUse(panel,{canAny:(list:string[])=>list.some(k=>keys.includes(k))} as never)).toBe(keys.length===2)
 })

@@ -21,6 +21,7 @@ export interface AlertTypeSettingDto {
     /** "O prazo é o da tela de origem." para os tipos sem prazo próprio. */
     semPrazoProprio: string | null
     /** Configuração própria do custo do WhatsApp (ZC-45). */
+    volume?:number
     config?: WhatsAppCostAlertConfig
 }
 

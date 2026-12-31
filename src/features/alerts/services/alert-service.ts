@@ -47,9 +47,9 @@ export async function canSeeTeamAlerts(ctx: CompanyContext): Promise<boolean> {
 }
 
 /** Só os tipos ativos: documento de tipo desconhecido (removido, ou gravado por outro sistema) nunca chega à tela. */
-const KNOWN_TYPES: Filter = { tipo: { $in: [...ACTIVE_ALERT_TYPES] } }
+const KNOWN_TYPES: Filter = { tipo: { $in: ACTIVE_ALERT_TYPES.filter(t=>!t.startsWith("marketing_")) } }
 /** Tipos com filial e responsável (o custo do WhatsApp, ZC-45, é da empresa e tem regra própria de visibilidade). */
-const SCOPED_TYPES: Filter = { tipo: { $in: ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== WHATSAPP_COST_ALERT_TYPE) } }
+const SCOPED_TYPES: Filter = { tipo: { $in: ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== WHATSAPP_COST_ALERT_TYPE&&!tipo.startsWith("marketing_")) } }
 
 export async function alertVisibilityFilter(ctx: CompanyContext, visao: AlertView): Promise<Filter> {
     if (visao === "meus") {
@@ -59,8 +59,12 @@ export async function alertVisibilityFilter(ctx: CompanyContext, visao: AlertVie
     if (!(await canSeeTeamAlerts(ctx))) throw alertTeamForbidden()
     const scoped: Filter = { $and: [await ctx.scopedFilter("alerts.view", ALERT_SCOPE_FIELDS), SCOPED_TYPES] }
     // Custo do WhatsApp (R6): na Equipe, para quem vê os custos, mesmo com restrição de filial (o alerta não tem filial).
-    if (!ctx.can("settings.whatsapp.costs.view")) return scoped
-    return { $or: [scoped, { companyId: new Types.ObjectId(ctx.companyId), tipo: WHATSAPP_COST_ALERT_TYPE }] }
+    const extra:string[]=ctx.can('settings.whatsapp.costs.view')?[WHATSAPP_COST_ALERT_TYPE]:[]
+    if(ctx.can('marketing.view')&&ctx.can('funnel.view')){
+      const scopes=await Promise.all([ctx.scope('marketing.view'),ctx.scope('funnel.view'),ctx.scope('alerts.view')])
+      if(scopes.every(s=>s.allowed&&(!s.dimensions.filial||s.dimensions.filial.kind==='global')&&(!s.dimensions.carteira||s.dimensions.carteira.kind==='global'))){extra.push('marketing_falhas','marketing_queda');if(ctx.can('marketing.configure')||ctx.can('marketing.manage_sends'))extra.push('marketing_credencial')}
+    }
+    return extra.length?{$or:[scoped,{companyId:new Types.ObjectId(ctx.companyId),tipo:extra.length===1?extra[0]:{$in:extra}}]}:scoped
 }
 
 /** Alertas que a pessoa pode ver e tratar: os próprios e, com a equipe, os do escopo. */

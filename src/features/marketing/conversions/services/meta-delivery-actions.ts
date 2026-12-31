@@ -1,3 +1,4 @@
+import {observeDashboard} from "@/lib/analytics/metrics"
 import { Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import type { ILead } from "@/lib/db/models/Lead"
@@ -82,13 +83,22 @@ async function settle(ctx: CompanyContext, { lead, delivery }: Managed, conversi
     return getLeadConversion(ctx, String(lead._id), conversionId)
 }
 
-export async function reprocessMetaDelivery(ctx: CompanyContext, leadId: string, conversionId: string, deliveryId: string, now = new Date()): Promise<ConversionDetailDto> {
+export async function reprocessMetaDelivery(ctx: CompanyContext, leadId: string, conversionId: string, deliveryId: string, now = new Date(),seen?:{tentativas:number;situacao:string}): Promise<ConversionDetailDto> {
     const managed = await findManaged(ctx, leadId, conversionId, deliveryId, now)
     const { delivery } = managed
     if (!REPROCESSABLE.includes(delivery.situacao)) throw new DomainError(409, "Este envio não pode ser reprocessado.", "META_DELIVERY_FINAL")
-    const saved = await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId: delivery.companyId, situacao: delivery.situacao, "marketing.token": null }, { $set: REQUEUE(now) })
+    const conflict=()=>new DomainError(409,'O envio mudou ou ainda está impedido. Atualize o diagnóstico.')
+    if(!seen||seen.tentativas!==delivery.marketing.tentativas||seen.situacao!==delivery.situacao||delivery.modo==='validacao_externa')throw conflict()
+    const context={availability:await marketingAvailability(ctx.companyId,now),policy:await getRetentionPolicy(),now}
+    const target={...delivery,modo:delivery.modo}
+    if(await MarketingMetaDispatch.exists({companyId:delivery.companyId,conversionIds:delivery.conversionId,situacao:{$ne:'livre'}}))throw conflict()
+    if(delivery.canal===META_WEB_CHANNEL){const item=await loadWebCase(target,context);if(!item||webStanding(item.snapshot.avaliacao)!=='elegivel')throw conflict()}
+    else {const eventoMeta=delivery.eventoMeta;if(eventoMeta!=='QualifiedLead'&&eventoMeta!=='Purchase')throw conflict();const item=await loadDeliveryCase({...target,eventoMeta},context);if(!item||standingOf(item.snapshot.avaliacao)!=='elegivel')throw conflict()}
+    const saved = await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId: delivery.companyId, revisao:delivery.revisao,situacao: delivery.situacao,"marketing.tentativas":seen.tentativas, "marketing.token": null }, { $set: REQUEUE(now) })
     if (saved.matchedCount === 0) throw new DomainError(409, "Este envio já está sendo avaliado.", "META_DELIVERY_BUSY")
-    return settle(ctx, managed, conversionId, { operacao: "reprocessamento" })
+    const result=await settle(ctx, managed, conversionId, { operacao: "reprocessamento" })
+    observeDashboard('ads_painel','recuperacao',+now)
+    return result
 }
 
 /** O envio que mantém este resultado impedido, mesmo de uma versão anterior ou de uma ocorrência consolidada nesta. */

@@ -76,3 +76,7 @@ Destino (canal, conexão, conta e ação) e modo fazem parte da chave do process
 ## Testes
 
 `__tests__/features/marketing/{conversion-rules,event-definition-service}.test.ts`, `conversion-{settings,history}.test.tsx` e `conversions-mongo.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável).
+
+## Painel de Marketing (ZC-102)
+
+A seleção de eventos dos indicadores é por definição na configuração da empresa. Veja [Painel](marketing-dashboard.md).

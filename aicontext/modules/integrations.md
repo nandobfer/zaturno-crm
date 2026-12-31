@@ -1107,3 +1107,7 @@ As abas de cada integração ficam no caminho (`/administracao/integracoes/{id}/
 ## Marketing (ZC-93)
 
 `/administracao/integracoes/marketing` guarda o aplicativo OAuth do Google Ads (ZC-98, `googleAdsClientId` e `googleAdsClientSecret`, ver `marketing-google-ads.md`) e edita os quatro prazos globais (`integrations.marketing.view`/`edit`). Eles ficam em `marketing_policies`, com histórico de revisões, e não nos campos da central. Rotina `marketing-google-ads`, a cada minuto. Rotas próprias: `GET/PUT /api/integrations/marketing/policy` e `POST .../policy/impact`. Reduzir exige a confirmação do impacto. Ver `marketing.md`.
+
+## Painel de Marketing (ZC-102)
+
+`marketing-reconciliacao` confere a semana anterior às segundas, 06h de Brasília. `marketing-conversoes` retoma lotes pendentes. Veja [Painel](marketing-dashboard.md).

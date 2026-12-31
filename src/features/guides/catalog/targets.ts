@@ -93,6 +93,11 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: menuItemGuideId(APP_HOME_PATH), rota: "shell:global", caminho: "Menu › Início", abridor: MENU_OPEN_GUIDE_ID },
     ...navTargets(ADMIN_NAV, "shell:global", "Menu"),
     // Dashboard.
+    {id:"marketing.painel.abas",rota:"/{empresa}/marketing",caminho:"Marketing › abas",permissoes:["marketing.view","funnel.view"]},
+    {id:"marketing.painel.filtros",rota:"/{empresa}/marketing",caminho:"Marketing › filtros",permissoes:["marketing.view","funnel.view"]},
+    {id:"marketing.painel.indicadores",rota:"/{empresa}/marketing",caminho:"Marketing › indicadores",permissoes:["marketing.view","funnel.view"]},
+    {id:"marketing.painel.diagnostico",rota:"/{empresa}/marketing",caminho:"Marketing › diagnostico",permissoes:["marketing.view","funnel.view"]},
+    {id:"marketing.painel.reconciliacao",rota:"/{empresa}/marketing",caminho:"Marketing › reconciliacao",permissoes:["marketing.view","funnel.view"]},
     { id: "dashboard.abas", rota: DASHBOARD, caminho: "Dashboard › barra de abas", permissoes: ["dashboard.view"] },
     ...DASHBOARD_TABS.map<GuideTargetDef>((tab) => ({ id: dashboardTabGuideId(tab), rota: DASHBOARD, caminho: `Dashboard › aba ${TAB_LABEL[tab]}`, permissoes: [TAB_PERMISSION[tab]] })),
     { id: "dashboard.filtros", rota: DASHBOARD, caminho: "Dashboard › filtros", permissoes: ["dashboard.view"] },

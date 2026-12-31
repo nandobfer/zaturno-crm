@@ -52,6 +52,9 @@ export interface IMarketingConversionDelivery {
     impedimentos: Impediment[]
     criadaEm: Date
     concluidaEm: Date | null
+    aceiteConfirmado?:boolean
+    falhaElegivel?:boolean
+    recuperada?:boolean
     marketing: QueueMarker
     google?: IGoogleDelivery | null
 }
@@ -92,6 +95,7 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         criadaEm: { type: Date, required: true },
         concluidaEm: { type: Date, default: null },
+        aceiteConfirmado:Boolean, falhaElegivel:Boolean, recuperada:Boolean,
         marketing: { type: queueMarkerSchema, required: true },
         google: { type: googleSchema },
     },

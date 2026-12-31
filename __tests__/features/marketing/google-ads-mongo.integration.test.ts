@@ -212,7 +212,7 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
     expect(ingests()).toHaveLength(1)
     await expect(retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: false })).rejects.toMatchObject({ code: 'MARKETING_GOOGLE_UNCERTAIN' })
     answer = () => json({ requestId: 'lote-2' })
-    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true })
+    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true, tentativa:(await getDelivery(ctx(), String(delivery!._id))).tentativa })
     await runGoogleAdsRoutine()
     const [first, second] = ingests()
     expect(second!.body!.events[0]!.transactionId).toBe(first!.body!.events[0]!.transactionId)
@@ -519,7 +519,7 @@ describe.skipIf(!URI)('Google Ads no MongoDB real', () => {
       await dueNow()
       await runGoogleAdsRoutine()
     }
-    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true })
+    await retryDelivery(ctx(), String(delivery!._id), { confirmarIncerto: true, tentativa:(await getDelivery(ctx(), String(delivery!._id))).tentativa })
     await succeed()
     expect(mocks.recoveries).toHaveBeenCalledTimes(1)
     // Nova revisão da mesma venda no mesmo destino.

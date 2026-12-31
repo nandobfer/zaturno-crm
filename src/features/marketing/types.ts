@@ -107,6 +107,7 @@ export interface MarketingConsentTextDto {
 export interface MarketingSettingsDto {
     ativo: boolean
     plano: { available: boolean; reason: string | null }
+    indicadores?: { qualificados: string[]; demonstracoes: string[] }
     finalidades: ConsentPurpose[]
     /** Texto vigente de cada finalidade (`null` = ainda não escrito). */
     textos: Record<ConsentPurpose, MarketingConsentTextDto | null>

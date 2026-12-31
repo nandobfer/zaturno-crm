@@ -78,6 +78,7 @@ export const COMPANY_NAV: readonly NavSectionDef[] = [
         label: "Marketing",
         area: "marketing",
         items: [
+            {href:"/marketing",label:"Marketing",title:PAGE_TITLES.marketing,icon:Megaphone,requires:["marketing.view","funnel.view"]},
             { href: "/campanhas", label: "Campanhas", title: PAGE_TITLES.campaigns, icon: Send, requires: ["campaigns.view"] },
             { href: "/ofertas", label: "Ofertas", title: PAGE_TITLES.offers, icon: Tag, requires: ["offers.view"] },
         ],
@@ -198,9 +199,10 @@ export function withFeatures(sections: readonly NavSectionDef[], features: NavFe
 /**
  * Seções visíveis: itens filtrados pela permissão (OR) e seções que ficaram vazias escondidas.
  */
+export function canOpenItem(item:NavItemDef,canAny:(keys:readonly PermissionKey[])=>boolean){return !item.requires||(item.href==='/marketing'?item.requires.every(key=>canAny([key])):canAny(item.requires))}
 export function visibleSections(sections: readonly NavSectionDef[], canAny: (keys: readonly PermissionKey[]) => boolean): NavSectionDef[] {
     return sections
-        .map((section) => ({ ...section, items: section.items.filter((item) => !item.requires || canAny(item.requires)) }))
+        .map((section) => ({ ...section, items: section.items.filter((item) => canOpenItem(item,canAny)) }))
         .filter((section) => section.items.length > 0)
 }
 

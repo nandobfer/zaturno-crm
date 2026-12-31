@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 const mocks = vi.hoisted(() => ({ events: {} as Record<string, unknown>, create: vi.fn(), update: vi.fn(), denied: [] as string[] }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
+vi.mock('@/features/marketing/hooks/useMarketing',()=>({useMarketingSettings:()=>({data:{versao:1}}),useSaveMarketingSettings:()=>({mutate:vi.fn()})}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (key: string) => !mocks.denied.includes(key) }) }))
 vi.mock('@/features/marketing/components/conversions/ConversionSimulationDialog', () => ({ ConversionSimulationDialog: () => <p>diálogo de simulação</p> }))
@@ -36,6 +37,12 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Configurações › Marketing › Conversões', () => {
+  it('só oferece a coluna ativa para qualificação',()=>{
+    mocks.events.eventos=[event,{...event,id:'e2',nome:'Primeira visita',referenciaNome:'Visita',situacao:'ativo'}]
+    render(<MarketingConversionsTab/>)
+    expect(within(screen.getByRole('listbox',{name:/Qualificados/})).getAllByRole('option')).toHaveLength(1)
+    expect(within(screen.getByRole('listbox',{name:/Demonstrações/})).queryAllByRole('option')).toHaveLength(0)
+  })
   it('avisa quando há envio e mostra o evento com o mapeamento a corrigir', () => {
     render(<MarketingConversionsTab />)
     expect(screen.getByText('A avaliação é feita no CRM. Só há envio nos destinos que a empresa ativou.')).toBeTruthy()

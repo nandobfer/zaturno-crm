@@ -24,6 +24,7 @@ import { effectiveAlertSettings, loadAlertSettings } from "./alert-settings-serv
  * nunca fecham sozinhos.
  */
 
+import {marketingRule} from "../rules/marketing"
 export const ALERT_RULES: Record<ActiveAlertType, AlertRule> = {
     atividade_vencida: overdueTasks,
     lead_sem_responsavel: unassignedLeads,
@@ -31,6 +32,7 @@ export const ALERT_RULES: Record<ActiveAlertType, AlertRule> = {
     lead_parado: stalledLeads,
     visita_atrasada: overdueVisits,
     sem_proxima_acao: leadsWithoutNextAction,
+    marketing_falhas:marketingRule("marketing_falhas"),marketing_queda:marketingRule("marketing_queda"),marketing_credencial:marketingRule("marketing_credencial"),
     custo_whatsapp: whatsappCostAlerts,
 }
 

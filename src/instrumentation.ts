@@ -32,6 +32,7 @@ export async function register() {
         }
 
         const { startCronScheduler } = await import("@nandobfer/integracoes/server")
+        await (await import("@/features/marketing/reconciliation/job")).interrupt(new Date(),true)
         startCronScheduler()
 
         const { startCampaignDispatchClock } = await import("@/features/campaigns/dispatch/clock")

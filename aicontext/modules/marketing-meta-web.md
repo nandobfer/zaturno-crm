@@ -101,3 +101,7 @@ Com conta real: cadastrar, verificar, testar com o código da aba Testar eventos
 ## Testes
 
 `__tests__/features/marketing/meta-web-*.test.ts(x)` e `__tests__/features/mcp/marketing-meta-web.test.ts`; `meta-web-mongo.integration.test.ts` e `meta-web-activation-mongo.integration.test.ts` só rodam com `MONGODB_TEST_URI` (replica set descartável).
+
+## Painel de Marketing (ZC-102)
+
+Reprocessar na ficha exige confirmação com o modo e o vínculo e envia `tentativas` e `situacao` da leitura para detectar conflito. Veja [Painel](marketing-dashboard.md).

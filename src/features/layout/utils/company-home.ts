@@ -1,5 +1,5 @@
 import type { PermissionKey } from "@/lib/permissions/catalog"
-import { COMPANY_NAV, CLASSIFICADOR_NAV_SECTION } from "../navigation"
+import { canOpenItem,COMPANY_NAV, CLASSIFICADOR_NAV_SECTION } from "../navigation"
 import type { NavItemDef } from "../types"
 import { APP_HOME_PATH } from "@/lib/auth/paths"
 
@@ -25,7 +25,7 @@ const CANDIDATES = (() => {
 
 /** Primeira tela da empresa que o perfil acessa (sem o slug: `/dashboard`, `/meu-dia`…), ou `null`. */
 export function companyHomePath(canAny: CanAny): string | null {
-    return CANDIDATES.find((item) => !item.requires || canAny(item.requires))?.href ?? null
+    return CANDIDATES.find((item) => canOpenItem(item,canAny))?.href ?? null
 }
 
 /** Endereço completo da primeira tela permitida da empresa, ou `null` sem nenhuma. */

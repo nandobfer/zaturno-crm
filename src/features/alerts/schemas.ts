@@ -15,8 +15,8 @@ function typeSettingSchema(tipo: ActiveAlertType) {
     })
 }
 
-type PrazoAlertType = Exclude<ActiveAlertType, "custo_whatsapp">
-const PRAZO_ALERT_TYPES = ACTIVE_ALERT_TYPES.filter((tipo): tipo is PrazoAlertType => tipo !== "custo_whatsapp")
+type PrazoAlertType = Exclude<ActiveAlertType, "custo_whatsapp"|`marketing_${string}`>
+const PRAZO_ALERT_TYPES = ACTIVE_ALERT_TYPES.filter((tipo): tipo is PrazoAlertType => tipo !== "custo_whatsapp"&&!tipo.startsWith("marketing_"))
 
 /** Custo do WhatsApp (ZC-45): liga/desliga e a configuração própria (percentuais, limite, escopo, faixa). */
 export const whatsappCostAlertSettingSchema = z.object({ ligado: z.boolean(), config: whatsappCostAlertConfigSchema })
@@ -28,6 +28,9 @@ export const whatsappCostAlertSettingSchema = z.object({ ligado: z.boolean(), co
 export const alertSettingsInputSchema = z.object({
     tipos: z.object({
         ...(Object.fromEntries(PRAZO_ALERT_TYPES.map((tipo) => [tipo, typeSettingSchema(tipo)])) as { [K in PrazoAlertType]: ReturnType<typeof typeSettingSchema> }),
+        marketing_falhas:typeSettingSchema('marketing_falhas').optional(),
+        marketing_credencial:typeSettingSchema('marketing_credencial').optional(),
+        marketing_queda:typeSettingSchema('marketing_queda').extend({volume:z.number().int().positive().optional()}).optional(),
         custo_whatsapp: whatsappCostAlertSettingSchema.optional(),
     }),
 })

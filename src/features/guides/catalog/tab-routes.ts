@@ -4,6 +4,7 @@ import { PAGE_TITLES } from "@/features/layout/page-titles"
 import { SETTINGS_SUB_TABS, SETTINGS_TABS } from "@/features/settings/tabs"
 import { PORTFOLIO_SCREEN_TABS } from "@/features/portfolio/constants"
 import { PORTFOLIOS_SCREEN_TABS } from "@/features/portfolios/constants"
+import {marketingTabs} from "@/features/marketing/dashboard/schemas"
 import { DASHBOARD_TABS } from "@/features/dashboard/schemas"
 import { TAB_LABEL, TAB_PERMISSION } from "@/features/dashboard/utils/tabs"
 import { COMPANY_TABS, OWN_BRANCHES_READ_KEYS } from "@/features/companies/constants"
@@ -126,6 +127,7 @@ export const TAB_ROUTE_GROUPS: readonly TabRouteGroup[] = [
         escopo: "empresa",
         abas: abas ?? [],
     })),
+    companyScreen("/marketing",PAGE_TITLES.marketing,marketingTabs.map(t=>({...t,permissoes:["marketing.view","funnel.view"]}))),
     companyScreen("/dashboard", PAGE_TITLES.dashboard, DASHBOARD_TABS.map((id) => ({ id, label: TAB_LABEL[id], permissoes: [TAB_PERMISSION[id]] }))),
     companyScreen("/carteira", PAGE_TITLES.portfolio, PORTFOLIO_SCREEN_TABS),
     companyScreen("/carteiras", PAGE_TITLES.portfolios, PORTFOLIOS_SCREEN_TABS),

@@ -30,7 +30,7 @@ export function RouteGuard({ children, area }: { children: ReactNode; area: Shel
             </div>
         )
     }
-    if (!canAny(requires)) return <AccessDenied homeHref={allowedHomeHref(area, pathname, canAny)} />
+    if (requires.includes("marketing.view")&&requires.includes("funnel.view")?!requires.every(key=>canAny([key])):!canAny(requires)) return <AccessDenied homeHref={allowedHomeHref(area, pathname, canAny)} />
     return <>{children}</>
 }
 

@@ -25,6 +25,7 @@ const global = (padrao: string, titulo: string): GuideRouteDef => ({ padrao, tit
 
 export const GUIDE_ROUTES: readonly GuideRouteDef[] = [
     company("/meu-dia", PAGE_TITLES.myDay),
+    company("/marketing",PAGE_TITLES.marketing),
     company("/dashboard", PAGE_TITLES.dashboard),
     company("/alertas", PAGE_TITLES.alerts),
     company("/carteira", PAGE_TITLES.portfolio),

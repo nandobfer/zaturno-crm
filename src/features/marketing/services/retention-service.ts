@@ -95,6 +95,8 @@ async function deleteExpired(policy: RetentionPolicy, now: Date): Promise<{ evid
 
 /** Conversões e datas de marco dos compromissos pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
 async function deleteExpiredConversions(policy: RetentionPolicy, now: Date): Promise<number> {
+    const {MarketingReconciliation}=await import("@/lib/db/models/MarketingReconciliation")
+    await MarketingReconciliation.deleteMany(expiredCondition(policy,"retencaoJornada",{marco:"semana",versao:"politicaVersao",venceEm:"venceEm"},now))
     await MarketingConversionAttempt.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
     await MarketingConversionEvidence.deleteMany(expiredCondition(policy, "retencaoEvidencias", CONVERSION_PATHS, now))
     await MarketingWebConversionEvidence.deleteMany(expiredCondition(policy, "retencaoEvidencias", CONVERSION_PATHS, now))

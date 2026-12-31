@@ -1,3 +1,4 @@
+import {retryMetaSchema} from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { z } from "zod"
 import type { AuthContext } from "@/lib/auth/context"
 import type { PermissionKey } from "@/lib/permissions/catalog"
@@ -438,14 +439,25 @@ const metaWhatsAppTools: McpToolDef[] = [
         dominio: "marketing",
         risco: "destructive",
         permissoes: ["marketing.manage_sends"],
-        input: z.object({ ...conversionId, deliveryId: objectIdParam("Id do destino em marketing_conversao_ler") }),
+        input: z.object({ ...conversionId, ...retryMetaSchema.shape, deliveryId: objectIdParam("Id do destino em marketing_conversao_ler") }),
         method: "POST",
         path: `${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`,
         load: () => import("@/app/api/[slug]/leads/[id]/marketing/conversions/[conversionId]/meta/[deliveryId]/reprocess/route"),
     }),
 ]
 
+import {dashboardSchema} from '@/features/marketing/dashboard/schemas'
+const filters=shapeOf(dashboardSchema)
 export const marketingTools: McpToolDef[] = [
+    routeTool({name:"marketing_painel_consultar",title:"Consultar indicadores e tendências",description:"Consultar indicadores e tendências. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/dashboard",load:()=>import("@/app/api/[slug]/marketing/dashboard/route")}),
+    routeTool({name:"marketing_origens_comparar",title:"Comparar origens e campanhas",description:"Comparar origens e campanhas. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/dashboard",load:()=>import("@/app/api/[slug]/marketing/dashboard/route")}),
+    routeTool({name:"marketing_campanhas_com_vendas",title:"Campanhas com vendas",description:"Campanhas com vendas. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),request:input=>({query:{...input,vendas:'sim'}}),method:"GET",path:"/[slug]/marketing/dashboard",load:()=>import("@/app/api/[slug]/marketing/dashboard/route")}),
+    routeTool({name:"marketing_leads_listar",title:"Leads de um indicador",description:"Leads de um indicador. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/dashboard/leads",load:()=>import("@/app/api/[slug]/marketing/dashboard/leads/route")}),
+    routeTool({name:"marketing_leads_sem_atendimento",title:"Leads abertos sem resposta do CRM",description:"Leads abertos sem resposta do CRM. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),request:input=>({query:{...input,indicador:'semAtendimento'}}),method:"GET",path:"/[slug]/marketing/dashboard/leads",load:()=>import("@/app/api/[slug]/marketing/dashboard/leads/route")}),
+    routeTool({name:"marketing_envios_diagnosticar",title:"Diagnosticar entregas",description:"Diagnosticar entregas. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/diagnostics",load:()=>import("@/app/api/[slug]/marketing/diagnostics/route")}),
+    routeTool({name:"marketing_reconciliacoes_listar",title:"Conferências semanais",description:"Conferências semanais. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object(filters),method:"GET",path:"/[slug]/marketing/reconciliations",load:()=>import("@/app/api/[slug]/marketing/reconciliations/route")}),
+    routeTool({name:"marketing_reconciliacao_ler",title:"Detalhar conferência semanal",description:"Detalhar conferência semanal. Informe período de entrada, escopo, moedas e lacunas. Aceite não comprova atribuição. Use os filtros disponíveis em options.",dominio:"marketing",risco:"read",permissoes:["marketing.view","funnel.view"],todasPermissoes:true,input:z.object({...filters,id:objectIdParam("Id da conferência")}),method:"GET",path:"/[slug]/marketing/reconciliations/[id]",load:()=>import("@/app/api/[slug]/marketing/reconciliations/[id]/route")}),
+
     ...leadAdsTools,
     ...conversionTools,
     ...metaWhatsAppTools,

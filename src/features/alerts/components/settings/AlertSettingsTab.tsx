@@ -27,7 +27,7 @@ function formValues(settings: AlertSettingsDto): AlertSettingsInput {
             ...(Object.fromEntries(
                 ACTIVE_ALERT_TYPES.filter((tipo) => tipo !== "custo_whatsapp").map((tipo) => {
                     const item = byType.get(tipo)
-                    return [tipo, { ligado: item?.ligado ?? true, prazo: item?.prazo ?? ALERT_TYPE_DEFS[tipo].prazoPadrao ?? 0 }]
+                    return [tipo, { ...(tipo==="marketing_queda"?{volume:item?.volume??30}:{}),ligado: item?.ligado ?? ALERT_TYPE_DEFS[tipo].padraoLigado??true, prazo: item?.prazo ?? ALERT_TYPE_DEFS[tipo].prazoPadrao ?? 0 }]
                 }),
             ) as Omit<AlertSettingsInput["tipos"], "custo_whatsapp">),
             // Custo do WhatsApp (ZC-45): liga/desliga e a configuração própria.

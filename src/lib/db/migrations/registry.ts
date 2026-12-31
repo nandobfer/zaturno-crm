@@ -81,6 +81,7 @@ import { garimpeiroPermissionsMigration } from "./garimpeiro-permissions"
 import { garimpeiroIndexesMigration } from "./garimpeiro-indexes"
 import { salesAgentSimulationLogIndexesMigration } from "./sales-agent-simulation-log-indexes"
 import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index"
+import {marketingDashboardMigration} from "./marketing-dashboard"
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
 import { marketingGoogleAdsMigration } from "./marketing-google-ads"
@@ -196,4 +197,5 @@ registerMigrations(
     marketingGoogleAdsMigration,
     // ZC-99: vínculos, sinais do site e fila dos envios de formulário antes de a rotina de conversões rodar.
     marketingMetaWebMigration,
+    marketingDashboardMigration,
 )

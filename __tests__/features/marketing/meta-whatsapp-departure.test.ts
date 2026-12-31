@@ -7,6 +7,7 @@ vi.mock('@/lib/db/transaction', () => ({ inTransaction: (run: (session: unknown)
 vi.mock('@/lib/audit/record', () => ({ recordAudit: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ info: vi.fn(), warn: vi.fn() }) }))
 vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: {} }))
+vi.mock('@/lib/db/models/MarketingReconciliation', () => ({ MarketingReconciliation: { updateMany: vi.fn() } }))
 vi.mock('@/lib/db/models/MarketingMetaDeparture', () => {
   type Where = { token?: { $in: string[] }; conexaoId?: unknown; consentIds?: { $in: unknown[] } }
   const reached = (token: string, where: Where) => {
@@ -37,6 +38,7 @@ vi.mock('@/features/marketing/conversions/services/conversion-privacy', () => ({
 
 import { awaitDepartures } from '@/features/marketing/conversions/services/meta-departure'
 import { revokeConsent } from '@/features/marketing/services/consent-service'
+import { MarketingReconciliation } from '@/lib/db/models/MarketingReconciliation'
 import { revokeFromSite } from '@/features/marketing/sites/services/web-consent'
 import { updateMarketingSettings } from '@/features/marketing/services/settings-service'
 
@@ -87,6 +89,7 @@ describe('espera das chamadas em curso', () => {
     mocks.scopes = { alheia: { conexaoId: String(other), consentIds: ['c9'] } }
     await awaitDepartures(companyId, { conexaoId: own })
     await revokeConsent(ctx, 'c', 'compartilhamento')
+    expect(MarketingReconciliation.updateMany).toHaveBeenCalledWith({ companyId: ctx.companyId }, { $set: expect.objectContaining({ resultados: [], cursor: null, token: null, estado: 'pendente' }) }, expect.anything())
     expect(mocks.asked).toHaveLength(2)
     // A do próprio vínculo é esperada.
     let done = false

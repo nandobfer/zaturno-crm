@@ -54,6 +54,7 @@ export function AlertTypeSettingRow({ item, control, register, errors, ligado, c
                     </p>
                     <p className="text-xs text-muted-foreground">{item.descricao}</p>
                     {item.aviso && <p className="text-xs text-amber-700 dark:text-amber-400">{item.aviso}</p>}
+                    {active==='marketing_queda'&&<Field id="marketing-volume" label="Mínimo de marcos por semana" error={errors.tipos?.marketing_queda?.volume?.message}><Input id="marketing-volume" type="number" min={1} readOnly={!editable||!ligado} {...register('tipos.marketing_queda.volume',{valueAsNumber:true})}/></Field>}
                     {active === "custo_whatsapp" && (
                         <div className="pt-2">
                             <WhatsAppCostAlertFields control={control} register={register} errors={errors} editable={editable && ligado} />

@@ -39,7 +39,7 @@ export function toolInputSchema(tool: McpToolDef): z.ZodObject {
 
 export { toolJsonSchema }
 /** A pessoa tem ao menos uma das permissões da ferramenta (vazio = só a identificação). */
-export const personCanUse = (tool: McpToolDef, auth: AuthContext) => tool.permissoes.length === 0 || auth.canAny(tool.permissoes)
+export const personCanUse = (tool: McpToolDef, auth: AuthContext) => tool.todasPermissoes?tool.permissoes.every(key=>auth.canAny([key])):tool.permissoes.length === 0 || auth.canAny(tool.permissoes)
 
 function truncate(text: string): string {
     if (text.length <= MCP_MAX_RESULT_CHARS) return text

@@ -11,6 +11,7 @@ export const ALERT_TYPE_ICONS: Record<ActiveAlertType, LucideIcon> = {
     lead_parado: Hourglass,
     visita_atrasada: MapPinned,
     sem_proxima_acao: CalendarClock,
+    marketing_falhas:ListChecks,marketing_credencial:CalendarClock,marketing_queda:Hourglass,
     custo_whatsapp: Wallet,
 }
 

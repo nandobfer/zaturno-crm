@@ -6,6 +6,7 @@
 export const PAGE_TITLES = {
     home: "Início",
     profile: "Meu perfil",
+    marketing:"Marketing",
     dashboard: "Dashboard",
     alerts: "Alertas",
     myDay: "Meu dia",

@@ -1,3 +1,4 @@
+import {measureRecovery} from "../../dashboard/recovery-metrics"
 import type { ClientSession, Types } from "mongoose"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
@@ -61,6 +62,7 @@ async function write(delivery: IMarketingConversionDelivery, held: Record<string
         { _id: delivery._id, companyId: delivery.companyId, ...held },
         {
             $set: {
+                ...(result.situacao==="aceito"?{aceiteConfirmado:true}:{}),
                 situacao: result.situacao,
                 impedimentos: result.impedimentos ?? [],
                 concluidaEm: final ? now : null,
@@ -138,6 +140,7 @@ const isFact = (result: GoogleResult): result is GoogleFactResult => !["simulado
  * aceite é contado à parte. Falha na medição não muda o fluxo.
  */
 async function measure(before: IMarketingConversionDelivery, situacao: DeliveryStatus, endedAt: Date, phase: Phase): Promise<void> {
+    if(phase==="envio")await measureRecovery(before,situacao)
     const result = MEASURED[situacao]
     if (!result) return
     if (phase === "processamento") observeGoogleProcessing(result)

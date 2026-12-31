@@ -26,6 +26,7 @@ function resolve(stored: IAlertSettings | null): ResolvedAlertSettings {
             const saved = stored?.tipos?.[tipo] as (IAlertSettings["tipos"][string] & { config?: unknown }) | undefined
             const def = ALERT_TYPE_DEFS[tipo]
             const base = { ligado: saved?.ligado ?? def.padraoLigado ?? true, prazo: typeof saved?.prazo === "number" ? saved.prazo : (def.prazoPadrao ?? 0) }
+            if(tipo==="marketing_queda")return [tipo,{...base,config:saved?.config??30}]
             return [tipo, tipo === WHATSAPP_COST_ALERT_TYPE ? { ...base, config: parseCostAlertConfig(saved?.config) } : base]
         }),
     ) as ResolvedAlertSettings
@@ -54,7 +55,7 @@ export async function getAlertSettings(companyId: string): Promise<AlertSettings
         const active = isActiveAlertType(tipo)
         const visitsOff = tipo === "visita_atrasada" && !visits.ativo
         return {
-            tipo,
+            tipo,...(tipo==="marketing_queda"?{volume:Number(settings[tipo].config)}:{}),
             label: def.label,
             descricao: def.descricao,
             grupo: def.grupo,
@@ -79,7 +80,7 @@ export async function saveAlertSettings(ctx: CompanyContext, input: AlertSetting
     const before = await loadAlertSettings(ctx.companyId)
     const tipos = Object.fromEntries(
         ACTIVE_ALERT_TYPES.map((tipo) => {
-            if (tipo !== WHATSAPP_COST_ALERT_TYPE) return [tipo, { ligado: input.tipos[tipo].ligado, prazo: input.tipos[tipo].prazo }]
+            if (tipo !== WHATSAPP_COST_ALERT_TYPE){const item=input.tipos[tipo];if(!item)return [tipo,before[tipo]];return [tipo,{ligado:item.ligado,prazo:item.prazo,...(tipo==='marketing_queda'?{config:input.tipos.marketing_queda?.volume??before[tipo].config}:{})}]}
             // Custo do WhatsApp (ZC-45): ausente no corpo, mantém o gravado.
             const cost = input.tipos.custo_whatsapp ?? { ligado: before.custo_whatsapp.ligado, config: parseCostAlertConfig(before.custo_whatsapp.config) }
             return [tipo, { ligado: cost.ligado, prazo: 0, config: cost.config }]

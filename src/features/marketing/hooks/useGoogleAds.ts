@@ -90,4 +90,4 @@ function useDeliveryMutation<TInput>(request: (slug: string, input: TInput) => P
 }
 
 export const useValidateDelivery = () => useDeliveryMutation((slug, { id, ...input }: DeliveryValidateData & { id: string }) => api.post(`${path(slug)}/deliveries/${id}/validate`, input))
-export const useRetryDelivery = () => useDeliveryMutation((slug, { id, confirmarIncerto }: { id: string; confirmarIncerto: boolean }) => api.post(`${path(slug)}/deliveries/${id}/retry`, { confirmarIncerto }))
+export const useRetryDelivery = () => useDeliveryMutation((slug, { id, confirmarIncerto,tentativa }: { id: string; confirmarIncerto: boolean;tentativa?:string }) => api.post(`${path(slug)}/deliveries/${id}/retry`, { confirmarIncerto,tentativa }))

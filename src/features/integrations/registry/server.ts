@@ -37,6 +37,7 @@ import {
     INBOUND_ROUTING_JOB_ID,
     MARKETING_CONVERSIONS_JOB_ID,
     MARKETING_GOOGLE_ADS_JOB_ID,
+    RECONCILIATION_JOB_ID,
     MARKETING_JOB_ID,
     INTEGRATION_IDS,
     MARKETING_LEAD_ADS_JOB_ID,
@@ -69,8 +70,13 @@ const CRM_JOBS: Readonly<Record<string, InternalJobRunner>> = {
     [PORTFOLIO_COVERAGE_JOB_ID]: async () => (await import("@/features/portfolios/services/coverage-service")).runCoverageTransitions(),
     [PORTFOLIO_RETURN_JOB_ID]: async () => (await import("@/features/portfolios/services/return-job")).runReturnToBolsao(),
     [CONVERSATION_RESERVATION_JOB_ID]: async () => (await import("@/features/conversations/services/campaign-reservation")).runCampaignReservations(),
+    [RECONCILIATION_JOB_ID]:async()=>(await import("@/features/marketing/reconciliation/job")).reconcileWeekly(),
     [MARKETING_JOB_ID]: async () => (await import("@/features/marketing/services/retention-service")).runMarketingRoutine(),
-    [MARKETING_CONVERSIONS_JOB_ID]: async () => (await import("@/features/marketing/conversions/services/conversion-processor")).runConversionsRoutine(),
+    [MARKETING_CONVERSIONS_JOB_ID]: async () => {
+ const result=await (await import("@/features/marketing/conversions/services/conversion-processor")).runConversionsRoutine()
+ const resume=await (await import("@/features/marketing/reconciliation/job")).reconcileWeekly(true)
+ return `${result} · ${resume}`
+ },
     [MARKETING_GOOGLE_ADS_JOB_ID]: async () => (await import("@/features/marketing/google-ads/services/processor")).runGoogleAdsRoutine(),
     [MARKETING_LEAD_ADS_JOB_ID]: async () => `Recebimentos processados: ${await (await import("@/features/marketing/meta-lead-ads/services/processing")).runLeadAdsQueue()}`,
     [INBOUND_ROUTING_JOB_ID]: async () => (await import("@/features/whatsapp/inbound/inbound-routing")).runPendingInboundRouting(),

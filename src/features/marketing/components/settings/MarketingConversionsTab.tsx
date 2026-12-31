@@ -1,5 +1,6 @@
 "use client"
 
+import { IndicatorEvents } from "./IndicatorEvents"
 import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Target } from "lucide-react"
@@ -62,6 +63,7 @@ export function MarketingConversionsTab() {
             <Alert appearance="information">{LOCAL_EVALUATION_NOTICE}</Alert>
             {indisponivel && <Alert appearance="warning">{indisponivel}</Alert>}
             {canConfigure && <ConversionSuggestions suggestions={sugestoes.filter((item) => !used.has(item.acontecimento))} onPick={(preset) => setForm({ event: null, preset })} />}
+            {canConfigure && <IndicatorEvents events={eventos}/>}
             <Card
                 icon={<Target />}
                 title="Eventos comerciais"

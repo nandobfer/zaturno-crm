@@ -226,7 +226,7 @@ export const PERMISSION_TREE = [
                 label: "Origem e jornada",
                 viewKey: "marketing.view",
                 scopes: ["filial", "carteira"],
-                children: [{ key: "marketing.view", label: "Ver a origem publicitária e a jornada dos leads que a pessoa já alcança" }],
+                children: [{ key: "marketing.view", label: "Ver o painel de Marketing, diagnóstico, reconciliação e jornada dos leads que a pessoa já alcança" }],
             },
             {
                 id: "marketing-contato",

@@ -70,3 +70,7 @@ O conteúdo enviado nunca é guardado. O protocolo do lote fica cifrado. Elimina
 ## Testes
 
 `__tests__/features/marketing/google-ads-{rules,callback,discovery}.test.ts`, `google-ads-tab.test.tsx` e, só com `MONGODB_TEST_URI` (replica set descartável), `google-ads-mongo.integration.test.ts` e `google-ads-connection-mongo.integration.test.ts`. O Google é simulado; nenhum teste usa uma conta real.
+
+## Painel de Marketing (ZC-102)
+
+Ao repetir, passe `tentativa` devolvida pela leitura. Aceite comprovado impede reenvio mesmo com falha de processamento. Veja [Painel](marketing-dashboard.md).

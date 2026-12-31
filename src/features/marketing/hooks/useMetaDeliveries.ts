@@ -28,13 +28,13 @@ function useConversionMutation<Input, Output>(leadId: string, run: (slug: string
     const queryClient = useQueryClient()
     return useMutation({
         mutationFn: async (input: Input) => unwrapApi((await run(slug, input)).data),
-        onSettled: () => queryClient.invalidateQueries({ queryKey: [...marketingKeys.all(slug), "conversions", leadId] }),
+        onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: [...marketingKeys.all(slug), "conversions", leadId] }),queryClient.invalidateQueries({queryKey:[...marketingKeys.all(slug),"dashboard"]})]),
     })
 }
 
 export const useSaveEvidence = (leadId: string, conversionId: string) => useConversionMutation<EvidenceSaveInput, ConversionEvidenceDto>(leadId, (slug, input) => api.put(`${path(slug, leadId, conversionId)}/evidence`, input))
 
-export const useReprocessMeta = (leadId: string, conversionId: string) => useConversionMutation<string, ConversionDetailDto>(leadId, (slug, deliveryId) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/reprocess`, {}))
+export const useReprocessMeta = (leadId: string, conversionId: string) => useConversionMutation<{id:string;tentativas:number;situacao:string}, ConversionDetailDto>(leadId, (slug, {id,...seen}) => api.post(`${path(slug, leadId, conversionId)}/meta/${id}/reprocess`, seen))
 
 export const useResolveMeta = (leadId: string, conversionId: string) =>
     useConversionMutation<{ deliveryId: string; tentativa: string; recebido: boolean }, ConversionDetailDto>(leadId, (slug, { deliveryId, ...input }) => api.post(`${path(slug, leadId, conversionId)}/meta/${deliveryId}/resolve`, input))

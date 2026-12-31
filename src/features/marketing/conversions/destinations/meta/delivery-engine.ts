@@ -1,3 +1,4 @@
+import {measureRecovery} from "../../../dashboard/recovery-metrics"
 import { randomUUID } from "crypto"
 import type { ClientSession, Model, Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
@@ -239,6 +240,7 @@ const CONCLUDED: readonly DeliveryStatus[] = ["aceito", "bloqueado", "expirado",
 
 /** Cada resultado conta uma vez como fato, na primeira conclusão, e uma vez como aceito, seja qual for o vínculo ou a tentativa. */
 async function observe({ telemetria }: Pick<MetaChannel<never>, "telemetria">, delivery: MetaDelivery, situacao: DeliveryStatus, impedimentos: readonly Impediment[], ocorridaEm: Date, seconds: number | null): Promise<void> {
+    await measureRecovery(delivery,situacao)
     telemetria.tentativa(delivery.modo, situacao)
     telemetria.impedimentos(impedimentos)
     if (delivery.modo !== "transmissao" || !CONCLUDED.includes(situacao)) return
