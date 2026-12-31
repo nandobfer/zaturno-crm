@@ -130,9 +130,12 @@ function Edge({ label, interaction }: { label: string; interaction: MarketingInt
     )
 }
 
-/** Campanha, conjunto e anúncio, só quando a plataforma os informou. */
+/** Formulário, página, plataforma, campanha, conjunto e anúncio, só quando a plataforma os informou. */
 function References({ interaction }: { interaction: MarketingInteractionDto }) {
     const items = [
+        ["Formulário", interaction.formulario],
+        ["Página", interaction.pagina],
+        ["Plataforma", interaction.plataforma],
         ["Campanha", interaction.campanha],
         ["Conjunto", interaction.conjunto],
         ["Anúncio", interaction.anuncio],

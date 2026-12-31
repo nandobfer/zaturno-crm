@@ -536,3 +536,5 @@ de negócio em `src/features/roles/services/role-service.ts`.
 ## Marketing (ZC-93)
 
 Folhas `marketing.view`, `marketing.configure`, `marketing.manage_sends` (reservada para os envios das próximas entregas, sem tela), `marketing.consent` e `marketing.privacy`, mais `integrations.marketing.view`/`edit`. São independentes entre si e nenhuma foi concedida aos perfis existentes. Consultar a jornada exige também alcançar o lead ou o contato (filial e carteira); configurar exige todas as filiais. Os eventos e o histórico de conversões (ZC-95) reaproveitam `marketing.view` e `marketing.configure`; o valor exige também `quotes.view` sobre o lead.
+
+Formulários da Meta (ZC-96) reaproveitam `marketing.view` (consultar) e `marketing.configure` (conectar, configurar, ativar, simular e recuperar). Com escopo de filial ou carteira, os recebimentos mostram só os que viraram leads ao alcance da pessoa.

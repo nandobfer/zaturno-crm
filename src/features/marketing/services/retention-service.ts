@@ -18,6 +18,7 @@ import { closing } from "./consent-service"
 import { publishLeadOrigin } from "./events"
 import { refreshLeadOrigin } from "./journey-query"
 import { getRetentionPolicy, RETENTION_TARGETS, retentionTargets, ATTEMPT_PATHS, CONVERSION_PATHS } from "./policy-service"
+import { expireReceipts } from "../meta-lead-ads/services/processing"
 import { recoverPendingOrigins } from "./recovery-service"
 
 /**
@@ -134,11 +135,12 @@ async function run(now: Date): Promise<string> {
         more = expiradas === BATCH || deleted.interacoes === BATCH || conversoes === BATCH
     }
     const recovered = await recoverPendingOrigins(now)
+    const formularios = await expireReceipts(now)
     const saneadas = await sanitizeLegacyMessages()
     const removed = total.evidencias + total.interacoes + total.comprovantes + total.expiradas + total.conversoes
     if (removed > 0) await recordAudit({ userId: SYSTEM_USER, entidade: "MarketingRetencao", entidadeId: MARKETING_POLICY_ID, acao: "EXECUTAR", depois: total })
-    logger.info({ antecipados, ...total, ...recovered, saneadas }, "[marketing] Rotina de prazos concluída")
-    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); mensagens saneadas: ${saneadas}`
+    logger.info({ antecipados, ...total, ...recovered, formularios, saneadas }, "[marketing] Rotina de prazos concluída")
+    return `Autorizações expiradas: ${total.expiradas}; evidências: ${total.evidencias}; interações: ${total.interacoes}; comprovantes: ${total.comprovantes}; conversões: ${total.conversoes}; origens retomadas: ${recovered.concluidas} (pendentes: ${recovered.pendentes}); formulários expirados: ${formularios}; mensagens saneadas: ${saneadas}`
 }
 
 /** Uma execução por vez no processo (o agendador e a redução recém-confirmada podem coincidir). */

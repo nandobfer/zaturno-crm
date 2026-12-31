@@ -22,6 +22,10 @@ export interface MarketingInteractionDto {
     campanha: string | null
     conjunto: string | null
     anuncio: string | null
+    /** Só nos formulários da Meta (ZC-96). */
+    formulario: string | null
+    pagina: string | null
+    plataforma: string | null
     ocorridaEm: string
 }
 

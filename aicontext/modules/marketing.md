@@ -4,9 +4,9 @@ Origem publicitária dos leads (ZC-93, E01 do épico Marketing). Código em `src
 
 ## O que faz
 
-- **Captura**: só mensagens recebidas pela Meta API. Eco do celular, histórico importado e WhatsApp Web não geram aquisição.
+- **Captura**: mensagens recebidas pela Meta API e formulários instantâneos (`marketing-lead-ads.md`). Eco do celular, histórico importado e WhatsApp Web não geram aquisição.
 - **Resumo no lead** (`Lead.origemMarketing`): aquisição, primeira e última origens conhecidas. `campanhaOrigemId` (campanha interna) não muda.
-- **Jornada** (`marketing_interactions`): uma interação por mensagem e empresa (`chave` única).
+- **Jornada** (`marketing_interactions`): uma interação por mensagem ou envio de formulário e empresa (`chave` única).
 - **Evidência** (`marketing_evidence`): identificadores do clique e do anúncio e contas do WhatsApp, cifrados. Nunca saem em DTO, tela, ferramenta, log ou auditoria.
 
 ## Classificação
@@ -61,7 +61,7 @@ Em Integrações › Marketing (`marketing_policies`, com revisões).
 
 ## Telas, rotas e ferramentas
 
-- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing › Geral. Eventos e conversões: `marketing-conversions.md`.
+- Selo e filtros no funil, "Origem e jornada" na ficha e no lead sem cliente, Configurações › Marketing › Geral. Eventos e conversões: `marketing-conversions.md`. Formulários da Meta: `marketing-lead-ads.md`.
 - `/api/{slug}/marketing/{settings,campaigns}`, `/api/{slug}/leads/{id}/marketing`, `/api/{slug}/contacts/{contactId}/marketing/{consents,revoke,privacy}`.
 - Domínio `marketing` do MCP e do Assistente (`src/features/mcp/tools/marketing.ts`).
 

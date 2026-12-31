@@ -4,13 +4,13 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
-const mocks = vi.hoisted(() => ({ perms: new Set<string>(), journey: vi.fn(), campaigns: vi.fn() }))
+const mocks = vi.hoisted(() => ({ perms: new Set<string>(), journey: vi.fn(), campaigns: vi.fn(), forms: vi.fn() }))
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
 vi.mock('@/features/users/hooks/usePermissions', () => ({
   usePermissions: () => ({ can: (key: string) => mocks.perms.has(key), canAny: (keys: string[]) => keys.some((key) => mocks.perms.has(key)) }),
 }))
-vi.mock('@/features/marketing/hooks/useMarketing', () => ({ useMarketingRealtime: vi.fn(), useLeadJourney: mocks.journey, useMarketingCampaigns: mocks.campaigns }))
+vi.mock('@/features/marketing/hooks/useMarketing', () => ({ useMarketingRealtime: vi.fn(), useLeadJourney: mocks.journey, useMarketingCampaigns: mocks.campaigns, useMarketingForms: mocks.forms }))
 vi.mock('@/features/marketing/components/consent/ContactMarketingCard', () => ({ ContactMarketingCard: ({ contact }: { contact: { nome: string } }) => <p>{`autorização de ${contact.nome}`}</p> }))
 
 vi.mock('@/features/marketing/components/conversions/ConversionHistorySection', () => ({ ConversionHistorySection: ({ leadId }: { leadId: string }) => <p>{`conversões de ${leadId}`}</p> }))
@@ -25,6 +25,7 @@ const contacts = [{ id: 'c1', nome: 'Ana' }]
 
 beforeEach(() => {
   mocks.perms = new Set(['marketing.view'])
+  mocks.forms.mockReturnValue({ data: [{ id: 'frm', nome: 'Pedido' }] })
   mocks.campaigns.mockReturnValue({ data: [{ id: 'cmp', nome: 'Verão' }] })
   mocks.journey.mockReturnValue({
     isLoading: false,

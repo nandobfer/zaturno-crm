@@ -79,6 +79,7 @@ export const GARIMPEIRO_SETTINGS_SCREEN_TABS: readonly ScreenTab<GarimpeiroSetti
 export const MARKETING_SETTINGS_TABS = [
     { id: "geral", label: "Geral" },
     { id: "conversoes", label: "Conversões" },
+    { id: "formularios-meta", label: "Formulários da Meta" },
 ] as const satisfies readonly ScreenTab[]
 export type MarketingSettingsSubTab = (typeof MARKETING_SETTINGS_TABS)[number]["id"]
 

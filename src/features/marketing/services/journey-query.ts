@@ -4,7 +4,7 @@ import { MarketingInteraction, type IMarketingInteraction, type IMarketingRefere
 import type { CompanyContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { findScopedLead, leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { ORIGIN_LABELS, type OriginClass } from "../constants"
+import { INTERACTION_CHANNEL_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
 import type { MarketingLeadFilter } from "../schemas"
 import type { LeadJourneyDto, LeadOriginBadgeDto, MarketingInteractionDto, OriginReferenceDto } from "../types"
 import { activeConditions, isExpired, type RetentionPolicy } from "../utils/expiration"
@@ -30,11 +30,14 @@ export function toInteractionDto(doc: IMarketingInteraction): MarketingInteracti
         label: ORIGIN_LABELS[doc.classificacao],
         natureza: doc.natureza,
         titulo: doc.titulo,
-        canal: "WhatsApp",
+        canal: INTERACTION_CHANNEL_LABELS[doc.canal],
         fonte: "Meta",
         campanha: referenceName(doc.campanha, "Campanha sem nome"),
         conjunto: referenceName(doc.conjunto, "Conjunto sem nome"),
         anuncio: referenceName(doc.anuncio, "Anúncio sem nome"),
+        formulario: referenceName(doc.formulario, "Formulário sem nome"),
+        pagina: doc.pagina ?? null,
+        plataforma: doc.plataforma ?? null,
         ocorridaEm: doc.ocorridaEm.toISOString(),
     }
 }
@@ -152,14 +155,14 @@ const SUMMARY_ONLY: readonly OriginClass[] = ["desconhecida", "restrita"]
  * `null` = nada a filtrar; filtrar sem `marketing.view` é recusado (403).
  */
 export async function marketingLeadCondition(ctx: CompanyContext, filter: MarketingLeadFilter, now = new Date()): Promise<Record<string, unknown> | null> {
-    const { origemMarketing, campanhaMarketing, tipoInteracao } = filter
-    if (!origemMarketing && !campanhaMarketing && !tipoInteracao) return null
+    const { origemMarketing, campanhaMarketing, formularioMarketing, tipoInteracao } = filter
+    if (!origemMarketing && !campanhaMarketing && !formularioMarketing && !tipoInteracao) return null
     assertMarketing(ctx, "marketing.view")
     const policy = await getRetentionPolicy()
     const company = new Types.ObjectId(ctx.companyId)
     const visible = visibleInteractions(policy, now)
     if (origemMarketing && SUMMARY_ONLY.includes(origemMarketing)) {
-        if (campanhaMarketing || tipoInteracao === "posterior") return { _id: { $in: [] } }
+        if (campanhaMarketing || formularioMarketing || tipoInteracao === "posterior") return { _id: { $in: [] } }
         const known = await MarketingInteraction.distinct("leadId", { companyId: company, natureza: "aquisicao", $and: visible })
         const restricted = await MarketingInteraction.distinct("leadId", { companyId: company, natureza: "aquisicao", $and: restrictedInteractions(policy, now) })
         if (origemMarketing === "restrita") return { $or: [{ "origemMarketing.aquisicao.classificacao": "restrita" }, { _id: { $in: restricted } }] }
@@ -169,6 +172,7 @@ export async function marketingLeadCondition(ctx: CompanyContext, filter: Market
         companyId: company,
         ...(origemMarketing ? { classificacao: origemMarketing } : {}),
         ...(campanhaMarketing ? { "campanha.id": campanhaMarketing } : {}),
+        ...(formularioMarketing ? { "formulario.id": formularioMarketing } : {}),
         ...(tipoInteracao ? { natureza: tipoInteracao } : {}),
         $and: visible,
     })
@@ -180,17 +184,25 @@ function restrictedInteractions(policy: RetentionPolicy, now: Date): Record<stri
     return [...activeConditions(policy, "retencaoJornada", JOURNEY_PATHS, now), { $nor: [{ $and: [{ bloqueadaEm: null }, ...activeConditions(policy, "validadeAutorizacao", AUTHORIZATION_PATHS, now)] }] }]
 }
 
-/** Campanhas publicitárias dos leads que a pessoa alcança. */
-export async function listMarketingCampaigns(ctx: CompanyContext, now = new Date()): Promise<OriginReferenceDto[]> {
+async function listReferences(ctx: CompanyContext, field: "campanha" | "formulario", semNome: string, now: Date): Promise<OriginReferenceDto[]> {
     assertMarketing(ctx, "marketing.view")
     await dbConnect()
     const policy = await getRetentionPolicy()
-    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), "campanha.id": { $type: "string" }, $and: visibleInteractions(policy, now) })
-        .select("leadId campanha")
-        .lean()) as Array<Pick<IMarketingInteraction, "leadId" | "campanha">>
+    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), [`${field}.id`]: { $type: "string" }, $and: visibleInteractions(policy, now) })
+        .select(`leadId ${field}`)
+        .lean()) as Array<Pick<IMarketingInteraction, "leadId" | "campanha" | "formulario">>
     if (docs.length === 0) return []
     const reachable = new Set((await Lead.distinct("_id", { $and: [await leadScopeFilter(ctx), { _id: { $in: docs.map((doc) => doc.leadId) } }] })).map(String))
-    const campaigns = new Map<string, string>()
-    for (const { leadId, campanha } of docs) if (campanha && reachable.has(String(leadId))) campaigns.set(campanha.id, campanha.nome || campaigns.get(campanha.id) || "Campanha sem nome")
-    return [...campaigns].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+    const names = new Map<string, string>()
+    for (const doc of docs) {
+        const reference = doc[field]
+        if (reference && reachable.has(String(doc.leadId))) names.set(reference.id, reference.nome || names.get(reference.id) || semNome)
+    }
+    return [...names].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
 }
+
+/** Campanhas publicitárias dos leads que a pessoa alcança. */
+export const listMarketingCampaigns = (ctx: CompanyContext, now = new Date()) => listReferences(ctx, "campanha", "Campanha sem nome", now)
+
+/** Formulários da Meta que trouxeram leads que a pessoa alcança (ZC-96). */
+export const listMarketingForms = (ctx: CompanyContext, now = new Date()) => listReferences(ctx, "formulario", "Formulário sem nome", now)

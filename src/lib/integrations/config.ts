@@ -73,8 +73,10 @@ export type IntegrationConfigMap = {
         zaturnoAppId?: string
         sdkVersion: string
         embeddedSignupConfigId?: string
+        leadAdsConfigId?: string
         webhookVerifyToken?: string
         zaturnoAppSecret?: string
+        leadAdsVerifyToken?: string
     }
     evolution: { serverUrl?: string; webhookBaseUrl?: string; apiKey?: string }
     marketing: Record<string, never>

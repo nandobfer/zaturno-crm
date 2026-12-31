@@ -1,5 +1,6 @@
 import { z } from "zod"
 import packageJson from "../../../../package.json"
+import { leadAdsVerifyQuerySchema, leadAdsWebhookResponseSchema, leadAdsWebhookSchema, leadgenValueSchema } from "@/features/marketing/meta-lead-ads/schemas"
 import { metaWebhookBodySchema, metaWebhookResponseSchema, metaWebhookVerifyQuerySchema } from "@/features/whatsapp/meta/webhook-schemas"
 import { externalClientSchema, externalOfferSchema, externalProductSchema, externalPurchaseSchema, externalStockSchema, INBOUND_BATCH_LIMIT, type InboundEntity } from "@/features/data-sources/schemas"
 import { mcpJsonRpcRequestSchema, mcpJsonRpcResponseSchema } from "@/features/mcp/schemas"
@@ -27,6 +28,7 @@ export const SECURITY_SCHEMES = {
 export const PUBLIC_TOKEN_ROUTES = [
     { matcher: "/api/entrada/(.*)", path: "/api/entrada/v1/{slug}/clientes" },
     { matcher: "/api/webhooks/meta", path: "/api/webhooks/meta" },
+    { matcher: "/api/webhooks/meta-lead-ads", path: "/api/webhooks/meta-lead-ads" },
     { matcher: "/api/mcp", path: "/api/mcp" },
 ] as const
 
@@ -337,6 +339,43 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                     },
                 },
             },
+            "/api/webhooks/meta-lead-ads": {
+                get: {
+                    operationId: "leadAdsWebhookVerify",
+                    tags: ["Webhook da Meta"],
+                    summary: "Confirma o endereço do webhook dos formulários (handshake)",
+                    description: "A Meta chama ao cadastrar o webhook do objeto Página. Responde `hub.challenge` em texto puro quando `hub.verify_token` confere com o token de verificação dos formulários na integração Meta.",
+                    security: [],
+                    parameters: Object.entries((fromZod(leadAdsVerifyQuerySchema).properties ?? {}) as Record<string, JsonObject>).map(([name, schema]) => ({ name, in: "query", required: true, schema, description: schema.description })),
+                    responses: {
+                        "200": { description: "Token confere: o corpo é o `hub.challenge`.", content: { "text/plain": { schema: { type: "string" }, example: "1158201444" } } },
+                        "403": { description: "Token de verificação ausente, diferente ou não definido na integração." },
+                    },
+                },
+                post: {
+                    operationId: "leadAdsWebhookEvents",
+                    tags: ["Webhook da Meta"],
+                    summary: "Recebe os envios dos formulários instantâneos (`leadgen`)",
+                    description: [
+                        "Objeto Página, campo `leadgen` (`value` = `LeadgenEvent`). A assinatura `X-Hub-Signature-256` do corpo bruto é conferida com o App Secret do aplicativo do Zaturno.",
+                        "A resposta 200 só sai depois de guardar os envios; o lead é lido na Meta em seguida. Repetir a entrega não duplica nada.",
+                        "Página ou formulário que nenhuma empresa ativou também recebe 200, sem revelar isso.",
+                    ].join(" "),
+                    security: [{ [SECURITY_SCHEMES.metaSignature]: [] }],
+                    requestBody: { required: true, content: jsonContent(ref("LeadAdsWebhookBody"), leadAdsWebhookSchema.meta()?.example) },
+                    responses: Object.fromEntries(
+                        (
+                            [
+                                [200, "recebido", "Assinatura válida: envios guardados."],
+                                [400, "corpo_invalido", "Assinatura válida, mas o corpo não é JSON."],
+                                [401, "assinatura_invalida", "Assinatura ausente, malformada ou inválida."],
+                                [413, "corpo_grande", "Corpo acima do limite."],
+                                [503, "indisponivel", "Não foi possível guardar: a Meta deve entregar de novo."],
+                            ] as const
+                        ).map(([status, outcome, description]) => [String(status), { description, content: jsonContent(fromZod(leadAdsWebhookResponseSchema), { received: status === 200, outcome }) }]),
+                    ),
+                },
+            },
             "/api/mcp": {
                 post: {
                     operationId: "mcp",
@@ -419,6 +458,8 @@ export function buildPublicApiSpec(options: PublicApiSpecOptions = {}): JsonObje
                 Estoque: fromZod(externalStockSchema),
                 HistoricoCompras: fromZod(externalPurchaseSchema),
                 MetaWebhookBody: fromZod(metaWebhookBodySchema),
+                LeadAdsWebhookBody: fromZod(leadAdsWebhookSchema),
+                LeadgenEvent: fromZod(leadgenValueSchema),
                 InboundResultResponse: {
                     type: "object",
                     properties: {

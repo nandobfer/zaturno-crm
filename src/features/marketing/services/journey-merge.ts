@@ -1,8 +1,10 @@
 import { Types, type ClientSession } from "mongoose"
+import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { Message } from "@/lib/db/models/Message"
 import { CONSENT_PURPOSES } from "../constants"
 import { currentConsent } from "../utils/eligibility"
@@ -59,5 +61,8 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
     }
     await MarketingInteraction.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingMetaReceipt.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    const erased = (await Contact.findOne({ _id: from, companyId: company }, "marketingEliminadoEm", { session }).lean()) as Pick<IContact, "marketingEliminadoEm"> | null
+    if (erased?.marketingEliminadoEm) await Contact.updateOne({ _id: to, companyId: company }, { $max: { marketingEliminadoEm: erased.marketingEliminadoEm } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }

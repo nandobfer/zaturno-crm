@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
-import { INTERACTION_KINDS, RECORDED_ORIGIN_CLASSES, type InteractionKind, type OriginClass } from "@/features/marketing/constants"
+import { INTERACTION_CHANNELS, INTERACTION_KINDS, RECORDED_ORIGIN_CLASSES, type InteractionChannel, type InteractionKind, type OriginClass } from "@/features/marketing/constants"
 
 /**
  * Jornada publicitária (`marketing_interactions`, ZC-93): uma interação por ocorrência identificada na origem (`chave`,
@@ -21,7 +21,7 @@ export interface IMarketingInteraction {
     conversationId: Types.ObjectId | null
     whatsappNumberId: Types.ObjectId | null
     messageId: Types.ObjectId | null
-    canal: "whatsapp"
+    canal: InteractionChannel
     fonte: "meta"
     classificacao: OriginClass
     natureza: InteractionKind
@@ -29,6 +29,10 @@ export interface IMarketingInteraction {
     campanha: IMarketingReference | null
     conjunto: IMarketingReference | null
     anuncio: IMarketingReference | null
+    /** Só nos formulários da Meta (ZC-96): o nosso cadastro do formulário, a página e a plataforma informada pela Meta. */
+    formulario?: IMarketingReference | null
+    pagina?: string | null
+    plataforma?: string | null
     ocorridaEm: Date
     recebidaEm: Date
     processadaEm: Date
@@ -53,7 +57,7 @@ const interactionSchema = new Schema<IMarketingInteraction>(
         conversationId: { type: Schema.Types.ObjectId, ref: "Conversation", default: null },
         whatsappNumberId: { type: Schema.Types.ObjectId, default: null },
         messageId: { type: Schema.Types.ObjectId, ref: "Message", default: null },
-        canal: { type: String, enum: ["whatsapp"], required: true },
+        canal: { type: String, enum: INTERACTION_CHANNELS, required: true },
         fonte: { type: String, enum: ["meta"], required: true },
         classificacao: { type: String, enum: RECORDED_ORIGIN_CLASSES, required: true },
         natureza: { type: String, enum: INTERACTION_KINDS, required: true },
@@ -61,6 +65,9 @@ const interactionSchema = new Schema<IMarketingInteraction>(
         campanha: { type: referenceSchema, default: null },
         conjunto: { type: referenceSchema, default: null },
         anuncio: { type: referenceSchema, default: null },
+        formulario: { type: referenceSchema, default: undefined },
+        pagina: { type: String },
+        plataforma: { type: String },
         ocorridaEm: { type: Date, required: true },
         recebidaEm: { type: Date, required: true },
         processadaEm: { type: Date, required: true },
@@ -81,6 +88,7 @@ interactionSchema.index({ companyId: 1, contactId: 1 })
 interactionSchema.index({ companyId: 1, consentId: 1 })
 interactionSchema.index({ companyId: 1, classificacao: 1, natureza: 1, leadId: 1 })
 interactionSchema.index({ companyId: 1, "campanha.id": 1 }, { partialFilterExpression: { "campanha.id": { $type: "string" } } })
+interactionSchema.index({ companyId: 1, "formulario.id": 1 }, { partialFilterExpression: { "formulario.id": { $type: "string" } } })
 interactionSchema.index({ venceEm: 1 })
 
 export const MarketingInteraction: Model<IMarketingInteraction> =
