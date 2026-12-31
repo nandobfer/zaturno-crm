@@ -36,6 +36,8 @@ export interface IMarketingConversion {
     interacaoId: Types.ObjectId | null
     autorizacoes: IConversionAuthorization[]
     appointmentId: Types.ObjectId | null
+    /** Envio de formulário que é o próprio fato (`submissao_site`, ZC-99). */
+    submissaoId: Types.ObjectId | null
     quoteId: Types.ObjectId | null
     eventos: IConversionEventRef[]
     /** Caminho do fato no CRM (`LeadEvent.caminho` ou `agenda`). */
@@ -53,10 +55,15 @@ export interface IMarketingConversion {
     impedimentos: Impediment[]
     /** Última comprovação do canal (ZC-100). */
     comprovadaEm: Date | null
+    /** Primeira avaliação local concluída: uma reavaliação não conta o fato de novo na telemetria (ZC-99). */
+    avaliacaoContadaEm: Date | null
     /** Primeira conclusão de uma transmissão à Meta: a telemetria conta cada resultado uma vez (ZC-100). */
     metaContadaEm: Date | null
     /** Primeiro aceite pela Meta: contado à parte, porque pode vir depois de um bloqueio (ZC-100). */
     metaAceitaEm: Date | null
+    /** Os mesmos marcos na Meta Ads (ZC-99), contados à parte. */
+    metaWebContadaEm: Date | null
+    metaWebAceitaEm: Date | null
     /** Destinos do Google Ads com o primeiro resultado já contado: revisão e repetição não contam outra venda (ZC-98). */
     googleContadas: string[]
     /** Destinos do Google Ads que já processaram este marco (ZC-98). */
@@ -96,6 +103,7 @@ const conversionSchema = new Schema<IMarketingConversion>(
             default: [],
         },
         appointmentId: { type: Schema.Types.ObjectId, ref: "Appointment", default: null },
+        submissaoId: { type: Schema.Types.ObjectId, ref: "MarketingSubmission", default: null },
         quoteId: { type: Schema.Types.ObjectId, ref: "Quote", default: null },
         eventos: { type: [conversionEventRefSchema], required: true },
         caminho: { type: String, required: true },
@@ -110,8 +118,11 @@ const conversionSchema = new Schema<IMarketingConversion>(
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         comprovadaEm: { type: Date, default: null },
+        avaliacaoContadaEm: { type: Date, default: null },
         metaContadaEm: { type: Date, default: null },
         metaAceitaEm: { type: Date, default: null },
+        metaWebContadaEm: { type: Date, default: null },
+        metaWebAceitaEm: { type: Date, default: null },
         googleContadas: { type: [String], default: [] },
         googleProcessadas: { type: [String], default: [] },
         politicaVersao: { type: Number, required: true },

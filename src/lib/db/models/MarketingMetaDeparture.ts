@@ -19,7 +19,7 @@ export interface IMarketingMetaDeparture {
 const departureSchema = new Schema<IMarketingMetaDeparture>(
     {
         companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
-        conexaoId: { type: Schema.Types.ObjectId, ref: "MarketingMetaWhatsAppConnection", required: true },
+        conexaoId: { type: Schema.Types.ObjectId, required: true },
         consentIds: { type: [{ type: Schema.Types.ObjectId, ref: "MarketingConsent" }], required: true },
         token: { type: String, required: true },
         ate: { type: Date, required: true },

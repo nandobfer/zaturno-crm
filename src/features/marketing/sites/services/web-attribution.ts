@@ -1,17 +1,20 @@
 import type { ClientSession } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
-import { decryptSecret } from "@/lib/crypto/secretBox"
+import { decryptSecret, encryptSecret } from "@/lib/crypto/secretBox"
 import { Lead, type ILead } from "@/lib/db/models/Lead"
+import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingSite } from "@/lib/db/models/MarketingSite"
+import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
+import { protectSignals } from "../../conversions/destinations/meta-web/signals"
 import type { OriginClass } from "../../constants"
 import { setPlainAcquisition } from "../../services/attribution-service"
 import { publishLeadOrigin } from "../../services/events"
 import { refreshLeadOrigin } from "../../services/journey-query"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
-import type { RetentionPolicy } from "../../utils/expiration"
+import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { WebAttribution } from "./web-consent"
 import { authorizeOrigin, permittedVisits, recordVisit } from "./web-visit-service"
 
@@ -70,6 +73,8 @@ async function record(input: IMarketingSubmission, siteNome: string, sharing: bo
     const consent = await authorizeOrigin({ companyId, contactId, scope, origin, fonte: "formulario", evidenciaRef: `Formulário do site ${siteNome}: ${origin.referencia}` }, policy, now, session)
     if (!consent?.validaAte) return { classe: "restrita", changed: null }
 
+    if (sharing) await recordSignals(submission, origin, policy, now, session)
+
     // Toda visita anterior ao envio que criou o lead faz parte da aquisição; a primeira é a que o resumo mostra.
     const natureza = createdBy(lead, submission) ? "aquisicao" : "posterior"
     const context = { companyId, contactId, lead, consent, site: { id: submission.siteId, nome: siteNome }, scope, natureza, recebidaEm: submission.recebidaEm, identificador: submission.identificador } as const
@@ -77,4 +82,23 @@ async function record(input: IMarketingSubmission, siteNome: string, sharing: bo
     for (const visit of await permittedVisits({ companyId, scope, sharing, visitas: origin.visitas }, session)) if (await recordVisit(context, visit, policy, now, session)) recorded++
     if (recorded === 0) return { classe: "desconhecida", changed: null }
     return { classe: "campanha_site", changed: await refreshLeadOrigin(String(companyId), lead._id, { session, now, policy }) }
+}
+
+/** Sinais da conversão no site (ZC-99). Não dependem de clique: valem mesmo sem visita publicitária. */
+async function recordSignals(submission: IMarketingSubmission, { sinais, email = null }: WebAttribution, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<void> {
+    if (!sinais) return
+    const { companyId } = submission
+    const ocorridaEm = submission.ocorridaEm ?? submission.recebidaEm
+    const expiry = newExpiry(policy, "retencaoEvidencias", ocorridaEm)
+    if (isExpired(policy, "retencaoEvidencias", expiry, now)) return
+    const site = (await MarketingSite.findOne({ _id: submission.siteId, companyId }, "origens", { session }).lean()) as { origens: string[] } | null
+    // Escreve na autorização de compartilhamento: uma revogação simultânea disputa com esta gravação.
+    const consent = (await MarketingConsent.findOneAndUpdate({ companyId, submissaoId: submission._id, finalidade: "compartilhamento", estado: "autorizada", conflitoEm: null }, { $inc: { usos: 1 } }, { returnDocument: "after", session }).lean()) as IMarketingConsent | null
+    if (!consent) return
+    const dados = encryptSecret(JSON.stringify({ ...protectSignals(sinais, site?.origens ?? []), email }))
+    await MarketingWebConversionEvidence.updateOne(
+        { companyId, submissaoId: submission._id },
+        { $setOnInsert: { siteId: submission.siteId, contactId: submission.contactId!, consentId: consent._id, dados, ocorridaEm, politicaVersao: expiry.versao, venceEm: expiry.venceEm } },
+        { upsert: true, session },
+    )
 }

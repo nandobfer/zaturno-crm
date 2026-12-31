@@ -18,7 +18,7 @@ import { effectiveExpiry, newExpiry, termsAt, addDays, type RetentionPolicy } fr
 import { assertMarketing, findMarketingContact } from "./access"
 import { closeConversions } from "../conversions/services/conversion-privacy"
 import { awaitDepartures } from "../conversions/services/meta-departure"
-import { discardWebOrigins } from "../sites/services/web-privacy"
+import { blockSharing, discardWebOrigins } from "../sites/services/web-privacy"
 import { closeInteractions } from "./consent-effects"
 import { publishLeadOrigin } from "./events"
 import { getRetentionPolicy } from "./policy-service"
@@ -109,7 +109,7 @@ export async function endAuthorizations(
 ): Promise<{ ids: Types.ObjectId[]; leads: ILead[] }> {
     const { companyId, contactId, finalidade, em } = input
     // Antes de procurar autorização: o envio de formulário pode ainda não ter gravado a dele (ZC-94).
-    if (finalidade === "atribuicao") await discardWebOrigins({ companyId, contactId, ate: input.ate, em }, session)
+    await (finalidade === "atribuicao" ? discardWebOrigins : blockSharing)({ companyId, contactId, ate: input.ate, em }, session)
     const active = (await loadConsents(companyId, contactId, finalidade, session)).filter((record) => record.estado === "autorizada" && record.manifestadaEm <= input.ate)
     const ids = active.map((record) => record._id)
     if (ids.length === 0) return { ids, leads: [] }

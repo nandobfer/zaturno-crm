@@ -48,7 +48,7 @@ Sem comprovação, só o envio espera: funil, cotação e venda seguem normais. 
 
 ## Envio único (`marketing_meta_dispatches`)
 
-Reserva compartilhada por **todas** as rotas Meta (E06, E07 e as próximas), em `conversions/services/meta-dispatch.ts`. Todo conector Meta chama `beginDispatch` na transação que registra a intenção e `settleDispatch` com o resultado. Índice único por empresa e ocorrência, qualquer que seja a conexão, o evento ou a revisão; a mescla une os envios.
+Reserva compartilhada por **todas** as rotas Meta (a Meta Ads, `marketing-meta-web.md`, esta e as próximas), em `conversions/services/meta-dispatch.ts`. Todo conector Meta chama `beginDispatch` na transação que registra a intenção e `settleDispatch` com o resultado. Índice único por empresa e ocorrência, qualquer que seja a conexão, o evento ou a revisão; a mescla une os envios.
 
 | Envio anterior | Efeito |
 |---|---|

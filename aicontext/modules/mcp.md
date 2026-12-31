@@ -695,4 +695,6 @@ OAuth do MCP (cliente sem colar token) pode conviver com o token pessoal: o Bear
 
 Meta Ads — WhatsApp (ZC-100): `marketing_meta_whatsapp_*` espelham as rotas do vínculo, com simular e reprocessar. Configurar, verificar, testar, ativar, pausar e reprocessar são destrutivas. Não há ferramenta para cadastrar o vínculo, trocar a credencial, comprovar o canal ou conferir um resultado incerto. Ver `marketing-meta-whatsapp.md`.
 
+Meta Ads (ZC-99, `tools/marketing-meta-web.ts`): `marketing_meta_web_*`, com as mesmas regras. Revogar também fica só na tela. Ver `marketing-meta-web.md`.
+
 Formulários da Meta (ZC-96): `marketing_meta_*` consulta páginas, formulários e recebimentos, simula, verifica, sincroniza e recupera; configurar, ativar ou pausar e desconectar são destrutivas. Conectar página não tem ferramenta.

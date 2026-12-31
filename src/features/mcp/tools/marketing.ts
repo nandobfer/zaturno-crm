@@ -6,6 +6,7 @@ import { conversionQuerySchema, conversionSimulateSchema, eventCreateSchema, eve
 import { metaFormActiveSchema, metaFormConfigureSchema, metaFormSimulateSchema, metaReceiptQuerySchema } from "@/features/marketing/meta-lead-ads/schemas"
 import { connectionRevisionSchema, connectionTestSchema, connectionUpdateSchema, metaSimulateSchema } from "@/features/marketing/conversions/destinations/meta-whatsapp/schemas"
 import { customTool, McpToolError, objectIdParam, routeTool, shapeOf, type McpToolDef } from "./define"
+import { marketingMetaWebTools } from "./marketing-meta-web"
 import { marketingGoogleTools } from "./marketing-google-ads"
 import { marketingSiteTools } from "./marketing-sites"
 
@@ -448,6 +449,7 @@ export const marketingTools: McpToolDef[] = [
     ...leadAdsTools,
     ...conversionTools,
     ...metaWhatsAppTools,
+    ...marketingMetaWebTools,
     ...marketingSiteTools,
     ...marketingGoogleTools,
     routeTool({

@@ -3,6 +3,7 @@ import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
+import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
@@ -81,4 +82,5 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
     await MarketingMetaReceipt.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingConversionEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingWebConversionEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }

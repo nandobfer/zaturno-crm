@@ -1,3 +1,5 @@
+import { PIXEL_STANDARD_EVENTS } from "../../conversions/destinations/meta-web/constants"
+import type { PixelTarget } from "../../conversions/destinations/meta-web/pixel-target"
 import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto, WhatsAppButtonDto } from "../types"
 
 /** Trechos copiáveis da instalação (ZC-94). Nenhum leva a credencial privada. */
@@ -53,6 +55,15 @@ export const dataLayerSnippet = (context: SnippetContext) => `window.dataLayer =
 var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}") : null;
 // Depois que o site aceitar esta tentativa:
 dataLayer.push({ event: "${context.form?.confirmacaoValor || "formulario_enviado"}", zaturno: { submissaoId: envio } });`
+
+/** Mesmo Pixel, evento e identificador nos dois lados, para a Meta reconhecer um evento só (ZC-99). */
+export const pixelSnippet = (context: SnippetContext, { pixelId, evento }: PixelTarget) => `// No evento submit, guarde o identificador e declare o Pixel e o evento que vão medir o envio:
+var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}", { pixel: { id: "${pixelId}", evento: "${evento}" } }) : null;
+// Depois que o site aceitar esta tentativa, no lugar do evento que o Pixel já envia.
+// O CRM confere a autorização na hora. Retirada ou sem resposta, medicao é nulo e o Pixel não dispara:
+if (envio && zaturnoMarketing.pixelLiberado) zaturnoMarketing.pixelLiberado(envio, function (medicao) {
+  if (medicao && window.fbq) fbq("${PIXEL_STANDARD_EVENTS.includes(evento) ? "trackSingle" : "trackSingleCustom"}", medicao.id, medicao.evento, {}, { eventID: envio });
+});`
 
 export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zaturno-form="${formOf(context)}">
   <!-- seus campos -->

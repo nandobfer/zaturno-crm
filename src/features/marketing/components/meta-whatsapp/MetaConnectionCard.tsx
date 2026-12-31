@@ -1,21 +1,19 @@
 "use client"
 
-import type { ReactNode } from "react"
 import { Activity, FlaskConical, KeyRound, Pause, Pencil, Play, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
-import { Alert } from "@/components/zaturno/alert"
 import { Button } from "@/components/zaturno/button"
 import { Lozenge } from "@/components/zaturno/lozenge"
 import { apiErrorMessage } from "@/lib/api"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
-import { CHECK_LABELS, CHECK_RESULT_LABELS, CONNECTION_MODE_LABELS, META_EVENT_LABELS, type CheckResult, type ConnectionMode } from "../../conversions/destinations/meta-whatsapp/constants"
+import { CHECK_LABELS, CONNECTION_MODE_LABELS, META_EVENT_LABELS, type ConnectionMode } from "../../conversions/destinations/meta-whatsapp/constants"
 import type { MetaConnectionDto } from "../../conversions/destinations/meta-whatsapp/types"
 import { useVerifyMeta } from "../../hooks/useMetaWhatsApp"
 import { formatWhen } from "../conversions/ConversionStatus"
+import { ConnectionChecks, ConnectionPending, Fact } from "../meta/ConnectionParts"
 import type { MetaConnectionAction } from "./MetaWhatsAppTab"
 
 const MODE = { simulacao: "information", transmissao: "success", pausado: "neutral" } as const satisfies Record<ConnectionMode, string>
-const CHECK = { ok: "success", divergente: "danger", nao_comprovado: "warning" } as const satisfies Record<CheckResult, string>
 
 export function MetaConnectionCard({ connection, onAction }: { connection: MetaConnectionDto; onAction: (action: MetaConnectionAction) => void }) {
     const { can } = usePermissions()
@@ -43,28 +41,8 @@ export function MetaConnectionCard({ connection, onAction }: { connection: MetaC
                 <Fact label="Eventos">{connection.mapeamentos.length === 0 ? "Nenhum evento ligado" : connection.mapeamentos.map((item) => `${item.eventoNome} → ${META_EVENT_LABELS[item.eventoMeta]}${item.ativo ? "" : " (desativado)"}`).join("; ")}</Fact>
                 {connection.ultimoTeste && <Fact label="Último teste">{formatWhen(connection.ultimoTeste.em)}</Fact>}
             </dl>
-            {verificacao && (
-                <section className="space-y-2" aria-label="Verificação na Meta">
-                    <p className="text-xs text-muted-foreground">Verificado em {formatWhen(verificacao.em)}</p>
-                    <ul className="space-y-1">
-                        {verificacao.itens.map((item) => (
-                            <li key={item.chave} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span>{CHECK_LABELS[item.chave]}</span>
-                                <Lozenge appearance={CHECK[item.resultado]}>{CHECK_RESULT_LABELS[item.resultado]}</Lozenge>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-            {connection.pendencias.length > 0 && (
-                <Alert appearance="warning" title={transmitting ? "Os envios estão parados" : "Falta para ativar"}>
-                    <ul className="list-disc pl-4">
-                        {connection.pendencias.map((item) => (
-                            <li key={item}>{item}</li>
-                        ))}
-                    </ul>
-                </Alert>
-            )}
+            {verificacao && <ConnectionChecks em={verificacao.em} items={verificacao.itens.map((item) => ({ label: CHECK_LABELS[item.chave], resultado: item.resultado }))} />}
+            <ConnectionPending items={connection.pendencias} transmitting={transmitting} />
             <div className="flex flex-wrap justify-end gap-1">
                 {can("marketing.view") && (
                     <Button type="button" size="sm" appearance="subtle" iconBefore={Activity} onClick={() => onAction("diagnostics")}>
@@ -96,14 +74,5 @@ export function MetaConnectionCard({ connection, onAction }: { connection: MetaC
                 )}
             </div>
         </article>
-    )
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="min-w-0">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="font-medium wrap-anywhere">{children}</dd>
-        </div>
     )
 }

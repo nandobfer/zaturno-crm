@@ -6,12 +6,17 @@ import type { ConversionFact, DeliveryStatus, ExternalAdjustment, Impediment } f
  * (E07) e Conversion Leads (E10). Independente de provedor; mudança incompatível sobe `CONTRACT_VERSION`.
  *
  * `delivery-request.ts` monta o pedido e cada destino implementa `DestinationConnector`: o avaliador local
- * (`LOCAL_CONNECTOR`) e a Meta Ads — WhatsApp (`destinations/meta-whatsapp`). O Google Ads envia em lote e tem a própria
- * rotina (`src/features/marketing/google-ads`), sobre a mesma avaliação e o mesmo envelope. O modo faz parte da chave do
- * processamento: ativar uma plataforma não transmite simulações antigas. Versão 2: `origem` separa o caminho do registro no
- * CRM do canal comprovado da conversão.
+ * (`LOCAL_CONNECTOR`), a Meta Ads — WhatsApp (`destinations/meta-whatsapp`) e a Meta Ads (`destinations/meta-web`). O Google
+ * Ads envia em lote e tem a própria rotina (`src/features/marketing/google-ads`), sobre a mesma avaliação e o mesmo
+ * envelope. O modo faz parte da chave do processamento: ativar uma plataforma não transmite simulações antigas. Versão 2:
+ * `origem` separa o caminho do registro no CRM do canal comprovado da conversão. Versão 3 (ZC-99): `canalConversao` cobre
+ * o site e os canais fora do WhatsApp.
  */
-export const CONTRACT_VERSION = 2
+export const CONTRACT_VERSION = 3
+
+/** Onde a conversão comprovadamente aconteceu. `site` só vale para um formulário recebido. */
+export const CONVERSION_CHANNELS = ["whatsapp", "site", "telefone", "loja", "email", "automatico", "outro"] as const
+export type ConversionChannel = (typeof CONVERSION_CHANNELS)[number]
 
 export const DELIVERY_MODES = ["simulacao", "validacao_externa", "transmissao"] as const
 export type DeliveryMode = (typeof DELIVERY_MODES)[number]
@@ -49,7 +54,7 @@ export interface ConversionEnvelope {
      * `caminhoRegistro` é como o fato entrou no CRM (arrastar, card…); `canalConversao`, onde ele comprovadamente
      * aconteceu (`null` = sem comprovação). As evidências ficam só no servidor, por referência.
      */
-    origem: { interacaoId: string | null; caminhoRegistro: string; canalConversao: "whatsapp" | null }
+    origem: { interacaoId: string | null; caminhoRegistro: string; canalConversao: ConversionChannel | null }
     ajuste: { tipo: ExternalAdjustment; revisaoAnterior: number | null }
 }
 
@@ -140,7 +145,7 @@ export function assessForDestination(
 
 /** Conclusão com o resultado próprio do modo: uma transmissão nunca se registra como simulação, nem o contrário. */
 export type CompletedOutcome<Mode extends DeliveryMode = DeliveryMode> = Mode extends DeliveryMode
-    ? { tipo: "concluido"; modo: Mode; situacao: (typeof MODE_RESULTS)[Mode][number] | "bloqueado"; impedimentos: Impediment[] }
+    ? { tipo: "concluido"; modo: Mode; situacao: (typeof MODE_RESULTS)[Mode][number] | "bloqueado"; impedimentos: Impediment[]; /** Aviso de um aceite, por categoria fixa. */ motivo?: string }
     : never
 
 /** `incerto`: a plataforma pode ter recebido. O conector precisa conferir antes de repetir. */

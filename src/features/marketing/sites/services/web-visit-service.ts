@@ -11,7 +11,7 @@ import { isWebBlocked } from "../../utils/eligibility"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { VisitInput } from "../schemas"
 import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource, withoutSharedSignals } from "../utils/visits"
-import { lockManifestation, type WebAttribution } from "./web-consent"
+import { isSharingRevoked, lockManifestation, type WebAttribution } from "./web-consent"
 
 /**
  * Visitas autorizadas do site na jornada (ZC-94/97): a mesma regra para o envio de formulário e para a referência do
@@ -39,13 +39,17 @@ export async function authorizeOrigin(input: AuthorizeInput, policy: RetentionPo
     const existing = await loadConsents(String(companyId), contactId, undefined, session)
     if (isWebBlocked(existing.filter((item) => item.finalidade === "atribuicao"))) return null
 
-    for (const manifestacaoId of manifestacoes ?? [origin.manifestacaoId]) {
+    const proofs = manifestacoes ?? [origin.manifestacaoId]
+    let sharingRevoked = false
+    for (const manifestacaoId of proofs) {
         if (!(await lockManifestation(companyId, { manifestacaoId, manifestadaEm: origin.manifestadaEm }, policy, now, session))) return null
+        if (origin.textos.compartilhamento && await isSharingRevoked(String(companyId), manifestacaoId, session)) sharingRevoked = true
     }
 
     for (const finalidade of CONSENT_PURPOSES) {
         const textoVersao = origin.textos[finalidade]
         if (!textoVersao || isWebBlocked(existing.filter((item) => item.finalidade === finalidade))) continue
+        if (finalidade === "compartilhamento" && sharingRevoked) continue
         await MarketingConsent.updateOne(
             { companyId, ...scope, finalidade },
             {

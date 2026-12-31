@@ -6,6 +6,7 @@ import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { MarketingWebConversionEvidence } from "@/lib/db/models/MarketingWebConversionEvidence"
 import { MarketingWhatsAppReference } from "@/lib/db/models/MarketingWhatsAppReference"
 import { MarketingMetaReceipt } from "@/lib/db/models/MarketingMetaReceipt"
 import { Message } from "@/lib/db/models/Message"
@@ -28,14 +29,15 @@ export async function getContactPrivacy(ctx: CompanyContext, contactId: string, 
     const contact = await findMarketingContact(ctx, contactId)
     const policy = await getRetentionPolicy()
     const where = { companyId: new Types.ObjectId(ctx.companyId), contactId: contact._id }
-    const [docs, totalInteracoes, evidencias, manifestacoes, conversoes] = await Promise.all([
+    const [docs, totalInteracoes, evidencias, sinais, manifestacoes, conversoes] = await Promise.all([
         MarketingInteraction.find({ ...where, $and: visibleInteractions(policy, now) }).sort({ ocorridaEm: -1, _id: -1 }).limit(PREVIEW).lean() as Promise<IMarketingInteraction[]>,
         MarketingInteraction.countDocuments(where),
         MarketingEvidence.countDocuments(where),
+        MarketingWebConversionEvidence.countDocuments(where),
         MarketingConsent.countDocuments(where),
         countContactConversions(ctx.companyId, contact),
     ])
-    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map((doc) => toInteractionDto(doc, now)), totalInteracoes, evidencias, manifestacoes, conversoes }
+    return { contactId, contatoNome: contact.nome?.trim() || "Contato sem nome", interacoes: docs.map((doc) => toInteractionDto(doc, now)), totalInteracoes, evidencias: evidencias + sinais, manifestacoes, conversoes }
 }
 
 /**
@@ -54,6 +56,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
         const leadIds = await MarketingInteraction.distinct("leadId", where, { session })
         const conversoes = await eraseConversions(ctx.companyId, contact, session)
         const evidencias = await MarketingEvidence.deleteMany(where, { session })
+        const sinais = await MarketingWebConversionEvidence.deleteMany(where, { session })
         const interacoes = await MarketingInteraction.deleteMany(where, { session })
         await MarketingWhatsAppReference.deleteMany(where, { session })
         const conversations = (await Conversation.find(where, "_id", { session }).lean()) as Array<{ _id: Types.ObjectId }>
@@ -70,7 +73,7 @@ export async function eraseContactMarketing(ctx: CompanyContext, contactId: stri
             const lead = await refreshLeadOrigin(ctx.companyId, id as Types.ObjectId, { session, now, policy })
             if (lead) leads.push(lead)
         }
-        return { interacoes: interacoes.deletedCount, evidencias: evidencias.deletedCount, conversoes, leads }
+        return { interacoes: interacoes.deletedCount, evidencias: evidencias.deletedCount + sinais.deletedCount, conversoes, leads }
     })
     await recordAudit({
         companyId: ctx.companyId,

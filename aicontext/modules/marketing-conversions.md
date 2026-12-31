@@ -2,7 +2,7 @@
 
 Eventos comerciais configuráveis e histórico de conversões (ZC-95, E04 do épico Marketing). Código em `src/features/marketing/conversions`; telas em `src/features/marketing/components/{settings,conversions}`. Origem, autorização e prazos: `marketing.md`.
 
-A avaliação local nunca envia nada. Os destinos externos são a Meta Ads — WhatsApp (ZC-100, `marketing-meta-whatsapp.md`) e o Google Ads (ZC-98, `marketing-google-ads.md`), que só transmitem depois de ativados e são independentes entre si: o mesmo marco gera uma entrega por destino, com modo, identidade e rotina próprios. Meta sites (E06) e Conversion Leads (E10) usam o mesmo contrato, `destination-contract.ts`.
+A avaliação local nunca envia nada. Os destinos externos são a Meta Ads (ZC-99, `marketing-meta-web.md`), a Meta Ads — WhatsApp (ZC-100, `marketing-meta-whatsapp.md`) e o Google Ads (ZC-98, `marketing-google-ads.md`), que só transmitem depois de ativados e são independentes entre si: o mesmo marco gera uma entrega por destino, com modo, identidade e rotina próprios. Conversion Leads (E10) usam o mesmo contrato, `destination-contract.ts`.
 
 ## Eventos
 
@@ -11,6 +11,7 @@ Cada empresa escolhe nome, descrição e o fato do CRM que o evento representa. 
 | Acontecimento | Quando conta | Referência |
 |---|---|---|
 | `criacao_lead` | lead criado, por qualquer caminho | — |
+| `submissao_site` | cada formulário recebido de um site, mesmo que reaproveite um lead aberto | site ou formulário |
 | `entrada_coluna` | primeira entrada na coluna, movido ou criado nela | chave da coluna de andamento |
 | `compromisso` | compromisso do tipo agendado e vinculado a um lead | id do tipo |
 | `primeira_cotacao` | primeira cotação da oportunidade | — |
@@ -22,7 +23,7 @@ Cada empresa escolhe nome, descrição e o fato do CRM que o evento representa. 
 
 ## Do fato à conversão
 
-1. **Fato durável.** O movimento do lead, a cotação aceita e o `LeadEvent` são gravados na mesma transação (também na criação do lead, na mudança automática e na criação da cotação). O evento nasce com a pendência em `LeadEvent.marketing`; o compromisso guarda os fatos em `Appointment.marketing.fatos`. Parar logo depois não perde nada. O aceite exige as mesmas linhas, na mesma ordem, com as quantidades e os preços usados no cálculo do total (409 `STALE_QUOTE`), e a mudança no compromisso, o estado lido (409 `STALE_APPOINTMENT`).
+1. **Fato durável.** O movimento do lead, a cotação aceita e o `LeadEvent` são gravados na mesma transação (também na criação do lead, na mudança automática e na criação da cotação). O evento nasce com a pendência em `LeadEvent.marketing`; o compromisso guarda os fatos em `Appointment.marketing.fatos`. O envio de formulário guarda a dele em `MarketingSubmission.marketing` (ZC-99). Parar logo depois não perde nada. O aceite exige as mesmas linhas, na mesma ordem, com as quantidades e os preços usados no cálculo do total (409 `STALE_QUOTE`), e a mudança no compromisso, o estado lido (409 `STALE_APPOINTMENT`).
 2. **Ocorrência** (`marketing_conversions`). Única por `companyId + identidade`, que depende só do fato. Dois eventos sobre o mesmo fato dividem a ocorrência.
 3. **Avaliação** (`marketing_conversion_deliveries`, tentativas em `marketing_conversion_attempts`). Confere plano, Marketing ligado, evento ativo, contato único e as autorizações de atribuição **e** de compartilhamento, válidas no instante do fato e agora.
 
@@ -49,7 +50,7 @@ A migração `marketing-conversions` cria os índices únicos no boot, antes da 
 
 ## Permissões
 
-`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` controla os envios (`marketing-meta-whatsapp.md`, `marketing-google-ads.md`).
+`marketing.view` consulta e simula, no alcance do lead; `marketing.configure`, com todas as filiais, cria e altera. O valor só sai para quem tem `quotes.view` sobre o lead. Conversão de compromisso só aparece, no histórico e na prévia, para quem usa a Agenda (`agenda.own`) e vê aquele compromisso (`agendaItemFilter`). `marketing.manage_sends` controla os envios (`marketing-meta-web.md`, `marketing-meta-whatsapp.md`, `marketing-google-ads.md`).
 
 ## Telas, rotas e ferramentas
 
@@ -68,7 +69,7 @@ Cada destino implementa `DestinationConnector` (destino, modo, capacidades e `pr
 - `execucao`: modo, situação, número da tentativa e histórico da revisão no destino, por modo.
 - `revalidar()`: relê tudo e devolve `envelope` e `avaliacao` novos; obrigatório logo antes de cada transmissão, que usa só esse envelope. `null` = a revisão deixou de valer.
 
-Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina pega o destino local em simulação e os processamentos com vínculo da Meta (`conexaoId`); os do Google Ads (`google.acaoId`) têm rotina própria.
+Cada modo tem os próprios resultados positivos (`MODE_RESULTS`): `simulado`; `validado`; `enviado`, `aceito`, `processado` e `atribuido`. A rotina pega o destino local em simulação e os processamentos com vínculo da Meta (`conexaoId`), separados pelo `canal` do conector; os do Google Ads (`google.acaoId`) têm rotina própria.
 
 Destino (canal, conexão, conta e ação) e modo fazem parte da chave do processamento: conectar uma plataforma depois não transmite as simulações antigas. `validacao_externa` é, na Meta, o teste manual do vínculo, sem processamento; no Google Ads, uma entrega avulsa pedida por uma pessoa. Resultado `incerto` precisa ser conferido na plataforma antes de repetir.
 

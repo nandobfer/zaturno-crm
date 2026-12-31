@@ -1,5 +1,6 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import type { EncryptedSecret } from "@/lib/crypto/secretBox"
+import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
 import {
     ATTRIBUTION_STATES,
     PENDING_REASONS,
@@ -44,6 +45,10 @@ export interface IMarketingSubmission {
     token: string | null
     reservadaAte: Date | null
     recebidaEm: Date
+    /** Quando o site aceitou o formulário; `null` = vale o recebimento (ZC-99). */
+    ocorridaEm?: Date | null
+    /** Fila do fato "Formulário enviado" (ZC-99), gravada ao concluir. Envios anteriores não a têm. */
+    marketing?: QueueMarker | null
     /** Primeiro resultado comercial gravado (base da telemetria). */
     resultadoEm: Date | null
     concluidaEm: Date | null
@@ -78,6 +83,8 @@ const submissionSchema = new Schema<IMarketingSubmission>(
         token: { type: String, default: null },
         reservadaAte: { type: Date, default: null },
         recebidaEm: { type: Date, required: true },
+        ocorridaEm: { type: Date, default: null },
+        marketing: { type: queueMarkerSchema, default: null },
         resultadoEm: { type: Date, default: null },
         concluidaEm: { type: Date, default: null },
         dadosVencemEm: { type: Date, required: true },
@@ -92,6 +99,7 @@ submissionSchema.index({ companyId: 1, telefoneHash: 1 })
 // Rotina: retomadas e vencimentos de todas as empresas.
 submissionSchema.index({ estado: 1, proximaEm: 1 })
 submissionSchema.index({ dadosVencemEm: 1 }, { partialFilterExpression: { estado: "pendente" } })
+submissionSchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
 submissionSchema.index({ expiraEm: 1 }, { expireAfterSeconds: 0 })
 
 export const MarketingSubmission: Model<IMarketingSubmission> =

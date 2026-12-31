@@ -16,7 +16,7 @@ import { publishLeadOrigin } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { newExpiry, type RetentionPolicy } from "../../utils/expiration"
-import type { AttributionInput, ConsentProofInput, ServerSubmissionInput, VisitInput } from "../schemas"
+import type { AttributionInput, ConsentProofInput, ConversionSignals, ServerSubmissionInput, VisitInput } from "../schemas"
 import { withoutSharedSignals } from "../utils/visits"
 import { discardByManifestation } from "./web-privacy"
 import { opaqueId, readSigned, signPayload } from "./signing"
@@ -46,6 +46,10 @@ export interface WebAttribution {
     textos: Purposes
     referencia: string
     visitas: VisitInput[]
+    /** Sinais da conversão (ZC-99); envios anteriores não os têm. */
+    sinais?: ConversionSignals | null
+    /** E-mail do formulário, só com as duas autorizações: os campos somem antes de a origem ser associada. */
+    email?: string | null
 }
 
 const CLOCK_SKEW_MS = 5 * 60_000
@@ -98,26 +102,26 @@ export const proofAddress = (site: Pick<IMarketingSite, "publicId">, token: stri
 export function attributionFromProof(site: Pick<IMarketingSite, "publicId">, input: AttributionInput, now: Date): WebAttribution | null {
     const proof = readProof(site, input.comprovante)
     if (!proof?.f.atribuicao) return null
-    return { manifestacaoId: proof.m, manifestadaEm: proof.em, textos: proof.f, referencia: proof.r, visitas: coveredVisits(input.visitas, new Date(proof.em), now) }
+    return { manifestacaoId: proof.m, manifestadaEm: proof.em, textos: proof.f, referencia: proof.r, visitas: coveredVisits(input.visitas, new Date(proof.em), now), sinais: input.sinais ?? null }
 }
 
 /** Manifestação declarada pelo servidor do site, com a credencial privada. */
-export async function attributionFromServer(site: Pick<IMarketingSite, "companyId" | "publicId">, input: Pick<ServerSubmissionInput, "submissaoId" | "consentimento" | "visitas">, now: Date): Promise<WebAttribution | null> {
+export async function attributionFromServer(site: Pick<IMarketingSite, "companyId" | "publicId">, input: Pick<ServerSubmissionInput, "submissaoId" | "consentimento" | "visitas" | "sinais">, now: Date): Promise<WebAttribution | null> {
     const consent = input.consentimento
     if (!consent?.atribuicao) return null
     const em = new Date(consent.manifestadaEm)
     if (em > now) throw new DomainError(422, "A manifestação não pode estar no futuro", "CONSENT_IN_FUTURE")
     const textos = authorizedPurposes(await loadMarketingSettings(String(site.companyId)), consent)
     if (!textos.atribuicao) return null
-    return { manifestacaoId: serverManifestation(site.publicId, input.submissaoId), manifestadaEm: em.toISOString(), textos, referencia: consent.referencia, visitas: coveredVisits(input.visitas ?? [], em, now) }
+    return { manifestacaoId: serverManifestation(site.publicId, input.submissaoId), manifestadaEm: em.toISOString(), textos, referencia: consent.referencia, visitas: coveredVisits(input.visitas ?? [], em, now), sinais: input.sinais ?? null }
 }
 
-/** O que pode ser guardado agora: nada com a coleta desligada, e os cookies da Meta só com o compartilhamento em vigor. */
+/** O que pode ser guardado agora: nada com a coleta desligada, e os sinais da Meta só com o compartilhamento em vigor. */
 export async function permittedOrigin(companyId: string, origin: WebAttribution): Promise<WebAttribution | null> {
     if (!(await isCollectionEnabled(companyId))) return null
     const { finalidades } = await loadMarketingSettings(companyId)
-    if (origin.textos.compartilhamento && finalidades.includes("compartilhamento")) return origin
-    return { ...origin, visitas: origin.visitas.map(withoutSharedSignals) }
+    if (origin.textos.compartilhamento && finalidades.includes("compartilhamento") && !(await isSharingRevoked(companyId, origin.manifestacaoId))) return origin
+    return { ...origin, visitas: origin.visitas.map(withoutSharedSignals), sinais: null }
 }
 
 /**
@@ -154,6 +158,11 @@ export const serverManifestation = (publicId: string, submissaoId: string) => `a
 
 export async function isManifestationRevoked(companyId: string, manifestacaoId: string): Promise<boolean> {
     return Boolean(await MarketingWebManifestation.exists({ companyId: new Types.ObjectId(companyId), manifestacaoId, revogadaEm: { $ne: null } }))
+}
+
+/** O contato retirou só o compartilhamento, diretamente à empresa: vale para todo envio deste comprovante. */
+export async function isSharingRevoked(companyId: string, manifestacaoId: string, session?: ClientSession): Promise<boolean> {
+    return Boolean(await MarketingWebManifestation.findOne({ companyId: new Types.ObjectId(companyId), manifestacaoId, compartilhamentoRevogadoEm: { $ne: null } }, "_id", { session }).lean())
 }
 
 /** Revogação feita no site: bloqueia na hora, mesmo com o Marketing desligado, e repetir não muda nada. */

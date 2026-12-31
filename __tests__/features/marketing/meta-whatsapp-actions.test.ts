@@ -32,6 +32,8 @@ vi.mock('@/features/marketing/services/events', () => ({ publishLeadOrigin: vi.f
 vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: async () => ({}) }))
 vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/connection-service', () => ({ findConnection: vi.fn() }))
 vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/delivery-case', () => ({ loadDeliveryCase: vi.fn() }))
+vi.mock('@/features/marketing/conversions/destinations/meta-web/connection-service', () => ({ findConnection: vi.fn() }))
+vi.mock('@/features/marketing/conversions/destinations/meta-web/delivery-case', () => ({ loadWebCase: vi.fn() }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: vi.fn() }))
 vi.mock('@/features/marketing/conversions/services/conversion-evidence', () => ({ openManagedConversion: mocks.open }))
 vi.mock('@/features/marketing/conversions/services/conversion-query', () => ({ findVisibleConversion: vi.fn(), getLeadConversion: async () => ({ id: 'v1' }) }))

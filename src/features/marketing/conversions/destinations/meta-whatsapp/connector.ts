@@ -2,20 +2,18 @@ import { decryptSecret } from "@/lib/crypto/secretBox"
 import type { DeliverySnapshot, DestinationConnector, DestinationOutcome } from "../../destination-contract"
 import { checkAdvertiser } from "./advertiser"
 import type { MetaEvent } from "./constants"
+import type { Holder } from "../meta/delivery-engine"
 import { META_CAPABILITIES, metaDestination, type DeliveryCase } from "./delivery-case"
 import { standingOf } from "./eligibility"
 import { sendMetaEvent } from "./graph-client"
-import { interpretSend } from "./outcome"
+import { interpretSend, toOutcome } from "../meta/outcome"
 import { buildMetaEvent, type MetaConversionEvent } from "./payload"
 
 /** Conector da Meta Ads — WhatsApp (ZC-100): simulação e transmissão usam a mesma avaliação e a mesma montagem. */
 
 type MetaMode = "simulacao" | "transmissao"
 
-/** O clique e a credencial não passam pelo contrato: vêm do último caso lido no servidor. */
-export interface CaseHolder {
-    current: DeliveryCase
-}
+export type CaseHolder = Holder<DeliveryCase>
 
 export function eventOf(item: DeliveryCase, eventoMeta: MetaEvent): MetaConversionEvent {
     const { connection, resolved, snapshot } = item
@@ -74,11 +72,4 @@ export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent,
             return outcome
         },
     }
-}
-
-function toOutcome(sent: ReturnType<typeof interpretSend>): DestinationOutcome<"transmissao"> {
-    if (sent.tipo === "aceito") return { tipo: "concluido", modo: "transmissao", situacao: "aceito", impedimentos: [] }
-    if (sent.tipo === "repetir") return { tipo: "falha", definitiva: false, motivo: sent.motivo, esperarMs: sent.esperarMs }
-    if (sent.tipo === "incerto") return { tipo: "incerto", motivo: sent.motivo }
-    return { tipo: "falha", definitiva: true, motivo: sent.motivo }
 }

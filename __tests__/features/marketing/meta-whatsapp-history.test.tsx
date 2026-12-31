@@ -18,7 +18,7 @@ vi.mock('@/features/marketing/hooks/useMetaDeliveries', () => ({
 import { ConversionDestinations } from '@/features/marketing/components/conversions/ConversionDestinations'
 
 const destination = (extra: object = {}) => ({
-  id: 'd1', conexaoId: 'c1', conexaoNome: 'Matriz', eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'aguardando', motivo: null, transmitidaEm: null, tentativas: 0, podeReprocessar: false, conferencia: null, versaoAnterior: false,
+  id: 'd1', canal: 'meta_whatsapp', proximaTentativaEm: null, chavePixel: null, conexaoId: 'c1', conexaoNome: 'Matriz', eventoMeta: 'Purchase', modo: 'transmissao', situacao: 'aguardando', motivo: null, transmitidaEm: null, tentativas: 0, podeReprocessar: false, conferencia: null, versaoAnterior: false,
   impedimentos: [{ codigo: 'sem_comprovacao', texto: 'Falta comprovar o canal.', orientacao: 'Informe em qual mensagem o cliente confirmou o resultado.' }], ...extra,
 })
 const show = (...destinos: object[]) => render(<ConversionDestinations leadId="l1" conversion={{ id: 'v1', acontecimento: 'venda', destinos } as never} />)
@@ -27,7 +27,7 @@ const button = (name: string) => screen.queryByRole('button', { name }) as HTMLB
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.denied = []
-  mocks.evidence = { isError: false, data: { editavel: true, atual: null, conversas: [], mensagens: [], interacoes: [] } }
+  mocks.evidence = { isError: false, data: { editavel: true, canais: ['whatsapp', 'telefone', 'outro'], atual: null, conversas: [], mensagens: [], interacoes: [] } }
 })
 afterEach(() => cleanup())
 
@@ -90,8 +90,8 @@ describe('comprovação', () => {
     const dialog = await open()
     const confirm = dialog.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement
     expect(confirm.disabled).toBe(true)
-    fireEvent.click(dialog.getByText('Em outro canal'))
-    expect(dialog.getByText(/não é enviado à Meta/)).toBeTruthy()
+    fireEvent.click(dialog.getByRole('radio', { name: 'Outro canal' }))
+    expect(dialog.getByText(/não é enviado à Meta Ads — WhatsApp/)).toBeTruthy()
     fireEvent.click(confirm)
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ canal: 'outro' }))
   })
@@ -99,7 +99,7 @@ describe('comprovação', () => {
   it('sem conversa oficial avisa; já enviado não muda', async () => {
     expect((await open()).getByText(/Nenhuma conversa em número oficial/)).toBeTruthy()
     cleanup()
-    mocks.evidence = { isError: false, data: { editavel: false, atual: null, conversas: [], mensagens: [], interacoes: [] } }
+    mocks.evidence = { isError: false, data: { editavel: false, canais: ['whatsapp', 'outro'], atual: null, conversas: [], mensagens: [], interacoes: [] } }
     const dialog = await open()
     expect(dialog.getByText(/A comprovação não pode mudar/)).toBeTruthy()
     expect((dialog.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true)
