@@ -122,7 +122,7 @@ const conversions = (filter: Record<string, unknown> = {}) => MarketingConversio
 
 describe.skipIf(!URI)('conversões no MongoDB real', () => {
   beforeAll(async () => {
-    await mongoose.connect(URI!, { dbName: `zc95_conversoes_${Date.now()}_${process.pid}`, autoIndex: false })
+    await mongoose.connect(URI!, { dbName: `zc95_conversoes_${Date.now()}_${process.pid}`, autoIndex: false, monitorCommands: true })
     await marketingConversionsMigration.run()
   })
   afterAll(async () => {
@@ -382,6 +382,47 @@ describe.skipIf(!URI)('conversões no MongoDB real', () => {
     expect((await Appointment.findOne({ leadId: old, marketing: { $exists: true } }).lean())!.marketing!.validoEm).toBeNull()
     expect((await Appointment.findOne({ leadId: recent }).lean())!.marketing!.validoEm).toBeInstanceOf(Date)
     expect(await fact(old)).toBeNull()
+  })
+
+  it('a prévia para no primeiro marco válido e não traz o histórico dos compromissos', async () => {
+    const definitionId = await seedDefinition('compromisso', 'reuniao')
+    const ago = (days: number) => new Date(Date.now() - days * DAY)
+    const seed = async (days: number[]) => {
+      const leadId = await seedLead()
+      await Appointment.collection.insertMany(days.map((value) => ({ companyId, leadId, tipo: 'reuniao', status: 'agendado', createdAt: ago(value), historico: [{ acao: 'criado', em: ago(value) }] })) as never)
+      return leadId
+    }
+    const many = Array.from({ length: 30 }, (_, index) => index + 1)
+    const [recent, late, expired] = [await seed(many), await seed([...many.slice(0, 15).map((value) => value + 5000), 3]), await seed(many.map((value) => value + 5000))]
+    // Marcos mais novos na ordem, mas vencidos: a leitura passa do primeiro lote até achar o válido.
+    await Appointment.collection.updateMany({ leadId: late, createdAt: { $lt: ago(5000) } }, [{ $set: { 'marketing.validoEm': '$createdAt', createdAt: new Date() } }] as never)
+
+    const replies: Array<{ cursor: { id: unknown; firstBatch?: object[]; nextBatch?: object[] } }> = []
+    const closed: string[] = []
+    const watch = ({ commandName, reply }: { commandName: string; reply: unknown }) => {
+      const cursor = (reply as { cursor?: { ns?: string } }).cursor
+      if ((commandName === 'find' || commandName === 'getMore') && cursor?.ns?.endsWith(`.${Appointment.collection.collectionName}`)) replies.push(reply as never)
+      if (commandName === 'killCursors') closed.push(commandName)
+    }
+    const read = async (leadId: Types.ObjectId) => {
+      replies.length = closed.length = 0
+      const { fato } = await simulateLeadConversion(ctxOf(), String(leadId), String(definitionId))
+      return { em: fato?.ocorridaEm ?? null, docs: replies.flatMap(({ cursor }) => cursor.firstBatch ?? cursor.nextBatch ?? []), closed: closed.length }
+    }
+    const client = mongoose.connection.getClient()
+    client.on('commandSucceeded', watch)
+    try {
+      const first = await read(recent)
+      expect(first.em!.slice(0, 10)).toBe(ago(1).toISOString().slice(0, 10))
+      expect([first.docs.length, first.closed]).toEqual([10, 1])
+      expect(first.docs.some((doc) => 'historico' in doc)).toBe(false)
+      const second = await read(late)
+      expect(second.em!.slice(0, 10)).toBe(ago(3).toISOString().slice(0, 10))
+      expect(second.docs).toHaveLength(16)
+      expect((await read(expired)).em).toBeNull()
+    } finally {
+      client.off('commandSucceeded', watch)
+    }
   })
 
   it('primeira cotação: a prévia usa o horário do evento do funil, como a rotina', async () => {

@@ -24,6 +24,9 @@ import { findOccurrence } from "./occurrence-service"
 
 /** Simulação sob demanda: lê os registros reais e avalia. Não grava ocorrência, tentativa nem pendência. */
 
+/** Compromissos lidos por vez até achar o primeiro marco válido. */
+const APPOINTMENT_BATCH = 10
+
 interface PreviewFact {
     ocorridaEm: Date
     caminho: string
@@ -44,10 +47,21 @@ async function findFact(lead: ILead, { acontecimento, referencia }: IMarketingEv
     if (acontecimento === "compromisso") {
         if (!agenda) return null
         // Marco eliminado não é refeito: a data de criação só vale para o compromisso que nunca teve marco. O prazo vale para as duas.
-        const items = (await Appointment.find({ $and: [agenda, { "marketing.validoEm": { $not: { $type: "null" } } }, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] }).sort({ createdAt: -1, _id: -1 }).lean()) as IAppointment[]
-        const dated = items.map((item) => ({ ocorridaEm: item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp(), appointmentId: item._id }))
-        const found = dated.find(({ ocorridaEm }) => !isExpiredByDate(policy, "retencaoJornada", ocorridaEm, now))
-        return found ? { ...found, caminho: "agenda", ...none } : null
+        const candidates = Appointment.find({ $and: [agenda, { "marketing.validoEm": { $not: { $type: "null" } } }, { companyId, leadId: { $in: leadIds }, tipo: referencia!, status: "agendado" }] })
+            .select("createdAt marketing.validoEm")
+            .sort({ createdAt: -1, _id: -1 })
+            .lean<Pick<IAppointment, "_id" | "createdAt" | "marketing">[]>()
+            .cursor({ batchSize: APPOINTMENT_BATCH })
+        try {
+            for await (const item of candidates) {
+                const ocorridaEm = item.marketing?.validoEm ?? item.createdAt ?? item._id.getTimestamp()
+                if (!isExpiredByDate(policy, "retencaoJornada", ocorridaEm, now)) return { ocorridaEm, caminho: "agenda", appointmentId: item._id, ...none }
+            }
+            return null
+        } finally {
+            // Sair do laço não fecha o cursor do Mongoose.
+            await candidates.close()
+        }
     }
     if (acontecimento === "primeira_cotacao") {
         const quote = (await Quote.findOne({ companyId, leadId: { $in: leadIds } }).sort({ createdAt: 1, _id: 1 }).lean()) as IQuote | null
