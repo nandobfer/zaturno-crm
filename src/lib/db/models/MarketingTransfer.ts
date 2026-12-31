@@ -3,7 +3,7 @@ import type { EncryptedSecret } from "@/lib/crypto/secretBox"
 
 /**
  * Origem a caminho de outro endereço autorizado do mesmo site (`marketing_transfers`, ZC-94). Na URL vai só o código
- * aleatório; aqui ficam a impressão dele e a origem cifrada, por poucos minutos e para um único resgate.
+ * aleatório; aqui ficam a impressão dele e a origem cifrada, por poucos minutos e para uma única autorização do destino.
  */
 export interface IMarketingTransfer {
     _id: Types.ObjectId
@@ -13,6 +13,8 @@ export interface IMarketingTransfer {
     destino: string
     manifestacaoId: string
     dados: EncryptedSecret
+    /** Manifestação do destino que resgatou: só ela pode repetir, até confirmar que aplicou. */
+    resgatadoPor: string | null
     expiraEm: Date
 }
 
@@ -24,6 +26,7 @@ const transferSchema = new Schema<IMarketingTransfer>(
         destino: { type: String, required: true },
         manifestacaoId: { type: String, required: true },
         dados: { type: Schema.Types.Mixed, required: true },
+        resgatadoPor: { type: String, default: null },
         expiraEm: { type: Date, required: true },
     },
     { collection: "marketing_transfers" },

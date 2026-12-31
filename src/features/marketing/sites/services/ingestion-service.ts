@@ -8,10 +8,10 @@ import { MarketingSite, type IMarketingSite } from "@/lib/db/models/MarketingSit
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { addDays, type RetentionPolicy } from "../../utils/expiration"
-import { SUBMISSION_PROCESSING, SUBMISSION_RETENTION, type SubmissionChannel } from "../constants"
+import { COMPLETION_MS, SUBMISSION_PROCESSING, SUBMISSION_RETENTION, type SubmissionChannel } from "../constants"
 import type { SubmissionFields } from "../schemas"
 import { phoneOf } from "./contact-resolution"
-import { fingerprint } from "./signing"
+import { fingerprint, readSigned, signPayload } from "./signing"
 import { processSubmission } from "./submission-processor"
 import { lockManifestation, permittedOrigin, type WebAttribution } from "./web-consent"
 
@@ -104,12 +104,35 @@ export async function receiveSubmission(input: ReceiveInput): Promise<ReceiveRes
     return "recebida"
 }
 
+type SubmissionRef = Pick<ReceiveInput, "site" | "form" | "submissaoId">
+interface CompletionPayload {
+    s: string
+    f: string
+    i: string
+    /** Vencimento, em milissegundos. */
+    e: number
+}
+
+/** Recibo do envio aceito: deixa o navegador acrescentar a origem sem guardar nem repetir os dados da pessoa. */
+export function issueCompletion({ site, form, submissaoId }: SubmissionRef, now = new Date()): string {
+    const payload: CompletionPayload = { s: site.publicId, f: String(form._id), i: submissaoId, e: now.getTime() + COMPLETION_MS }
+    return signPayload("complemento", { ...payload })
+}
+
+/** Só acrescenta a origem que faltou no envio do recibo. `false` com recibo alterado, vencido ou de outro envio. */
+export async function completeSubmission({ site, form, submissaoId, complemento, atribuicao }: SubmissionRef & { complemento: string; atribuicao: WebAttribution | null }, now = new Date()): Promise<boolean> {
+    const receipt = readSigned<CompletionPayload>("complemento", complemento)
+    if (!receipt || receipt.s !== site.publicId || receipt.f !== String(form._id) || receipt.i !== submissaoId || receipt.e <= now.getTime()) return false
+    await repeated({ site, submissaoId }, null, await collectable(String(site.companyId), atribuicao), now)
+    return true
+}
+
 /** O outro canal pode trazer a origem que faltou; os dados comerciais do primeiro nunca mudam. */
-async function repeated({ site, submissaoId }: ReceiveInput, conteudoHash: string, origin: CollectableOrigin | null, now: Date): Promise<ReceiveResult> {
+async function repeated({ site, submissaoId }: Pick<ReceiveInput, "site" | "submissaoId">, conteudoHash: string | null, origin: CollectableOrigin | null, now: Date): Promise<ReceiveResult> {
     const where = { companyId: site.companyId, siteId: site._id, identificador: submissaoId }
     const existing = (await MarketingSubmission.findOne(where).lean()) as IMarketingSubmission | null
     if (!existing) throw new Error("Envio repetido não encontrado")
-    if (existing.conteudoHash !== conteudoHash) return "conflito"
+    if (conteudoHash !== null && existing.conteudoHash !== conteudoHash) return "conflito"
     if (origin && existing.atribuicao.estado === "ausente") {
         await inTransaction(async (session) => {
             const atribuicao = await originToStore(site, origin, now, session)

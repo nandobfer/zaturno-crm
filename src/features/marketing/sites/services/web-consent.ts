@@ -29,6 +29,8 @@ type Purposes = Partial<Record<ConsentPurpose, number>>
 interface ProofPayload {
     /** Site da emissão. */
     s: string
+    /** Endereço do site em que a escolha foi feita. */
+    o: string
     /** Identificador opaco da manifestação. */
     m: string
     em: string
@@ -69,13 +71,13 @@ export interface ConsentProofDto {
 }
 
 /** Sem autorização de atribuição, ou com o Marketing desligado, não há comprovante: nada é capturado. */
-export async function issueConsentProof(site: Pick<IMarketingSite, "companyId" | "publicId">, input: ConsentProofInput, now = new Date()): Promise<ConsentProofDto> {
+export async function issueConsentProof(site: Pick<IMarketingSite, "companyId" | "publicId">, input: ConsentProofInput, endereco: string, now = new Date()): Promise<ConsentProofDto> {
     const none = { comprovante: null, manifestacaoId: null, manifestadaEm: now.toISOString(), finalidades: { atribuicao: false, compartilhamento: false } }
     const companyId = String(site.companyId)
     if (!input.atribuicao || !(await isCollectionEnabled(companyId))) return none
     const f = authorizedPurposes(await loadMarketingSettings(companyId), input)
     if (!f.atribuicao) return none
-    const payload: ProofPayload = { s: site.publicId, m: opaqueId(), em: now.toISOString(), f, r: input.referencia }
+    const payload: ProofPayload = { s: site.publicId, o: endereco, m: opaqueId(), em: now.toISOString(), f, r: input.referencia }
     return { comprovante: signPayload("consentimento", { ...payload }), manifestacaoId: payload.m, manifestadaEm: payload.em, finalidades: { atribuicao: true, compartilhamento: Boolean(f.compartilhamento) } }
 }
 
@@ -87,6 +89,9 @@ function readProof(site: Pick<IMarketingSite, "publicId">, token: string): Proof
     const proof = readSigned<ProofPayload>("consentimento", token)
     return proof?.s === site.publicId ? proof : null
 }
+
+/** Endereço em que o comprovante foi emitido: a escolha de um endereço não vale como escolha de outro. */
+export const proofAddress = (site: Pick<IMarketingSite, "publicId">, token: string) => readProof(site, token)?.o ?? null
 
 /** Origem trazida pelo script; comprovante inválido descarta só a origem, nunca o envio. */
 export function attributionFromProof(site: Pick<IMarketingSite, "publicId">, input: AttributionInput, now: Date): WebAttribution | null {

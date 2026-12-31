@@ -7,7 +7,7 @@ import { addDays, type RetentionPolicy } from "../../utils/expiration"
 import { BROWSER_STORAGE_DAYS, TRANSFER_MS } from "../constants"
 import type { TransferInput, TransferRedeemInput } from "../schemas"
 import { hashCredential } from "./signing"
-import { attributionFromProof, isManifestationRevoked, lockManifestation, permittedOrigin, type WebAttribution } from "./web-consent"
+import { attributionFromProof, isManifestationRevoked, lockManifestation, permittedOrigin, proofAddress, type WebAttribution } from "./web-consent"
 
 /** Travessia da origem entre os endereços autorizados de um site (ZC-94), sem rastreador na URL. */
 export const storageDays = ({ prazos }: RetentionPolicy) => Math.min(BROWSER_STORAGE_DAYS, prazos.retencaoEvidencias, prazos.validadeAutorizacao)
@@ -50,18 +50,26 @@ export interface RedeemDto {
 }
 const REFUSED: RedeemDto = { origem: null, encerrada: true }
 
-/** Uso único, só no endereço de destino e só com a autorização dada nele: as visitas não saem antes dessa conferência. */
-export async function redeemTransfer(site: IMarketingSite, { codigo, comprovante }: Pick<TransferRedeemInput, "codigo" | "comprovante">, destino: string, now = new Date()): Promise<RedeemDto> {
+/**
+ * Só no endereço de destino e com a autorização emitida nele: as visitas não saem antes dessa conferência. O código fica
+ * preso à primeira autorização que o resgata, que pode repetir (a página pode fechar antes da resposta) até confirmar.
+ */
+export async function redeemTransfer(site: IMarketingSite, { codigo, comprovante, aplicada }: Pick<TransferRedeemInput, "codigo" | "comprovante" | "aplicada">, destino: string, now = new Date()): Promise<RedeemDto> {
     const companyId = String(site.companyId)
     const choice = attributionFromProof(site, { comprovante, visitas: [] }, now)
-    if (!choice || !(await lockManifestation(site.companyId, choice, await getRetentionPolicy(), now))) return REFUSED
+    if (!choice || proofAddress(site, comprovante) !== destino) return REFUSED
+    if (!(await lockManifestation(site.companyId, choice, await getRetentionPolicy(), now))) return REFUSED
     const where = { companyId: site.companyId, siteId: site._id, codigoHash: hashCredential(codigo), destino, expiraEm: { $gt: now } }
+    if (aplicada) {
+        await MarketingTransfer.deleteOne({ ...where, resgatadoPor: choice.manifestacaoId })
+        return REFUSED
+    }
     const transfer = (await MarketingTransfer.findOne(where).lean()) as IMarketingTransfer | null
     if (!transfer) return { origem: null, encerrada: false }
     const data = JSON.parse(decryptSecret(transfer.dados)) as TransferData
     const { textos } = data.origem
     if (choice.textos.atribuicao !== textos.atribuicao || choice.textos.compartilhamento !== textos.compartilhamento) return REFUSED
-    const taken = await MarketingTransfer.findOneAndDelete({ ...where, _id: transfer._id }).lean()
+    const taken = await MarketingTransfer.findOneAndUpdate({ ...where, _id: transfer._id, resgatadoPor: { $in: [null, choice.manifestacaoId] } }, { $set: { resgatadoPor: choice.manifestacaoId } }).lean()
     if (!taken || (await isManifestationRevoked(companyId, transfer.manifestacaoId))) return REFUSED
     const permitted = await permittedOrigin(companyId, data.origem)
     if (!permitted) return REFUSED

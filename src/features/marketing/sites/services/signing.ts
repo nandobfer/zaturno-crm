@@ -17,7 +17,7 @@ export function safeEqual(a: string, b: string): boolean {
     return left.length === right.length && timingSafeEqual(left, right)
 }
 
-export type SignedPurpose = "sessao" | "consentimento" | "credencial"
+export type SignedPurpose = "sessao" | "consentimento" | "credencial" | "complemento"
 
 export function signPayload(purpose: SignedPurpose, payload: Record<string, unknown>): string {
     const body = Buffer.from(JSON.stringify(payload)).toString("base64url")

@@ -51,6 +51,7 @@
     var claimSeq = 0
     var claiming = false
     var completing = {}
+    var purgeTimer = null
     var lastAttempt = {}
     var sent = {}
     var reported = {}
@@ -251,14 +252,14 @@
                         var start = Date.parse(result.data.manifestadaEm)
                         /* Vale o que o CRM concedeu, não o que foi pedido. */
                         var granted = Boolean(result.data.finalidades && result.data.finalidades.compartilhamento)
-                        write("localStorage", STORE_KEY, { c: result.data.comprovante, m: result.data.manifestacaoId, em: start, exp: start + days * DAY_MS, k: signature, share: granted, v: [] })
+                        write("localStorage", STORE_KEY, { c: result.data.comprovante, l: result.data.comprovante, m: result.data.manifestacaoId, em: start, exp: start + days * DAY_MS, k: signature, share: granted, v: [] })
                         accept()
                     })
             })
             .catch(function () {})
     }
 
-    /* Travessia entre endereços do mesmo site: na URL vai só um código aleatório, de uso único. */
+    /* Travessia entre endereços do mesmo site: na URL vai só um código aleatório, que vale para uma autorização. */
     function takeIncoming() {
         var parts = location.search.slice(1).split("&")
         var found = parts.filter(function (part) { return part.indexOf(TRANSFER + "=") === 0 })[0]
@@ -287,7 +288,7 @@
     }
     /* A página de saída pode ainda estar gravando: repete, cada vez mais espaçado, até o prazo do código. */
     function redeem(code, seq, delay) {
-        postWithSession("/transferencia/resgatar", function (sessao) { return { sessao: sessao, codigo: code, comprovante: originStore().c } })
+        postWithSession("/transferencia/resgatar", function (sessao) { return { sessao: sessao, codigo: code, comprovante: originStore().l } })
             .then(function (response) {
                 if (response.ok) return response.json()
                 return response.status === 429 || response.status >= 500 ? null : { data: { origem: null, encerrada: true } }
@@ -297,7 +298,10 @@
                 var pack = result && result.data.origem
                 /* Revogado enquanto a resposta chegava: a origem recebida não entra e também é revogada. */
                 if (seq !== claimSeq || (pack && !originStore())) return pack && queueRevocations([pack.comprovante])
-                if (pack) adopt(pack)
+                if (pack) {
+                    adopt(pack)
+                    applied(code)
+                }
                 if (pack || (result && result.data.encerrada) || !claimCode()) {
                     endClaim()
                     fillAll()
@@ -306,6 +310,11 @@
                 setTimeout(function () { if (seq === claimSeq) redeem(code, seq, Math.min(delay * 2, 15000)) }, delay)
             })
             .catch(function () {})
+    }
+    /* Só depois de guardar: até aqui, a página seguinte da aba ainda pode pedir de novo. */
+    function applied(code) {
+        var proof = originStore().l
+        postWithSession("/transferencia/resgatar", function (sessao) { return { sessao: sessao, codigo: code, comprovante: proof, aplicada: true } }).catch(function () {})
     }
     /* O CRM só entrega a origem quando a escolha daqui é a mesma de lá. */
     function adopt(pack) {
@@ -323,7 +332,7 @@
         if (visits.length > MAX_VISITS) visits.splice(1, visits.length - MAX_VISITS)
         var others = own.o || []
         if (newer.m !== older.m && others.indexOf(newer.c) < 0) others = others.concat(newer.c)
-        write("localStorage", STORE_KEY, { c: older.c, m: older.m, em: older.em, exp: older.exp, k: own.k, share: own.share, v: visits, o: others })
+        write("localStorage", STORE_KEY, { c: older.c, l: own.l, m: older.m, em: older.em, exp: older.exp, k: own.k, share: own.share, v: visits, o: others })
     }
     /* Devolve o endereço com o código, só para outro endereço autorizado deste site e com origem a levar. */
     function handoff(url) {
@@ -475,16 +484,26 @@
     }
     function pendings() {
         var all = read("sessionStorage", PENDING_KEY) || {}
-        Object.keys(all).forEach(function (id) {
-            if (Date.now() - all[id].t > PENDING_MS) delete all[id]
-        })
+        var expired = Object.keys(all).filter(function (id) { return Date.now() - all[id].t >= PENDING_MS })
+        if (expired.length) {
+            expired.forEach(function (id) { delete all[id] })
+            write("sessionStorage", PENDING_KEY, Object.keys(all).length ? all : null)
+        }
         return all
+    }
+    /* Os dados do formulário saem da aba no prazo, mesmo que nada mais aconteça nela. */
+    function schedulePurge() {
+        clearTimeout(purgeTimer)
+        var all = pendings()
+        var ends = Object.keys(all).map(function (id) { return all[id].t + PENDING_MS })
+        if (ends.length) purgeTimer = setTimeout(schedulePurge, Math.max(0, Math.min.apply(null, ends) - Date.now()))
     }
     function savePending(id, value) {
         var all = pendings()
         if (value) all[id] = value
         else delete all[id]
         write("sessionStorage", PENDING_KEY, Object.keys(all).length ? all : null)
+        schedulePurge()
     }
     /* Tentativas do formulário ainda sem confirmação, da mais nova para a mais antiga. */
     function openAttempts(formId) {
@@ -516,7 +535,10 @@
     }
     function deliver(id, pending, origin) {
         return postWithSession("/formularios/" + encodeURIComponent(pending.f) + "/captura", function (sessao) {
-            return { sessao: sessao, submissaoId: id, campos: pending.campos, atribuicao: origin() }
+            var body = { sessao: sessao, submissaoId: id, atribuicao: origin() }
+            if (pending.e) body.complemento = pending.e
+            else body.campos = pending.campos
+            return body
         })
     }
     /* O contato segue na hora. Sem a escolha desta página ele vai sem origem, que entra depois, se for autorizada. */
@@ -532,13 +554,16 @@
                 /* Limite ou falha do CRM: fica guardado e a próxima página tenta de novo. */
                 if (response.status === 429 || response.status >= 500) return
                 if (origin || !config.coleta || !(storedOrigin() || claimCode())) return savePending(id, null)
-                pending.e = true
-                savePending(id, pending)
-                complete()
+                return response.json().catch(function () { return null }).then(function (result) {
+                    var receipt = result && result.data && result.data.complemento
+                    /* Fica só o recibo: os dados da pessoa já chegaram ao CRM. */
+                    savePending(id, receipt && (storedOrigin() || claimCode()) ? { f: pending.f, t: pending.t, n: pending.n, w: pending.w, ok: true, e: receipt } : null)
+                    complete()
+                })
             })
             .catch(function () {})
     }
-    /* Repete o envio já entregue, com o mesmo identificador, só para levar a origem autorizada. */
+    /* Acrescenta a origem autorizada ao envio já entregue, só com o recibo dele. */
     function complete() {
         if (!originStore()) return
         var all = pendings()
@@ -694,6 +719,7 @@
     }
     if (Array.isArray(queued)) queued.forEach(run)
     safe(sendRevocations)
+    safe(schedulePurge)
     safe(function () {
         loadConfig()
             .then(function () {

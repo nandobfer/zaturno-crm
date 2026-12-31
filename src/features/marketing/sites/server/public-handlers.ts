@@ -4,7 +4,7 @@ import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/
 import { getRetentionPolicy } from "../../services/policy-service"
 import { currentText, isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "../schemas"
-import { receiveSubmission, type ReceiveInput } from "../services/ingestion-service"
+import { completeSubmission, issueCompletion, receiveSubmission, type ReceiveInput } from "../services/ingestion-service"
 import { createTransfer, redeemTransfer, storageDays } from "../services/transfer-service"
 import { attributionFromProof, attributionFromServer, isManifestationRevoked, issueConsentProof, manifestationOf, revokeFromSite, serverManifestation } from "../services/web-consent"
 import { assertSession, issueSession, markCommunication, neutralReceipt, parsePublicBody, PublicError, publicSiteRoute, receivingForm, reportProblem, submissionConflict } from "./public-http"
@@ -57,7 +57,7 @@ export const consentRoute = publicSiteRoute({
     handler: async ({ req, site, caller }) => {
         const body = await parsePublicBody(req, consentProofSchema)
         assertSession(site, caller, body.sessao)
-        return ok(await issueConsentProof(site, body))
+        return ok(await issueConsentProof(site, body, caller.tipo === "navegador" ? caller.origem : ""))
     },
 })
 
@@ -115,7 +115,13 @@ export const captureRoute = publicSiteRoute({
         // Formulário confirmado pelo servidor do site não aceita a confirmação do navegador.
         if (form.confirmacao === "api") throw new PublicError(409, "Este formulário recebe só pela API do servidor", "FORM_SERVER_ONLY", "configuracao")
         const atribuicao = body.atribuicao ? attributionFromProof(site, body.atribuicao, new Date()) : null
-        return receive({ site, form, canal: "navegador", submissaoId: body.submissaoId, campos: body.campos, atribuicao })
+        const { submissaoId, campos, complemento } = body
+        if (!campos) {
+            if (!(await completeSubmission({ site, form, submissaoId, complemento: complemento ?? "", atribuicao }))) throw new PublicError(422, "Recibo inválido ou vencido", "INVALID_COMPLETION", "validacao")
+            return neutralReceipt()
+        }
+        await receive({ site, form, canal: "navegador", submissaoId, campos, atribuicao })
+        return ok({ recebido: true, complemento: issueCompletion({ site, form, submissaoId }) }, { status: 202 })
     },
 })
 

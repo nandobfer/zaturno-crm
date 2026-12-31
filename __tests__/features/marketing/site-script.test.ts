@@ -77,7 +77,7 @@ beforeEach(() => {
     if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString(), finalidades: granted })
     if (path === '/transferencia/resgatar') return reply(200, { origem: incoming, encerrada: closed || Boolean(incoming) })
     if (path.endsWith('/captura') && captureUnauthorized-- > 0) return reply(401, null)
-    return reply(path.endsWith('/captura') ? captureStatus : 202, { recebido: true })
+    return reply(path.endsWith('/captura') ? captureStatus : 202, { recebido: true, complemento: 'recibo-1' })
   }))
   visit('/oferta?utm_source=google&utm_campaign=Verao&utm_id=AbC&gclid=Clique1&email=maria@exemplo.com#topo')
 })
@@ -277,7 +277,8 @@ describe('formulários', () => {
       expect(captures()[0]).toMatchObject({ campos: { nome: 'Maria' }, atribuicao: null })
       await load([GRANT])
       expect(captures()).toHaveLength(2)
-      expect(captures()[1]).toMatchObject({ submissaoId: captures()[0]!.submissaoId, campos: captures()[0]!.campos, atribuicao: { comprovante: 'comprovante-1', visitas: [{ utm: { campaign: 'Verao' } }] } })
+      expect(captures()[1]).toMatchObject({ submissaoId: captures()[0]!.submissaoId, complemento: 'recibo-1', atribuicao: { comprovante: 'comprovante-1', visitas: [{ utm: { campaign: 'Verao' } }] } })
+      expect(captures()[1]).not.toHaveProperty('campos')
       expect((captures()[1]!.atribuicao as { visitas: unknown[] }).visitas).toHaveLength(1)
       await load([GRANT])
       expect(captures()).toHaveLength(2)
@@ -291,6 +292,50 @@ describe('formulários', () => {
       win.zaturnoMarketing.push(GRANT)
       await flush()
       expect(captures().map((item) => item.atribuicao)).toEqual([null])
+      expect(sessionStorage.length).toBe(0)
+    })
+
+    it('envio aceito sem escolha: os dados da pessoa saem da aba na hora, e o recibo sai no prazo', async () => {
+      await load([GRANT])
+      submitForm()
+      expect(JSON.stringify(sessionStorage)).toContain('99988-7766')
+      visit('/obrigado')
+      vi.useFakeTimers()
+      try {
+        const opened = load()
+        await vi.advanceTimersByTimeAsync(20)
+        await opened
+        expect(captures()).toHaveLength(1)
+        expect(JSON.stringify(sessionStorage)).toContain('recibo-1')
+        expect(JSON.stringify(sessionStorage)).not.toMatch(/Maria|99988/)
+        await vi.advanceTimersByTimeAsync(30 * 60_000)
+        expect(sessionStorage.length).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('tentativa sem confirmação: sai da aba no prazo, com a página aberta ou ao recarregar sem o CRM', async () => {
+      vi.useFakeTimers()
+      try {
+        const opened = load()
+        await vi.advanceTimersByTimeAsync(20)
+        await opened
+        submitForm()
+        const stored = { ...sessionStorage }
+        expect(JSON.stringify(stored)).toContain('Maria')
+        await vi.advanceTimersByTimeAsync(30 * 60_000)
+        expect(sessionStorage.length).toBe(0)
+        for (const [key, value] of Object.entries(stored)) sessionStorage.setItem(key, String(value))
+      } finally {
+        vi.useRealTimers()
+      }
+      const [key] = Object.keys(sessionStorage)
+      const all = JSON.parse(sessionStorage.getItem(key!)!) as Record<string, { t: number }>
+      for (const item of Object.values(all)) item.t = Date.now() - 31 * 60_000
+      sessionStorage.setItem(key!, JSON.stringify(all))
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('rede') }))
+      await load()
       expect(sessionStorage.length).toBe(0)
     })
 
@@ -384,6 +429,7 @@ describe('travessia entre endereços do mesmo site', () => {
   }
   const pack = { comprovante: 'comprovante-www', manifestacaoId: 'm-www', manifestadaEm: new Date(Date.now() - 60_000).toISOString(), expiraEm: new Date(Date.now() + 86_400_000).toISOString(), textos: { atribuicao: 1 }, visitas: [{ id: 'visita-www', em: new Date(Date.now() - 30_000).toISOString(), utm: { campaign: 'Verao' }, cliques: { gclid: 'Clique1' } }] }
   const CODE = 'a'.repeat(48)
+  const redeems = () => requests.filter((item) => item.path === '/transferencia/resgatar' && !item.body!.aplicada)
 
   it('o link ao outro endereço leva só um código, e o link da página não muda', async () => {
     await load([GRANT])
@@ -417,7 +463,7 @@ describe('travessia entre endereços do mesmo site', () => {
     win.zaturnoMarketing.confirmar('contato')
     await flush()
     expect(captures()[0]).toMatchObject({ atribuicao: { comprovante: 'comprovante-www', visitas: [{ id: 'visita-www', utm: { campaign: 'Verao' } }] } })
-    expect(requests.filter((item) => item.path === '/transferencia/resgatar')).toHaveLength(1)
+    expect(redeems()).toHaveLength(1)
   })
 
   it('com origem própria no destino, junta as visitas e a revogação alcança os dois comprovantes', async () => {
@@ -430,8 +476,6 @@ describe('travessia entre endereços do mesmo site', () => {
     await flush()
     expect(requests.filter((item) => item.path === '/consentimento/revogar').map((item) => item.body!.comprovante).sort()).toEqual(['comprovante-1', 'comprovante-www'])
   })
-
-  const redeems = () => requests.filter((item) => item.path === '/transferencia/resgatar')
 
   it('destino aberto antes de a gravação terminar: continua buscando até ela existir, e completa o envio já feito', async () => {
     visit(`/fale?zt_origem=${CODE}`)
@@ -464,6 +508,43 @@ describe('travessia entre endereços do mesmo site', () => {
     expect(redeems().map((item) => item.body!.codigo)).toEqual([CODE, CODE])
     await load([GRANT])
     expect(redeems()).toHaveLength(2)
+  })
+
+  it('página trocada com o resgate em trânsito: a seguinte recupera a origem e só então encerra o código', async () => {
+    const base = fetch
+    let owner: unknown = null
+    let calls = 0
+    // Como o CRM: preso à primeira autorização, que pode repetir até confirmar.
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/resgatar')) {
+        const body = JSON.parse(String(init!.body))
+        owner ??= body.comprovante
+        incoming = body.comprovante === owner && !body.aplicada ? pack : null
+        // A primeira resposta nunca chega: a página que pediu já fechou.
+        if (++calls === 1) return new Promise(() => {})
+      }
+      return base(url, init)
+    }))
+    visit(`/fale?zt_origem=${CODE}`)
+    await load([GRANT])
+    expect(calls).toBe(1)
+    visit('/formulario')
+    await load([GRANT])
+    submitForm()
+    win.zaturnoMarketing.confirmar('contato')
+    await flush()
+    expect(captures()[0]).toMatchObject({ atribuicao: { visitas: [{ id: 'visita-www' }] } })
+    expect(requests.filter((item) => item.body?.aplicada).map((item) => item.body)).toEqual([{ sessao: 'sessao', codigo: CODE, comprovante: 'comprovante-1', aplicada: true }])
+  })
+
+  it('depois de uma travessia, a seguinte ainda usa o comprovante emitido neste endereço', async () => {
+    incoming = pack
+    visit(`/fale?zt_origem=${CODE}`)
+    await load([GRANT])
+    expect(win.zaturnoMarketing.atribuicao()).toMatchObject({ comprovante: 'comprovante-www' })
+    visit(`/fale?zt_origem=${'b'.repeat(48)}`)
+    await load([GRANT])
+    expect(redeems().map((item) => item.body!.comprovante)).toEqual(['comprovante-1', 'comprovante-1'])
   })
 
   it('revogar e autorizar de novo na mesma página não traz a origem anterior de volta', async () => {

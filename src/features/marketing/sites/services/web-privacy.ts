@@ -13,7 +13,7 @@ export async function blockManifestations(companyId: string, ids: readonly strin
     const company = new Types.ObjectId(companyId)
     for (const manifestacaoId of new Set(ids)) {
         await MarketingWebManifestation.updateOne({ companyId: company, manifestacaoId }, { $set: { revogadaEm: em, expiraEm: addDays(em, RETENTION_MAX_DAYS) } }, { upsert: true, session })
-        await MarketingTransfer.deleteMany({ companyId: company, manifestacaoId }, { session })
+        await MarketingTransfer.deleteMany({ companyId: company, $or: [{ manifestacaoId }, { resgatadoPor: manifestacaoId }] }, { session })
     }
 }
 

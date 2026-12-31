@@ -111,4 +111,6 @@ export type CredentialOperation = (typeof CREDENTIAL_OPERATIONS)[number]
 export const CREDENTIAL_CONFIRMATION_MS = 5 * 60_000
 /** Validade do código que leva a origem a outro endereço do site. */
 export const TRANSFER_MS = 5 * 60_000
+/** Prazo para acrescentar a origem a um envio já aceito; o mesmo do script. */
+export const COMPLETION_MS = 30 * 60_000
 export const FORM_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,59}$/

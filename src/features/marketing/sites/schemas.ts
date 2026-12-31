@@ -107,7 +107,15 @@ export type AttributionInput = z.output<typeof attributionSchema>
 const submissionId = z.string().regex(/^[\w-]{16,64}$/, "Use de 16 a 64 letras, números, hífen ou sublinhado").describe("Identificador opaco e estável do envio; repita-o nas retentativas e nos dois canais")
 
 /** Corpo do script. */
-export const captureSchema = z.strictObject({ sessao: signed, submissaoId: submissionId, campos: submissionFieldsSchema, atribuicao: attributionSchema.nullish() })
+export const captureSchema = z
+    .strictObject({
+        sessao: signed,
+        submissaoId: submissionId,
+        campos: submissionFieldsSchema.optional(),
+        complemento: signed.optional().describe("No lugar de `campos`: recibo do envio já aceito, para acrescentar só a origem"),
+        atribuicao: attributionSchema.nullish(),
+    })
+    .refine((value) => Boolean(value.campos) !== Boolean(value.complemento), { message: "Envie `campos` ou `complemento`" })
 export type CaptureInput = z.output<typeof captureSchema>
 
 const consentTexts = z.strictObject({ atribuicao: z.number().int().min(1).nullish(), compartilhamento: z.number().int().min(1).nullish() })
@@ -158,7 +166,7 @@ export const diagnosticSchema = z.strictObject({
     formulario: z.string().regex(FORM_ID_PATTERN).optional().describe("Formulário em que o problema aconteceu, quando houver um"),
 })
 
-const transferCode = z.string().regex(/^[\w-]{32,64}$/).describe("Código aleatório criado pelo script; vale uma vez e por poucos minutos")
+const transferCode = z.string().regex(/^[\w-]{32,64}$/).describe("Código aleatório criado pelo script; vale para uma autorização e por poucos minutos")
 /** Origem levada a outro endereço autorizado do mesmo site: na URL vai só o código. */
 export const transferSchema = z.strictObject({
     sessao: signed,
@@ -168,7 +176,7 @@ export const transferSchema = z.strictObject({
     atribuicao: attributionSchema,
 })
 export type TransferInput = z.output<typeof transferSchema>
-export const transferRedeemSchema = z.strictObject({ sessao: signed, codigo: transferCode, comprovante: signed.describe("Comprovante da autorização dada no destino: a origem só sai com as mesmas finalidades e textos") })
+export const transferRedeemSchema = z.strictObject({ sessao: signed, codigo: transferCode, comprovante: signed.describe("Comprovante emitido no endereço de destino: a origem só sai com as mesmas finalidades e textos"), aplicada: z.boolean().default(false).describe("`true` depois de guardar a origem recebida: encerra o código") })
 export type TransferRedeemInput = z.output<typeof transferRedeemSchema>
 
 export const pendingQuerySchema = z.object({ siteId: objectId.optional(), formId: objectId.optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) })

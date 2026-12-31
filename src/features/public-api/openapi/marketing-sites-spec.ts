@@ -95,7 +95,7 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/transferencia/resgatar": {
         post: {
-            ...browser("Receber a origem levada pelo código", "Vale uma vez, só no endereço de destino e só com o comprovante da autorização dada nele, com as mesmas finalidades e textos da saída. `origem` nula com `encerrada: false` indica que o código ainda não chegou: repita até 5 minutos. Com `encerrada: true`, não repita."),
+            ...browser("Receber a origem levada pelo código", "Só no endereço de destino e com o comprovante emitido nele, com as mesmas finalidades e textos da saída. O código fica preso à primeira autorização que o usa: ela pode repetir a chamada até enviar `aplicada: true`, que o encerra. `origem` nula com `encerrada: false` indica que o código ainda não chegou: repita até 5 minutos. Com `encerrada: true`, não repita."),
             parameters: parameters(false),
             requestBody: body("MarketingTransferenciaResgate", { sessao: "sessao-devolvida-por-config", codigo: TRANSFER_CODE, comprovante: "comprovante-obtido-no-destino" }),
             responses: {
@@ -106,10 +106,14 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/captura": {
         post: {
-            ...browser("Envio confirmado pelo navegador", "Use só depois de o site aceitar o formulário. Aceita apenas os campos suportados."),
+            ...browser("Envio confirmado pelo navegador", "Use só depois de o site aceitar o formulário. Aceita apenas os campos suportados. Para acrescentar a origem a um envio já aceito, em até 30 minutos, repita o `submissaoId` com o `complemento` recebido no lugar de `campos`."),
             parameters: parameters(true),
             requestBody: body("MarketingCaptura", { sessao: "sessao-devolvida-por-config", submissaoId: "0d9f2f0e4d6b4f0f9a51", campos: FIELDS, atribuicao: { comprovante: "comprovante-assinado", visitas: [VISIT] } }),
-            responses: { "202": RECEIPT, "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "409": CONFLICT, "413": TOO_LARGE, "429": RATE_LIMITED, "500": UNAVAILABLE },
+            responses: {
+                "202": { ...RECEIPT, content: json(ref("MarketingRecibo"), { success: true, data: { recebido: true, complemento: "recibo-assinado" } }) },
+                "422": failure("Recibo inválido ou vencido", "Recibo inválido ou vencido", "INVALID_COMPLETION"),
+                "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "409": CONFLICT, "413": TOO_LARGE, "429": RATE_LIMITED, "500": UNAVAILABLE,
+            },
         },
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/submissoes": {
@@ -134,5 +138,5 @@ export const marketingSiteSchemas = (fromZod: (schema: z.ZodType) => JsonObject)
     MarketingTransferenciaResgate: fromZod(transferRedeemSchema),
     MarketingCaptura: fromZod(captureSchema),
     MarketingSubmissao: fromZod(serverSubmissionSchema),
-    MarketingRecibo: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { recebido: { const: true } }, required: ["recebido"] } }, required: ["success", "data"] },
+    MarketingRecibo: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { recebido: { const: true }, complemento: { type: "string", description: "Só no envio pelo navegador: recibo para acrescentar a origem depois" } }, required: ["recebido"] } }, required: ["success", "data"] },
 })
