@@ -22,6 +22,12 @@ import { MarketingConversionDelivery } from "@/lib/db/models/MarketingConversion
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { MarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
+import { MarketingReconciliation } from "@/lib/db/models/MarketingReconciliation"
+import { history } from "@/features/marketing/reconciliation/query"
+import { dashboardSchema } from "@/features/marketing/dashboard/schemas"
+import { query as dashboard } from "@/features/marketing/dashboard/query"
+import { marketingRule } from "@/features/alerts/rules/marketing"
+import { Alert } from "@/lib/db/models/Alert"
 const mocks = vi.hoisted(() => ({ company: vi.fn(), availability: vi.fn() }))
 vi.mock("@/lib/auth/server", () => ({ requireCompany: mocks.company }))
 vi.mock("@/lib/db", () => ({ dbConnect: vi.fn() }))
@@ -48,6 +54,9 @@ const companyId = new Types.ObjectId("aaaaaaaaaaaaaaaaaaaaaaaa"),
     now = new Date()
 function rows(data: unknown[]) {
     return {
+        skip() {
+            return this
+        },
         sort() {
             return this
         },
@@ -112,6 +121,85 @@ beforeEach(() => {
     )
 })
 describe("Rotas do painel", () => {
+    it("às 10h compara só entradas até as 10h de ontem e omite variações de vendas", async () => {
+        const clock = new Date("2026-12-29T13:00:00Z")
+        vi.mocked(Lead.find).mockReturnValue(
+            rows(
+                ["29T12", "28T12", "28T21"].map((s, i) => ({
+                    _id: i ? new Types.ObjectId() : leadId,
+                    companyId,
+                    createdAt: new Date(`2026-12-${s}:00:00Z`),
+                    etapa: "convertido",
+                })),
+            ) as never,
+        )
+        const result = await dashboard(await mocks.company(), dashboardSchema.parse({ periodo: "hoje" }), "dashboard", clock)
+        expect(result.anterior).toEqual({ leads: 1 })
+        expect(result.totais.vendas).toBe(1)
+    })
+    it("preserva o corte de segunda após aceite na terça e separa o recálculo restrito", async () => {
+        const corte = new Date("2026-12-28T09:00Z"),
+            clock = new Date("2026-12-29T09:00Z")
+        const saved = {
+            _id: leadId,
+            semana: new Date("2026-12-21T03:00Z"),
+            corte,
+            estado: "parcial",
+            leads: 50,
+            vendas: 4,
+            resultados: [{ destino: "google", etapa: "Venda", aceitos: 0, diferencas: { "Sem confirmação de recebimento": 1 } }],
+        }
+        vi.spyOn(MarketingReconciliation, "find").mockReturnValue(rows([saved]) as never)
+        vi.spyOn(MarketingReconciliation, "countDocuments").mockResolvedValue(1)
+        vi.spyOn(MarketingReconciliation, "updateMany").mockResolvedValue({ modifiedCount: 0 } as never)
+        const ctx = await mocks.company()
+        ctx.scope = async () => ({ allowed: true, dimensions: {} })
+        const read = () => history(ctx, dashboardSchema.parse({}), String(leadId), clock)
+        expect(await read()).toMatchObject({
+            origem: "corte",
+            atualizado: corte.toISOString(),
+            situacao: "parcial",
+            leads: 50,
+            resultados: [expect.objectContaining({ aceitos: 0 })],
+        })
+        expect(Lead.find).not.toHaveBeenCalled()
+        ctx.scope = async () => ({ allowed: true, dimensions: { carteira: { kind: "values" } } })
+        const current = await read()
+        expect(current).toMatchObject({ origem: "atual", atualizado: clock.toISOString(), leads: 1 })
+        expect(current.resultados[0].aceitos).toBe(1)
+    })
+    it("queda na Meta exige revisão de saída conhecida e igual nas duas semanas", async () => {
+        const now = new Date("2026-12-28T09:00Z"),
+            conexaoId = new Types.ObjectId()
+        mocks.availability.mockResolvedValue({ ativadoEm: new Date("2026-01-01") })
+        vi.spyOn(Alert, "find").mockReturnValue(rows([]) as never)
+        for (const revision of [2, undefined, 1]) {
+            const deliveries = [1, revision].map((revisaoMetaEnviada, i) => ({
+                _id: new Types.ObjectId(),
+                companyId,
+                conversionId: new Types.ObjectId(),
+                modo: "transmissao",
+                conexaoId,
+                revisao: 1,
+                revisaoMetaEnviada,
+                transmitidaEm: new Date(i ? "2026-12-22" : "2026-12-15"),
+                situacao: i ? "falha" : "aceito",
+            }))
+            vi.mocked(MarketingConversionDelivery.find).mockReturnValue(rows(deliveries) as never)
+            vi.mocked(MarketingConversion.find).mockReturnValue(
+                rows(deliveries.map((d) => ({ _id: d.conversionId, acontecimento: "venda", revisao: 1 }))) as never,
+            )
+            expect(
+                await marketingRule("marketing_queda")({
+                    companyId: String(companyId),
+                    now,
+                    prazo: 15,
+                    config: 1,
+                    ciclo: { alta: 15, media: 30, baixa: 60, sem_compra: 90 },
+                }),
+            ).toHaveLength(revision === 1 ? 1 : 0)
+        }
+    })
     it("404 da empresa, 403 de cada folha, plano bloqueado e filtro inválido", async () => {
         mocks.company.mockRejectedValueOnce(new AuthorizationError(404))
         expect((await call()).status).toBe(404)

@@ -18,10 +18,26 @@ export interface Slice {
     atribuidos: number
     diferencas: Record<string, number>
 }
+
+export function coverageGap(leads: number, slices: Slice[]) {
+    if (!leads) return null
+    const real = slices.filter((s) => s.modo === "transmissao" && s.registros > 0)
+    if (!real.some((s) => s.transmitidos)) return "Sem transmissão externa para comparar com os registros do CRM."
+    if (
+        real.some(
+            (s) =>
+                s.transmitidos < s.registros || s.aceitos < s.transmitidos || s.processados < s.aceitos || s.diferencas["Confira o recebimento na plataforma"],
+        ) ||
+        slices.some((s) => s.diferencas["Marco sem destino em transmissão"])
+    )
+        return "Cobertura externa parcial: confira impedimentos, recebimento e processamento."
+    return null
+}
 export type Entry = Pick<Slice, "etapa" | "destino" | "plataforma" | "modo"> & {
     janelaDias?: number | null
     avisos?: string[]
     atual: boolean
+    semDestino?: boolean
     situacao: string
     motivos: string[]
     proof?: { atrasoSegundos?: number | null; transmitido: boolean; aceito: boolean; processado: boolean; atribuido: boolean }
@@ -45,6 +61,7 @@ export function accumulate(slices: Slice[], entries: Entry[]) {
             continue
         }
         s.registros++
+        if (e.semDestino) gap("Marco sem destino em transmissão")
         if (e.janelaDias != null) s.janelaDias = e.janelaDias
         if (proof?.atrasoSegundos != null) s.atrasoMaximo = Math.max(s.atrasoMaximo ?? 0, proof.atrasoSegundos)
         e.avisos?.forEach(gap)

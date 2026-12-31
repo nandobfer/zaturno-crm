@@ -32,7 +32,10 @@ export async function register() {
         }
 
         const { startCronScheduler } = await import("@nandobfer/integracoes/server")
-        await (await import("@/features/marketing/reconciliation/job")).interrupt(new Date(),true)
+        const { logger } = await import("@/lib/logger")
+        const { recoverAtBoot } = await import("@/features/marketing/reconciliation/job")
+        void recoverAtBoot()
+            .catch(() => logger.error("[marketing] Falha ao liberar as reservas no início. A rotina de Marketing tentará novamente."))
         startCronScheduler()
 
         const { startCampaignDispatchClock } = await import("@/features/campaigns/dispatch/clock")

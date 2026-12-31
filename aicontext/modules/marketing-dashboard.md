@@ -15,7 +15,8 @@ GET autenticado em `/api/[slug]/marketing/`: `dashboard`, `dashboard/options`, `
 validados; listas de 25. A URL mantém o período de entrada em Brasília (30 dias por padrão),
 primeira ou última origem conhecida, campanha da interação publicitária, regional, filial, responsável,
 plataforma, canal, destino, etapa comercial e modo. Diagnóstico também filtra evento, situação, motivo e recuperação.
-O intervalo anterior tem o mesmo tamanho. Resultados acompanham a coorte até o corte, inclusive quando
+A tendência compara entradas até o mesmo horário em Brasília. Os demais indicadores omitem a variação
+porque as coortes têm tempos de maturação diferentes. Resultados acompanham a coorte até o corte, inclusive quando
 o evento acontece depois da entrada. O filtro de envio exige correspondência na mesma entrega.
 
 - Um lead sobrevivente por oportunidade. Venda exige etapa convertida e cotação aceita. O total aceito
@@ -38,6 +39,10 @@ coexistir com falha posterior. A confirmação de recuperação usa `marketing.m
 as permissões da ficha. Meta exige `situacao` e `tentativas`; Google exige `tentativa` da leitura e, em
 incerteza, `confirmarIncerto`. Resultado incerto da Meta continua no fluxo de conferência por tentativa.
 A gravação condicional solicita nova avaliação no mesmo modo. Não confirma a entrega.
+No Google, conta e ação precisam coincidir mesmo antes do primeiro lote; vínculo e versão são
+conferidos quando gravados. O indicador de recuperação só admite falha repetível com resposta da
+Meta ou recusa do lote do Google, uma vez por entrega. Falha interna ou posterior ao aceite fica fora.
+O alerta de queda usa a revisão gravada na saída da Meta. Revisão desconhecida ou diferente impede comparação.
 
 ## Conferência semanal
 
@@ -45,8 +50,11 @@ A gravação condicional solicita nova avaliação no mesmo modo. Não confirma 
 `marketing_reconciliations`. A migração `marketing-dashboard` aguarda o índice único. Lotes de 200,
 cursor, token e prazo permitem continuação pela rotina de conversões. Reinício ou reserva vencida
 interrompe e libera a execução; erro fica registrado. A rodada semanal revisita semanas retidas para
-incorporar correções. A leitura recalcula os números sob os escopos atuais; a data do recálculo difere
-do corte registrado. A rotina não envia conversões. Ausência de atribuição individual ou fuso externo
+incorporar correções. Falha na liberação inicial é registrada e repetida pela rotina sem travar os agendadores.
+Semana vazia pode ser completa. Sem transmissão ou com cobertura insuficiente, a execução é parcial e guarda o motivo.
+O detalhe usa os agregados observados até o encerramento. Se filtros, escopos, retenção ou execução
+incompleta impedirem a leitura do agregado, mostra o recálculo autorizado separado, com data e situação próprias.
+A rotina não envia conversões. Ausência de atribuição individual ou fuso externo
 é informada. O detalhe mostra a janela do vínculo quando conhecida, avisos do Pixel e do Google e o
 maior tempo entre transmissão e conclusão. Retenção da jornada rege o agregado, a das evidências rege lotes e tentativas. Revogação e
 eliminação invalidam os agregados para recálculo.

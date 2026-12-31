@@ -3,6 +3,10 @@ import { Types } from "mongoose"
 import { interrupt, reconcileWeekly } from "@/features/marketing/reconciliation/job"
 
 const db = vi.hoisted(() => ({
+    cron: vi.fn(),
+    clock: vi.fn(),
+    error: vi.fn(),
+    metric: vi.fn(),
     release: vi.fn(),
     reserve: vi.fn(),
     save: vi.fn(),
@@ -25,7 +29,13 @@ vi.mock("@/lib/db/models/MarketingReconciliation", () => ({
         exists: async () => true,
     },
 }))
-vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn() } }))
+vi.mock("@/lib/logger", () => ({ logger: { error: db.error } }))
+vi.mock("@/lib/integrations/runtime", () => ({}))
+vi.mock("@/lib/integrations/platform", () => ({ isVercelRuntime: () => false }))
+vi.mock("@/lib/analytics/production", () => ({ isTelemetryProduction: () => false }))
+vi.mock("@/lib/analytics/metrics", () => ({ observeDashboard: db.metric }))
+vi.mock("@nandobfer/integracoes/server", () => ({ startCronScheduler: db.cron }))
+vi.mock("@/features/campaigns/dispatch/clock", () => ({ startCampaignDispatchClock: db.clock }))
 vi.mock("@/lib/audit/record", () => ({ recordAudit: db.audit }))
 vi.mock("@/features/marketing/services/events", () => ({ publishMarketingUpdated: db.publish }))
 vi.mock("@/features/marketing/conversions/services/availability", () => ({ marketingAvailability: async () => ({}) }))
@@ -79,10 +89,57 @@ describe("Reconciliação semanal", () => {
         expect(db.leads).toHaveBeenCalledWith(expect.objectContaining({ companyId, _id: { $gt: cursor } }), expect.anything())
         expect(db.save).toHaveBeenCalledWith(
             { companyId, _id, token: "reserva", estado: "executando" },
-            { $set: expect.objectContaining({ estado: "completa", leads: 201, vendas: 1, token: null }) },
+            { $set: expect.objectContaining({ estado: "parcial", motivo: expect.stringContaining("Sem transmissão"), leads: 201, vendas: 1, token: null }) },
         )
+        expect(db.metric).toHaveBeenCalledWith("ads_reconciliacao", "parcial", expect.any(Number))
         expect(db.publish).toHaveBeenCalledWith(String(companyId))
         expect(db.audit.mock.invocationCallOrder[0]).toBeLessThan(db.publish.mock.invocationCallOrder[0])
+    })
+    it("distingue semana vazia de avaliação local e bloqueio antes da transmissão", async () => {
+        db.reserve.mockReturnValueOnce(chain({ ...run, leads: 0, vendas: 0 }))
+        db.leads.mockReturnValueOnce(chain([]))
+        await reconcileWeekly(true, now)
+        expect(db.save.mock.calls[0][1].$set).toMatchObject({ estado: "completa", motivo: null })
+        for (const modo of ["simulacao", "transmissao"]) {
+            db.reserve.mockReturnValueOnce(chain({ ...run, resultados: [] }))
+            db.facts.mockResolvedValueOnce({
+                facts: [{ _id, acontecimento: "venda", vigente: true, revisao: 1, impedimentos: [] }],
+                quotes: [],
+                proofs: new Map(),
+                deliveries: modo === "simulacao" ? [] : [{ conversionId: _id, modo, conexaoId: cursor, revisao: 1, situacao: "bloqueado", impedimentos: [] }],
+            })
+            await reconcileWeekly(true, now)
+            expect(db.save.mock.calls.at(-1)![1].$set).toMatchObject({ estado: "parcial", motivo: expect.stringContaining("Sem transmissão") })
+        }
+    })
+    it("falha ao liberar reservas não impede os relógios e a rotina tenta novamente", async () => {
+        vi.stubEnv("NEXT_RUNTIME", "nodejs")
+        try {
+            db.release.mockRejectedValueOnce(new Error("indisponível"))
+            await (await import("@/instrumentation")).register()
+            expect(db.cron).toHaveBeenCalledOnce()
+            expect(db.clock).toHaveBeenCalledOnce()
+            await vi.waitFor(() => expect(db.error).toHaveBeenCalledOnce())
+            await reconcileWeekly(true, now)
+            expect(db.release.mock.calls[1][0]).toEqual({ estado: "executando" })
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+    it("a avaliação local do mesmo marco não invalida uma transmissão processada", async () => {
+        db.reserve.mockReturnValueOnce(chain({ ...run, leads: 0, vendas: 0, resultados: [] }))
+        const base = { conversionId: _id, revisao: 1, impedimentos: [] }
+        db.facts.mockResolvedValueOnce({
+            facts: [{ _id, acontecimento: "criacao_lead", vigente: true, revisao: 1 }],
+            quotes: [],
+            deliveries: [
+                { ...base, modo: "simulacao", situacao: "simulado" },
+                { ...base, _id: cursor, modo: "transmissao", situacao: "processado", google: { mapeamentoId: companyId, configuracao: 1 } },
+            ],
+            proofs: new Map([[String(cursor), { transmitido: true, aceito: true, processado: true }]]),
+        })
+        await reconcileWeekly(true, now)
+        expect(db.save.mock.calls[0][1].$set).toMatchObject({ estado: "completa", motivo: null })
     })
     it("uma reserva perdida ou invalidada pela privacidade não publica resultados", async () => {
         db.reserve.mockReturnValueOnce(chain(null))

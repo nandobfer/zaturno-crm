@@ -148,7 +148,12 @@ export async function retryDelivery(ctx: CompanyContext, id: string, { confirmar
     const context=await googleContext(row.companyId)
     const proof=(await evidence([row],context.policy,now)).get(id)
     const {resultado}=await evaluateGoogle(row,context)
-    if(!retryable(row)||tentativa!==attemptVersion(row)||proof?.aceito||resultado.tipo!=='pronto'||String(resultado.mapping._id)!==String(row.google?.mapeamentoId)||(row.google?.configuracao!=null&&resultado.configuracao!==row.google.configuracao))throw new DomainError(409,'Confira a tentativa e os impedimentos atuais antes de repetir.')
+    const { google } = row
+    if (!retryable(row) || tentativa !== attemptVersion(row) || proof?.aceito || resultado.tipo !== "pronto" || !google ||
+        resultado.destino.contaId !== google.contaId || resultado.destino.acaoId !== google.acaoId ||
+        (google.mapeamentoId != null && String(resultado.mapping._id) !== String(google.mapeamentoId)) ||
+        (google.configuracao != null && resultado.configuracao !== google.configuracao))
+        throw new DomainError(409, "Confira a tentativa e os impedimentos atuais antes de repetir.")
     const saved = await MarketingConversionDelivery.updateOne(
         { _id: row._id, companyId: row.companyId,revisao:row.revisao,aceiteConfirmado:{$ne:true}, situacao: row.situacao, "marketing.token": null,"marketing.tentativas":row.marketing.tentativas,"google.ultimaEm":row.google?.ultimaEm??null },
         { $set: { situacao: "pendente", impedimentos: [], concluidaEm: null, "marketing.estado": "pendente", "marketing.proximaEm": now, "marketing.reservadaAte": null, "google.motivo": null, "google.falhas": 0, "google.loteMaximo": null } },

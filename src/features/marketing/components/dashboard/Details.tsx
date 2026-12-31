@@ -204,14 +204,17 @@ export function Weekly({ f, change, reset }: Props & { reset: () => void }) {
                             {i.motivo && <p>{i.motivo}</p>}
                             {!id ? (
                                 <Button onClick={() => change({ semana: i.id })}>Conferir diferenças</Button>
-                            ) : (
+                            ) : d.origem === "corte" ? (
                                 <p>
-                                    {d.leads} leads · {d.vendas} vendas · Conferência atualizada em {formatWhen(d.atualizado)}
+                                    {d.leads} leads · {d.vendas} vendas no corte
                                 </p>
-                            )}
+                            ) : null}
                         </Card>
                     ))}
                     {!id && <Pagination data={d} change={change} />}
+                    {id && d.origem === "atual" && (
+                        <h3>Recálculo em {formatWhen(d.atualizado)} · {d.situacao} · {d.leads} leads · {d.vendas} vendas</h3>
+                    )}
                     {id && !d.resultados.length && <p>Sem marcos visíveis para comparar nesta semana.</p>}
                     {d.resultados.map((r) => (
                         <Card

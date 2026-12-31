@@ -54,7 +54,6 @@ export function Overview({ data, change, slug }: { data: Report; change: Change;
                             <button key={k} className="rounded-lg border bg-card p-3 text-left shadow-sm" onClick={() => change({ indicador: k })}>
                                 <span className="text-xs">Receita · {hints[k]}</span>
                                 <strong className="block text-lg">{money(t.receita)}</strong>
-                                {anterior?.receita && <span>Período anterior: {money(anterior.receita)}</span>}
                                 {t.receitaParcial && "Cobertura parcial"}
                             </button>
                         ) : null
@@ -65,10 +64,10 @@ export function Overview({ data, change, slug }: { data: Report; change: Change;
                         <button key={k} className="text-left" disabled={value === null} onClick={() => change({ indicador: k })}>
                             <IndicatorCard
                                 title={indicators[k]}
-                                value={value === null ? null : indicator(value, anterior?.[k])}
+                                value={value === null ? null : indicator(value, k === "leads" ? anterior?.leads : undefined)}
                                 format={k === "desconhecida" || k === "conversao" ? "percent" : "number"}
                                 hint={unconfigured ? "Não configurado" : value === null ? "Indisponível neste recorte" : hints[k]}
-                                variation
+                                variation={k === "leads" && !!anterior}
                             />
                         </button>
                     )
@@ -95,7 +94,8 @@ export function Overview({ data, change, slug }: { data: Report; change: Change;
             <Card title="Cobertura dos dados">
                 <p className="text-sm">
                     {data.origens.find((r) => r.id === "restrita")?.leads ?? 0} com origem restrita. Origem desconhecida não significa orgânica.{" "}
-                    {t.semVisibilidade} sem visibilidade suficiente do atendimento. O período anterior considera a mesma quantidade de dias.
+                    {t.semVisibilidade} sem visibilidade suficiente do atendimento. Só comparamos entradas até o mesmo horário.
+                    Os demais resultados tiveram tempos diferentes para se concretizar.
                 </p>
             </Card>
         </div>

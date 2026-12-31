@@ -20,11 +20,11 @@ interface Result {
     em: number
     aceito: boolean
     id: string
-    config: number
+    config: number | null
 }
 export function decline(rows: Result[], start: number, min: number, points: number) {
     const periods = [-1, 0].map((i) => rows.filter((r) => r.em >= start + i * 7 * day && r.em < start + (i + 1) * 7 * day))
-    if (periods.some((p) => p.length < min) || new Set(periods.flat().map((r) => r.config)).size !== 1) return null
+    if (periods.some((p) => p.length < min || p.some((r) => r.config == null)) || new Set(periods.flat().map((r) => r.config)).size !== 1) return null
     const [a, b] = periods.map((p) => (100 * p.filter((r) => r.aceito).length) / p.length)
     return { queda: a - b >= points - 1e-8, antes: a, depois: b }
 }
@@ -130,7 +130,7 @@ export const marketingRule =
                     etapa: fact.acontecimento,
                     em: Date.parse(proof.em),
                     aceito: proof.aceito,
-                    config: r.google?.configuracao ?? 0,
+                    config: r.google ? r.google.configuracao : (r.revisaoMetaEnviada ?? null),
                     plataforma: r.google ? "Google Ads" : "Meta",
                 },
             ]

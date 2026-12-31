@@ -175,12 +175,12 @@ async function authorizeSend(vinculos: Model<never>, delivery: MetaDelivery, tok
     const started = performance.now()
     await inTransaction(async (session) => {
         await holdAuthorization(vinculos, delivery.companyId, item, session)
-        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date(), ...(item.chavePixel === undefined ? {} : { chavePixel: item.chavePixel }) }, session)
+        await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date(), revisaoMetaEnviada: item.connection!.revisao, ...(item.chavePixel === undefined ? {} : { chavePixel: item.chavePixel }) }, session)
         await registerDeparture({ companyId: delivery.companyId, token: dispatchToken, conexaoId: item.connection!._id, consentIds: item.evaluation.autorizacoes.map(({ _id }) => _id) }, session)
     })
     // A confirmação do banco demorou: a espera de quem pausou pode acabar antes desta chamada, então ela não sai.
     if (performance.now() - started < DEPARTURE_START_MS) return
-    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: delivery.transmitidaEm ?? null })
+    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: delivery.transmitidaEm ?? null, revisaoMetaEnviada: delivery.revisaoMetaEnviada ?? null })
     throw new Error("Autorização de saída vencida antes do envio")
 }
 
@@ -240,7 +240,6 @@ const CONCLUDED: readonly DeliveryStatus[] = ["aceito", "bloqueado", "expirado",
 
 /** Cada resultado conta uma vez como fato, na primeira conclusão, e uma vez como aceito, seja qual for o vínculo ou a tentativa. */
 async function observe({ telemetria }: Pick<MetaChannel<never>, "telemetria">, delivery: MetaDelivery, situacao: DeliveryStatus, impedimentos: readonly Impediment[], ocorridaEm: Date, seconds: number | null): Promise<void> {
-    await measureRecovery(delivery,situacao)
     telemetria.tentativa(delivery.modo, situacao)
     telemetria.impedimentos(impedimentos)
     if (delivery.modo !== "transmissao" || !CONCLUDED.includes(situacao)) return
@@ -292,6 +291,7 @@ async function processDelivery<Case extends MetaCaseBase>(channel: MetaChannel<C
     }
     const saved = await settle(channel.vinculos, claimed, token, dispatchToken, outcome, context.policy, item.connection!.revisao)
     if (!saved) throw new LostReservation()
+    if (called) await measureRecovery(claimed, saved.situacao, "resposta_meta")
     await observe(channel, claimed, saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
     return done(item.lead, Boolean(saved.atencao))
 }

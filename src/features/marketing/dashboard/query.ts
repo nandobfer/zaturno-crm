@@ -140,6 +140,7 @@ export async function environment(ctx: CompanyContext, now: Date) {
     }
 }
 type Env = Awaited<ReturnType<typeof environment>>
+const filtersDelivery = (f: Filters) => !!(f.etapa || f.plataforma || f.canal || f.destino || f.evento || f.modo || f.situacao || f.motivo || f.recuperavel)
 async function rowsOf(ctx: CompanyContext, env: Env, leads: ILead[], f: Filters, now: Date) {
     const { companyId, available, policy, owners, branches, regions, columns, names, coverage, q, d } = env
     const ids = leads.map((l) => l._id)
@@ -162,7 +163,7 @@ async function rowsOf(ctx: CompanyContext, env: Env, leads: ILead[], f: Filters,
     const journeys = group(interactions, (i) => String(i.leadId)),
         byLead = group(facts, (r) => String(r.leadId)),
         byFact = group(deliveries, (r) => String(r.conversionId))
-    const targeted = !!(f.etapa || f.plataforma || f.canal || f.destino || f.evento || f.modo || f.situacao || f.motivo || f.recuperavel)
+    const targeted = filtersDelivery(f)
     return leads.flatMap((l) => {
         const id = String(l._id),
             branch = branches.find((b) => String(b._id) === String(l.filialId)),
@@ -326,7 +327,8 @@ export async function query(ctx: CompanyContext, f: Filters, view: View, now = n
         { coverage } = env,
         range = interval(f, now),
         rows: Row[] = [],
-        before: Row[] = []
+        previousEnd = range.previous + Math.min(range.end - range.start, +now + 1 - range.start)
+    let previousLeads = 0
     const start = (f.page - 1) * 25
     const envios: Row["envios"] = []
     const leads: Array<Omit<Row, "envios"> & { envios: Pick<Row["envios"][number], "canal" | "situacao">[] }> = []
@@ -341,10 +343,10 @@ export async function query(ctx: CompanyContext, f: Filters, view: View, now = n
     let itemCount = 0,
         logCount = 0
     // Guardar tentativas e detalhes apenas da página solicitada.
-    for await (const batch of batches(ctx, f, env, now, view === "dashboard")) {
+    for await (const batch of batches(ctx, f, env, now, view === "dashboard" && !f.vendas && !filtersDelivery(f))) {
         for (const r of batch) {
             if (Date.parse(r.entrada) < range.start) {
-                before.push({ ...r, envios: [] })
+                if (Date.parse(r.entrada) < previousEnd) previousLeads++
                 continue
             }
             rows.push({ ...r, envios: [] })
@@ -402,7 +404,7 @@ export async function query(ctx: CompanyContext, f: Filters, view: View, now = n
         ...base,
         options: choices,
         totais: totals(rows, coverage),
-        anterior: before.length ? totals(before, coverage) : null,
+        anterior: previousLeads ? { leads: previousLeads } : null,
         origens: view === "dashboard" ? compare("origem") : [],
         campanhas: view === "dashboard" ? compare("campanha") : [],
         evolucao:

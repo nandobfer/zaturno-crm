@@ -19,7 +19,7 @@ import { day } from "../dashboard/schemas"
 import { batchFacts, catalog } from "../dashboard/query"
 import { group } from "../dashboard/indicators"
 import { destination } from "../dashboard/evidence"
-import { accumulate, lastWeek } from "./rules"
+import { accumulate, coverageGap, lastWeek } from "./rules"
 export const paths = { marco: "semana", venceEm: "venceEm", versao: "politicaVersao" }
 const released = { token: null, ate: null }
 export async function interrupt(now: Date, boot = false, companyId?: string) {
@@ -59,10 +59,12 @@ async function calculate(run: Run, deadline: number) {
                 run.vendas += leads.filter((l) => l.etapa === SALE_STAGE && quotes.some((q) => String(q.leadId) === String(l._id))).length
                 for (const fact of facts) {
                     const list = byFact.get(String(fact._id)) ?? []
+                    const semDestino = !list.some((d) => d.revisao === fact.revisao && d.modo === "transmissao")
                     accumulate(
                         run.resultados,
                         (list.length ? list : [null]).map((d) => ({
                             etapa: FACT_LABELS[fact.acontecimento],
+                            semDestino: semDestino && !d?.google && !d?.conexaoId,
                             janelaDias: d?.conexaoId
                                 ? META_WINDOW_DAYS
                                 : d?.google && windows.get(destination(d))?.version === d.google.configuracao
@@ -82,28 +84,20 @@ async function calculate(run: Run, deadline: number) {
             }
             const done = leads.length < 200,
                 stop = Date.now() >= deadline
-            const estado = done
-                ? run.resultados.some(
-                      (s) =>
-                          s.modo === "transmissao" &&
-                          (s.transmitidos > s.aceitos ||
-                              s.diferencas["Confira o recebimento na plataforma"] ||
-                              s.diferencas["Processamento pendente ou não informado"]),
-                  )
-                    ? "parcial"
-                    : "completa"
-                : stop
-                  ? "pendente"
-                  : "executando"
+            const motivo = done ? coverageGap(run.leads, run.resultados) : null
+            const estado = done ? (motivo ? "parcial" : "completa") : stop ? "pendente" : "executando"
+            const fim = done ? new Date() : null
             if (
                 !(await save({
                     leads: run.leads,
                     vendas: run.vendas,
                     cursor: run.cursor,
                     resultados: run.resultados,
+                    motivo,
                     estado,
                     ...(done || stop ? released : { ate: new Date(Date.now() + 120000) }),
-                    fim: done ? new Date() : null,
+                    fim,
+                    ...(fim ? { corte: fim } : {}),
                 }))
             )
                 return
@@ -129,7 +123,19 @@ async function calculate(run: Run, deadline: number) {
         throw error
     }
 }
+// Nenhuma reserva nova pode começar antes da recuperação deste processo.
+let bootRecovery: Promise<void> | undefined
+let bootStarted = false
+export function recoverAtBoot() {
+    bootStarted = true
+    return (bootRecovery ??= interrupt(new Date(), true).catch((error) => {
+        bootRecovery = undefined
+        throw error
+    }))
+}
+
 export async function reconcileWeekly(resume = false, now = new Date()) {
+    if (bootStarted) await recoverAtBoot()
     await interrupt(now)
     if (resume && !(await Runs.exists({ estado: { $in: ["pendente", "interrompida", "erro"] } }))) return "Sem conferências pendentes"
     const policy = await getRetentionPolicy(),

@@ -48,6 +48,7 @@ export interface IMarketingConversionDelivery {
     chavePixel: PixelKeyState | null
     /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
     transmitidaEm: Date | null
+    revisaoMetaEnviada?: number | null
     situacao: DeliveryStatus
     impedimentos: Impediment[]
     criadaEm: Date
@@ -91,6 +92,7 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
         chavePixel: { type: String, enum: [...PIXEL_KEY_STATES, null], default: null },
         transmitidaEm: { type: Date, default: null },
+        revisaoMetaEnviada: Number,
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         criadaEm: { type: Date, required: true },
