@@ -24,6 +24,12 @@ export interface IMarketingConsent {
     encerramento: { em: Date; por: string | null; politicaVersao: number; venceEm: Date } | null
     herdada: boolean
     conflitoEm: Date | null
+    /**
+     * Manifestação feita num formulário do site (ZC-94): vale só para a origem deste envio e nunca muda a situação geral
+     * do contato, porque o número foi digitado por quem preencheu.
+     */
+    submissaoId?: Types.ObjectId | null
+    manifestacaoId?: string | null
     /** Sobe a cada origem gravada: põe a gravação em disputa com a revogação e a eliminação na transação. */
     usos: number
 }
@@ -48,11 +54,15 @@ const consentSchema = new Schema<IMarketingConsent>(
         },
         herdada: { type: Boolean, default: false },
         conflitoEm: { type: Date, default: null },
+        submissaoId: { type: Schema.Types.ObjectId, ref: "MarketingSubmission" },
+        manifestacaoId: { type: String },
         usos: { type: Number, default: 0 },
     },
     { collection: "marketing_consents" },
 )
 consentSchema.index({ companyId: 1, contactId: 1, finalidade: 1, manifestadaEm: -1 })
+consentSchema.index({ companyId: 1, submissaoId: 1, finalidade: 1 }, { unique: true, partialFilterExpression: { submissaoId: { $type: "objectId" } } })
+consentSchema.index({ companyId: 1, manifestacaoId: 1 }, { partialFilterExpression: { manifestacaoId: { $type: "string" } } })
 consentSchema.index({ estado: 1, validaAte: 1 })
 consentSchema.index({ "encerramento.venceEm": 1 }, { partialFilterExpression: { "encerramento.venceEm": { $type: "date" } } })
 

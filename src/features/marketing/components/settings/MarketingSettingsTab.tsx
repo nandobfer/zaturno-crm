@@ -1,20 +1,22 @@
 "use client"
 
-import { Activity, SlidersHorizontal } from "lucide-react"
+import { Activity, Globe, Link2, SlidersHorizontal } from "lucide-react"
 import { Skeleton } from "@/components/zaturno/skeleton"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { IntegrationTabs, type IntegrationTabDef } from "@/features/integrations/components/tabs/IntegrationTabs"
 import { useTabRoute } from "@/features/layout/tabs/useTabRoute"
 import { MARKETING_SETTINGS_TABS, settingsPath, type MarketingSettingsSubTab } from "@/features/settings/tabs"
 import { useMarketingRealtime } from "../../hooks/useMarketing"
+import { MarketingLinksTab } from "../links/MarketingLinksTab"
+import { MarketingSitesTab } from "../sites/MarketingSitesTab"
 import { MarketingConversionsTab } from "./MarketingConversionsTab"
 import { MarketingGeneralTab } from "./MarketingGeneralTab"
 
-const ICONS = { geral: SlidersHorizontal, conversoes: Activity } as const
+const ICONS = { geral: SlidersHorizontal, conversoes: Activity, sites: Globe, links: Link2 } as const
 const TABS: IntegrationTabDef<MarketingSettingsSubTab>[] = MARKETING_SETTINGS_TABS.map((tab) => ({ ...tab, icon: ICONS[tab.id] }))
 const TAB_IDS = TABS.map((tab) => tab.id)
 
-/** Configurações › Marketing: Geral (ZC-93) e Conversões (ZC-95), cada uma no caminho; sem sub-aba, abre Geral. */
+/** Configurações › Marketing: Geral (ZC-93), Conversões (ZC-95), Sites e formulários e Gerador de links (ZC-94), cada uma no caminho; sem sub-aba, abre Geral. */
 export function MarketingSettingsTab() {
     useMarketingRealtime()
     const route = useTabRoute<MarketingSettingsSubTab>(settingsPath(useCompanySlug(), "marketing"), TAB_IDS)
@@ -22,7 +24,10 @@ export function MarketingSettingsTab() {
     if (!tab) return <Skeleton shape="rect" height="16rem" />
     return (
         <IntegrationTabs tabs={TABS} active={tab} onSelect={route.go} pendingTab={null} onConfirmDiscard={() => undefined} onCancelDiscard={() => undefined} label="Seções do Marketing" idPrefix="marketing">
-            {tab === "geral" ? <MarketingGeneralTab /> : <MarketingConversionsTab />}
+            {tab === "geral" && <MarketingGeneralTab />}
+            {tab === "conversoes" && <MarketingConversionsTab />}
+            {tab === "sites" && <MarketingSitesTab />}
+            {tab === "links" && <MarketingLinksTab />}
         </IntegrationTabs>
     )
 }

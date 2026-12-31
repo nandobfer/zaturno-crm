@@ -4,7 +4,7 @@ import { MarketingInteraction, type IMarketingInteraction, type IMarketingRefere
 import type { CompanyContext } from "@/lib/auth/context"
 import { dbConnect } from "@/lib/db"
 import { findScopedLead, leadScopeFilter } from "@/features/funnel/services/lead-access"
-import { ORIGIN_LABELS, type OriginClass } from "../constants"
+import { INTERACTION_SOURCE_LABELS, ORIGIN_LABELS, type OriginClass } from "../constants"
 import type { MarketingLeadFilter } from "../schemas"
 import type { LeadJourneyDto, LeadOriginBadgeDto, MarketingInteractionDto, OriginReferenceDto } from "../types"
 import { activeConditions, isExpired, type RetentionPolicy } from "../utils/expiration"
@@ -30,11 +30,16 @@ export function toInteractionDto(doc: IMarketingInteraction): MarketingInteracti
         label: ORIGIN_LABELS[doc.classificacao],
         natureza: doc.natureza,
         titulo: doc.titulo,
-        canal: "WhatsApp",
-        fonte: "Meta",
+        canal: doc.canal === "site" ? "Site" : "WhatsApp",
+        fonte: doc.fonte === "outra" ? (doc.web?.origem ?? "Link de campanha") : INTERACTION_SOURCE_LABELS[doc.fonte],
         campanha: referenceName(doc.campanha, "Campanha sem nome"),
         conjunto: referenceName(doc.conjunto, "Conjunto sem nome"),
         anuncio: referenceName(doc.anuncio, "Anúncio sem nome"),
+        site: doc.web?.siteNome ?? null,
+        origem: doc.web?.origem ?? null,
+        meio: doc.web?.meio ?? null,
+        termo: doc.web?.termo ?? null,
+        conteudo: doc.web?.conteudo ?? null,
         ocorridaEm: doc.ocorridaEm.toISOString(),
     }
 }
@@ -144,6 +149,11 @@ export async function getLeadJourney(ctx: CompanyContext, leadId: string, { page
     }
 }
 
+/** Campanha que só tem nome (UTM sem `utm_id`): o filtro usa o próprio nome, com este prefixo (ZC-94). */
+const BY_NAME = "nome:"
+const campaignKey = ({ id, nome }: IMarketingReference) => id ?? `${BY_NAME}${nome}`
+const campaignCondition = (key: string) => (key.startsWith(BY_NAME) ? { "campanha.id": null, "campanha.nome": key.slice(BY_NAME.length) } : { "campanha.id": key })
+
 /** Classes que não têm interação registrada: só a aquisição do resumo as guarda. */
 const SUMMARY_ONLY: readonly OriginClass[] = ["desconhecida", "restrita"]
 
@@ -168,7 +178,7 @@ export async function marketingLeadCondition(ctx: CompanyContext, filter: Market
     const leadIds = await MarketingInteraction.distinct("leadId", {
         companyId: company,
         ...(origemMarketing ? { classificacao: origemMarketing } : {}),
-        ...(campanhaMarketing ? { "campanha.id": campanhaMarketing } : {}),
+        ...(campanhaMarketing ? campaignCondition(campanhaMarketing) : {}),
         ...(tipoInteracao ? { natureza: tipoInteracao } : {}),
         $and: visible,
     })
@@ -185,12 +195,12 @@ export async function listMarketingCampaigns(ctx: CompanyContext, now = new Date
     assertMarketing(ctx, "marketing.view")
     await dbConnect()
     const policy = await getRetentionPolicy()
-    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), "campanha.id": { $type: "string" }, $and: visibleInteractions(policy, now) })
+    const docs = (await MarketingInteraction.find({ companyId: new Types.ObjectId(ctx.companyId), $or: [{ "campanha.id": { $type: "string" } }, { "campanha.nome": { $type: "string" } }], $and: visibleInteractions(policy, now) })
         .select("leadId campanha")
         .lean()) as Array<Pick<IMarketingInteraction, "leadId" | "campanha">>
     if (docs.length === 0) return []
     const reachable = new Set((await Lead.distinct("_id", { $and: [await leadScopeFilter(ctx), { _id: { $in: docs.map((doc) => doc.leadId) } }] })).map(String))
     const campaigns = new Map<string, string>()
-    for (const { leadId, campanha } of docs) if (campanha && reachable.has(String(leadId))) campaigns.set(campanha.id, campanha.nome || campaigns.get(campanha.id) || "Campanha sem nome")
+    for (const { leadId, campanha } of docs) if (campanha && reachable.has(String(leadId))) campaigns.set(campaignKey(campanha), campanha.nome || campaigns.get(campaignKey(campanha)) || "Campanha sem nome")
     return [...campaigns].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
 }

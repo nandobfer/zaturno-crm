@@ -21,6 +21,7 @@ const input = (extra: Partial<EligibilityInput> = {}): EligibilityInput => ({
   eventoAtivo: true,
   contactId: new Types.ObjectId(),
   consents: [consent('atribuicao'), consent('compartilhamento')],
+  submissoes: new Set(),
   policy,
   ocorridaEm: at(10),
   now: at(11),

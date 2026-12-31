@@ -17,19 +17,22 @@ interface IndexInfo {
     key?: Record<string, unknown>
     unique?: boolean
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 type IndexKey = Record<string, 1 | -1>
 export interface IndexSpec {
     key: IndexKey
     unique?: true
     partialFilterExpression?: Record<string, unknown>
+    expireAfterSeconds?: number
 }
 
 export function isEquivalentIndex(index: IndexInfo, spec: IndexSpec): boolean {
     return (
         JSON.stringify(Object.entries(index.key ?? {})) === JSON.stringify(Object.entries(spec.key)) &&
         Boolean(index.unique) === Boolean(spec.unique) &&
-        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null)
+        JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(spec.partialFilterExpression ?? null) &&
+        (index.expireAfterSeconds ?? null) === (spec.expireAfterSeconds ?? null)
     )
 }
 
@@ -49,8 +52,8 @@ export function specsOf(model: Model<never>, only?: (key: IndexKey) => boolean):
     return model.schema.indexes().flatMap(([key, options]) => {
         const indexKey = key as IndexKey
         if (only && !only(indexKey)) return []
-        const { unique, partialFilterExpression } = options as { unique?: boolean; partialFilterExpression?: Record<string, unknown> }
-        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}) }]
+        const { unique, partialFilterExpression, expireAfterSeconds } = options as { unique?: boolean; partialFilterExpression?: Record<string, unknown>; expireAfterSeconds?: number }
+        return [{ key: indexKey, ...(unique ? { unique: true as const } : {}), ...(partialFilterExpression ? { partialFilterExpression } : {}), ...(expireAfterSeconds !== undefined ? { expireAfterSeconds } : {}) }]
     })
 }
 

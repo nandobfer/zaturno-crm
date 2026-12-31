@@ -8,7 +8,7 @@ export function ruleSummary(acontecimento: ConversionFact, referenciaNome: strin
     return FACT_HINTS[acontecimento]
 }
 
-const CREATION_PATHS: Partial<Record<LeadEventPath, string>> = { inbound: "WhatsApp", atendimento: "Atendimento", campanha: "Campanha do CRM", importacao: "Importação", garimpeiro: "Agente Garimpeiro", vinculo: "Vínculo de contato" }
+const CREATION_PATHS: Partial<Record<LeadEventPath, string>> = { inbound: "WhatsApp", atendimento: "Atendimento", campanha: "Campanha do CRM", importacao: "Importação", garimpeiro: "Agente Garimpeiro", vinculo: "Vínculo de contato", formulario: "Formulário do site" }
 const MOVE_PATHS: Partial<Record<LeadEventPath, string>> = { automatico: "Mudança automática de etapa", lote: "Mudança de etapa em lote" }
 
 /** De onde veio o fato, em linguagem comercial. */
