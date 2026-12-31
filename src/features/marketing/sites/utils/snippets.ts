@@ -34,17 +34,23 @@ export const consentSnippet = ({ textos }: SnippetContext) => `<script>
     textos: { atribuicao: ${textos.atribuicao ?? 1} },
     referencia: "id-do-registro-no-seu-aviso"
   }]);
+  // Redirecionamento por código a outro endereço do mesmo site:
+  // location.href = zaturnoMarketing.transferir("https://contato.empresa.com.br/");
   // Quando o visitante retirar a autorização:
   // zaturnoMarketing.push(["revogar"]);
 </script>`
 
-export const confirmSnippet = (context: SnippetContext) => `// Depois que o site aceitar o formulário:
-window.zaturnoMarketing = window.zaturnoMarketing || [];
-zaturnoMarketing.push(["confirmar", "${formOf(context)}"]);`
+export const confirmSnippet = (context: SnippetContext) => `window.zaturnoMarketing = window.zaturnoMarketing || [];
+// No evento submit, guarde o identificador desta tentativa:
+var envio = zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}") : null;
+// Depois que o site aceitar esta tentativa:
+zaturnoMarketing.push(["confirmar", "${formOf(context)}", { submissaoId: envio }]);`
 
-export const dataLayerSnippet = ({ form }: SnippetContext) => `// Depois que o site aceitar o formulário:
-window.dataLayer = window.dataLayer || [];
-dataLayer.push({ event: "${form?.confirmacaoValor || "formulario_enviado"}" });`
+export const dataLayerSnippet = (context: SnippetContext) => `window.dataLayer = window.dataLayer || [];
+// No evento submit, guarde o identificador desta tentativa:
+var envio = window.zaturnoMarketing && zaturnoMarketing.envio ? zaturnoMarketing.envio("${formOf(context)}") : null;
+// Depois que o site aceitar esta tentativa:
+dataLayer.push({ event: "${context.form?.confirmacaoValor || "formulario_enviado"}", zaturno: { submissaoId: envio } });`
 
 export const hiddenFieldsSnippet = (context: SnippetContext) => `<form data-zaturno-form="${formOf(context)}">
   <!-- seus campos -->

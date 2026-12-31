@@ -10,11 +10,13 @@ const API = 'https://crm.test/api/entrada/v1/acme/marketing/sites/site-publico'
 const STORE = 'zaturno:origem:site-publico'
 const GRANT = ['consentimento', { atribuicao: true, textos: { atribuicao: 1 }, referencia: 'cmp-1' }]
 
-type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void } }
+type Win = Window & Record<string, unknown> & { zaturnoMarketing: { push: (command: unknown) => void; atribuicao: () => { visitas: Array<Record<string, never>> } | null; confirmar: (id: string, data?: unknown) => void; envio: (id: string) => string; transferir: (url: string) => string } }
 const win = window as unknown as Win
 const requests: Array<{ path: string; body: Record<string, never> | null }> = []
 let config: Record<string, unknown>
 let captureStatus = 202
+let granted = { atribuicao: true, compartilhamento: false }
+let incoming: unknown = null
 let native: { push: typeof history.pushState; replace: typeof history.replaceState }
 let listeners: Array<[string, EventListenerOrEventListenerObject, unknown]> = []
 
@@ -23,7 +25,14 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 15))
 const captures = () => requests.filter((item) => item.path.endsWith('/captura')).map((item) => item.body!)
 const visit = (url: string) => native.replace.call(history, null, '', url)
 
+/** Página nova: os ouvintes da anterior não sobrevivem. */
+function leavePage() {
+  for (const [type, listener, options] of listeners) document.removeEventListener(type, listener, options as never)
+  listeners = []
+}
+
 async function load(queue: unknown[] = []) {
+  leavePage()
   delete win.__zaturnoMarketing
   win.zaturnoMarketing = queue as never
   const tag = document.createElement('div')
@@ -43,6 +52,8 @@ const submitForm = () => {
 beforeEach(() => {
   requests.length = 0
   captureStatus = 202
+  granted = { atribuicao: true, compartilhamento: false }
+  incoming = null
   localStorage.clear()
   sessionStorage.clear()
   delete win.dataLayer
@@ -53,20 +64,20 @@ beforeEach(() => {
     add(type, listener, options as never)
   }) as never)
   document.body.innerHTML = '<form data-zaturno-form="contato"><input name="nome" value="Maria"><input name="fone" value="(45) 99988-7766"><input name="segredo" type="password" value="senha123"><input name="cartao" value="4111"></form>'
-  config = { ativo: true, coleta: true, sessao: 'sessao', textos: { atribuicao: 1, compartilhamento: null }, armazenamentoDias: 90, manifestacaoRevogada: false, formularios: [form()] }
+  config = { ativo: true, coleta: true, compartilhamento: false, destinos: ['https://contato.acme.com.br'], sessao: 'sessao', textos: { atribuicao: 1, compartilhamento: null }, armazenamentoDias: 90, manifestacaoRevogada: false, formularios: [form()] }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url).replace(API, '')
     requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
     const reply = (status: number, data: unknown) => ({ ok: status < 400, status, json: async () => ({ success: true, data }) })
     if (path.startsWith('/config')) return reply(200, { ...config, agora: new Date().toISOString() })
-    if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString() })
+    if (path === '/consentimento') return reply(200, { comprovante: 'comprovante-1', manifestacaoId: 'm1', manifestadaEm: new Date(Date.now() - 5).toISOString(), finalidades: granted })
+    if (path === '/transferencia/resgatar') return reply(200, { origem: incoming })
     return reply(path.endsWith('/captura') ? captureStatus : 202, { recebido: true })
   }))
   visit('/oferta?utm_source=google&utm_campaign=Verao&utm_id=AbC&gclid=Clique1&email=maria@exemplo.com#topo')
 })
 afterEach(() => {
-  for (const [type, listener, options] of listeners) document.removeEventListener(type, listener, options as never)
-  listeners = []
+  leavePage()
   history.pushState = native.push
   history.replaceState = native.replace
   vi.restoreAllMocks()
@@ -114,6 +125,44 @@ describe('consentimento e origem', () => {
     expect(localStorage.getItem(STORE)).toBeNull()
   })
 
+  it('autorização antiga não basta: sem a escolha desta página nada é lido, nem vai ao campo oculto', async () => {
+    config.formularios = [form({ confirmacao: 'api' })]
+    await load([GRANT])
+    const before = localStorage.getItem(STORE)
+    const hidden = () => document.querySelector<HTMLInputElement>('input[name="zaturno_atribuicao"]')!.value
+    expect(hidden()).toContain('comprovante-1')
+    visit('/oferta?utm_campaign=Nova')
+    await load()
+    expect([win.zaturnoMarketing.atribuicao(), hidden(), localStorage.getItem(STORE)]).toEqual([null, '', before])
+    win.zaturnoMarketing.push(GRANT)
+    await flush()
+    expect(hidden()).toContain('Nova')
+  })
+
+  it('coleta desligada depois: a origem guardada e o campo oculto são limpos', async () => {
+    config.formularios = [form({ confirmacao: 'api' })]
+    await load([GRANT])
+    config.coleta = false
+    await load()
+    expect(localStorage.getItem(STORE)).toBeNull()
+    expect(document.querySelector<HTMLInputElement>('input[name="zaturno_atribuicao"]')!.value).toBe('')
+  })
+
+  it('cookies da Meta só com o compartilhamento concedido pelo CRM, não pelo pedido do site', async () => {
+    vi.spyOn(document, 'cookie', 'get').mockReturnValue('_fbc=fb.1.x; _fbp=fb.1.y')
+    const both = ['consentimento', { atribuicao: true, compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 1 }, referencia: 'cmp-1' }]
+    await load([both])
+    expect(localStorage.getItem(STORE)).not.toContain('fb.1')
+    localStorage.clear()
+    config.compartilhamento = true
+    await load([both])
+    expect(localStorage.getItem(STORE)).not.toContain('fb.1')
+    localStorage.clear()
+    granted = { atribuicao: true, compartilhamento: true }
+    await load([both])
+    expect(localStorage.getItem(STORE)).toContain('fb.1.x')
+  })
+
   it('origem vencida ou revogada no CRM é apagada', async () => {
     const store = (exp: number) => localStorage.setItem(STORE, JSON.stringify({ c: 'comprovante-1', m: 'm1', em: 1, exp, k: '', share: false, v: [] }))
     store(Date.now() - 1000)
@@ -151,6 +200,42 @@ describe('formulários', () => {
     expect(captures()[1]!.submissaoId).toBe(captures()[0]!.submissaoId)
     await load()
     expect(captures()).toHaveLength(2)
+  })
+
+  it('envios sobrepostos: a confirmação fora de ordem manda só a tentativa aceita', async () => {
+    await load()
+    const phone = document.querySelector<HTMLInputElement>('input[name="fone"]')!
+    submitForm()
+    const first = win.zaturnoMarketing.envio('contato')
+    phone.value = '(45) 99911-2233'
+    submitForm()
+    const second = win.zaturnoMarketing.envio('contato')
+    expect(second).not.toBe(first)
+    // Sem dizer qual foi aceita, nenhuma vai no lugar da outra.
+    win.zaturnoMarketing.confirmar('contato')
+    await flush()
+    expect(captures()).toHaveLength(0)
+    expect(requests.map((item) => item.body)).toContainEqual({ sessao: 'sessao', problemas: ['confirmacao_ambigua'], formulario: 'contato' })
+    win.zaturnoMarketing.confirmar('contato', { submissaoId: first })
+    win.zaturnoMarketing.confirmar('contato', { submissaoId: first })
+    await flush()
+    expect(captures()).toHaveLength(1)
+    expect(captures()[0]).toMatchObject({ submissaoId: first, campos: { celular: '(45) 99988-7766' } })
+    await load()
+    expect(captures()).toHaveLength(1)
+  })
+
+  it('a página de sucesso confirma o último envio, com a origem autorizada quando ele foi feito', async () => {
+    config.formularios = [form({ confirmacao: 'pagina_sucesso', confirmacaoValor: '/obrigado' })]
+    await load([GRANT])
+    submitForm()
+    document.querySelector<HTMLInputElement>('input[name="fone"]')!.value = '(45) 99911-2233'
+    submitForm()
+    visit('/obrigado')
+    await load()
+    await load()
+    expect(captures()).toHaveLength(1)
+    expect(captures()[0]).toMatchObject({ campos: { celular: '(45) 99911-2233' }, atribuicao: { comprovante: 'comprovante-1' } })
   })
 
   it('página de confirmação só vale depois de um envio', async () => {
@@ -196,5 +281,68 @@ describe('formulários', () => {
     expect(() => submitForm()).not.toThrow()
     expect(() => win.zaturnoMarketing.confirmar('contato')).not.toThrow()
     await flush()
+  })
+})
+
+describe('travessia entre endereços do mesmo site', () => {
+  const click = (href: string) => {
+    const link = document.createElement('a')
+    link.setAttribute('href', href)
+    document.body.appendChild(link)
+    let followed = ''
+    link.addEventListener('click', (event) => {
+      followed = link.href
+      event.preventDefault()
+    })
+    link.click()
+    return { link, followed }
+  }
+  const pack = { comprovante: 'comprovante-www', manifestacaoId: 'm-www', manifestadaEm: new Date(Date.now() - 60_000).toISOString(), expiraEm: new Date(Date.now() + 86_400_000).toISOString(), textos: { atribuicao: 1 }, visitas: [{ id: 'visita-www', em: new Date(Date.now() - 30_000).toISOString(), utm: { campaign: 'Verao' }, cliques: { gclid: 'Clique1' } }] }
+  const CODE = 'a'.repeat(48)
+
+  it('o link ao outro endereço leva só um código, e o link da página não muda', async () => {
+    await load([GRANT])
+    const { link, followed } = click('https://contato.acme.com.br/fale?x=1#form')
+    await flush()
+    expect(followed).toMatch(/^https:\/\/contato\.acme\.com\.br\/fale\?x=1&zt_origem=[a-f0-9]{48}#form$/)
+    expect(link.getAttribute('href')).toBe('https://contato.acme.com.br/fale?x=1#form')
+    const body = requests.find((item) => item.path === '/transferencia')!.body!
+    expect(followed).toContain(body.codigo)
+    expect(body).toMatchObject({ destino: 'https://contato.acme.com.br', atribuicao: { comprovante: 'comprovante-1' } })
+  })
+
+  it('terceiros e visitante sem autorização não recebem código', async () => {
+    await load([GRANT])
+    expect(click('https://outro.com.br/').followed).toBe('https://outro.com.br/')
+    await load()
+    expect(click('https://contato.acme.com.br/').followed).toBe('https://contato.acme.com.br/')
+    expect(requests.some((item) => item.path === '/transferencia')).toBe(false)
+  })
+
+  it('no destino, o código sai da URL e a origem só entra depois da autorização; o envio leva a campanha', async () => {
+    incoming = pack
+    visit(`/fale?x=1&zt_origem=${CODE}#form`)
+    await load()
+    expect(location.search + location.hash).toBe('?x=1#form')
+    expect(requests.some((item) => item.path === '/transferencia/resgatar')).toBe(false)
+    // O aviso de cookies pode informar a escolha mais de uma vez.
+    win.zaturnoMarketing.push(GRANT, GRANT)
+    await flush()
+    submitForm()
+    win.zaturnoMarketing.confirmar('contato')
+    await flush()
+    expect(captures()[0]).toMatchObject({ atribuicao: { comprovante: 'comprovante-www', visitas: [{ id: 'visita-www', utm: { campaign: 'Verao' } }] } })
+    expect(requests.filter((item) => item.path === '/transferencia/resgatar')).toHaveLength(1)
+  })
+
+  it('com origem própria no destino, junta as visitas e a revogação alcança os dois comprovantes', async () => {
+    await load([GRANT])
+    incoming = pack
+    visit(`/fale?zt_origem=${CODE}`)
+    await load([GRANT])
+    expect(win.zaturnoMarketing.atribuicao()).toMatchObject({ comprovante: 'comprovante-www', visitas: [{ id: 'visita-www' }, { utm: { campaign: 'Verao' } }] })
+    win.zaturnoMarketing.push(['revogar'])
+    await flush()
+    expect(requests.filter((item) => item.path === '/consentimento/revogar').map((item) => item.body!.comprovante).sort()).toEqual(['comprovante-1', 'comprovante-www'])
   })
 })

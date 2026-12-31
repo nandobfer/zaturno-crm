@@ -9,8 +9,8 @@ Nenhum dado é enviado a plataformas de anúncios.
 - **Site** (`marketing_sites`): nome, origens autorizadas (protocolo, domínio e porta exatos; `http` só em localhost) e identificador público. Nasce sem receber.
 - **Formulário** (`marketing_forms`): identificador imutável, mapeamento dos campos (`nome`, `celular`, `telefone`, `email`, `cargo`), forma de confirmação, filial e coluna inicial. Nasce pausado. A filial é obrigatória quando a empresa tem filiais.
 - Ativar site, formulário ou credencial exige o Marketing no plano. Pausar é sempre possível e interrompe o recebimento comercial.
-- A edição envia a `versao` lida; divergência responde 409 `MARKETING_SITE_CONFLICT`.
-- **Credencial privada**: uma ativa por site, guardada só como hash. O valor aparece uma vez. Trocar ou revogar vale na hora. Nenhuma ferramenta de IA a emite, mostra, troca ou revoga.
+- A edição envia a `versao` lida; divergência responde 409 `MARKETING_SITE_CONFLICT`. A tela guarda a versão de quando o diálogo abriu, mesmo que a lista atualize por baixo.
+- **Credencial privada**: uma ativa por site, guardada só como hash. O valor aparece uma vez. Trocar ou revogar vale na hora. As rotas exigem o `Origin` do CRM, corpo JSON e a prova de `credential/confirmation`: uso único, 5 minutos, presa à pessoa, à sessão, ao site e à operação. Recusada, a credencial atual continua valendo. Nenhuma ferramenta de IA a emite, mostra, troca ou revoga.
 
 ## Situação do site
 
@@ -23,11 +23,15 @@ Nenhum dado é enviado a plataformas de anúncios.
 | Requer atenção | problema relatado há menos de 7 dias, destino inválido ou recebimento com pendência |
 | Pausado | recebimento interrompido |
 
+A leitura respeita a filial: envio, pendência e problema de um formulário (`marketing_forms.diagnostico`) só aparecem para quem o alcança. `ultimaComunicacaoEm` muda só quando o script lê a configuração, nunca com um envio. Problema anterior ao último envio visível é dado como resolvido.
+
 O teste local usa dados fictícios, não grava nada e não muda a situação.
 
 ## Confirmação do envio
 
 O evento `submit` nunca confirma sozinho; só prepara o identificador e os campos. Confirmam: `zaturnoMarketing.push(["confirmar", id])`, a página de sucesso (depois de um envio na mesma aba), um evento do `dataLayer` (GTM) ou a API do servidor. Formulário na modalidade API recusa a confirmação do navegador.
+
+Cada tentativa tem o próprio identificador. No `submit`, o site lê `zaturnoMarketing.envio(id)` e o devolve na confirmação (`{ submissaoId }`; no GTM, `zaturno: { submissaoId }`). Sem ele, só confirma quando há uma tentativa em aberto; com mais de uma, nenhuma é enviada e o site recebe o problema `confirmacao_ambigua`. A página de sucesso confirma a última tentativa da aba.
 
 O script nunca cancela o envio original, não lê senha nem campo sem mapeamento e contém as próprias falhas. Carrega de forma assíncrona: um formulário enviado antes de a configuração chegar não é capturado pelo navegador. Quando nenhum envio pode se perder, use a API.
 
@@ -38,6 +42,7 @@ Em `/api/entrada/v1/{slug}/marketing/sites/{siteId}/`, na especificação OpenAP
 | Rota | Canal |
 |---|---|
 | `config`, `diagnostico`, `consentimento` | navegador (origem autorizada; sessão temporária de 2 h nas gravações) |
+| `transferencia`, `transferencia/resgatar` | navegador (sessão temporária) |
 | `consentimento/revogar` | comprovante, ou envio com a credencial privada |
 | `formularios/{formId}/captura` | navegador |
 | `formularios/{formId}/submissoes` | servidor do site, com `Authorization: Bearer zms_…` |
@@ -63,11 +68,15 @@ A rotina `marketing-retencao` retoma envios parados e descarta os vencidos.
 ## Consentimento e origem na web
 
 - Sem autorização de atribuição, ou com o Marketing desligado, o script não lê nem guarda parâmetro publicitário. **O envio comercial continua.**
+- **A autorização guardada não basta**: em cada página, o script só lê, guarda ou preenche o campo oculto depois que o site informa a escolha atual e com a coleta ligada na empresa. Coleta desligada apaga o que estava guardado.
+- O comprovante devolve as `finalidades` concedidas. `_fbc` e `_fbp` só são lidos com o compartilhamento concedido, e o servidor os descarta sem ele, também pela API.
+- Comprovante revogado ou vencido: o envio é recebido e a origem não é gravada, nem na fila. Gravação e revogação disputam o mesmo registro (`marketing_web_manifestations`) em transação.
 - O CRM valida a versão do texto e devolve um comprovante assinado, com o horário do servidor. Só contam visitas posteriores a ele.
 - A autorização vale **só para os envios que trazem o comprovante** (`MarketingConsent.submissaoId`), nunca para a situação geral do contato: quem preenche pode digitar o telefone de outra pessoa. Recusa ou revogação feita diretamente à empresa prevalece.
 - Revogar no site bloqueia o que foi guardado e o que ainda chegar com o mesmo comprovante (`marketing_web_manifestations`). Telefone nunca é aceito para revogar.
 - Revogar ou eliminar o contato no CRM também invalida os comprovantes dele. Funciona sem a chave de criptografia.
 - Armazenamento no navegador: até 90 dias, limitado pelos prazos globais. Guarda `utm_*`, `zt_conjunto*`, `zt_anuncio*`, `gclid`, `gbraid`, `wbraid`, `fbclid`, a primeira visita e as 19 mais recentes e, só com autorização de compartilhamento, `_fbc` e `_fbp`. Nunca a URL completa.
+- **Entre endereços autorizados do mesmo site**, os links levam `zt_origem`, um código aleatório; a origem fica cifrada em `marketing_transfers` por 5 minutos, vale um resgate e só no destino. O destino retira o código da URL e só resgata depois da autorização dada nele, com a mesma escolha. O prazo é o do endereço de saída. Redirecionamento por código usa `zaturnoMarketing.transferir(url)`. Terceiros nunca recebem código.
 - Na jornada: canal **Site**, classe `campanha_site`. A plataforma vem do identificador de clique, nunca de `utm_source`. Identificadores de clique ficam cifrados em `marketing_evidence`. Macro não substituída é ignorada e id nunca vira nome.
 
 ## Gerador de links
@@ -86,4 +95,4 @@ Google Ads, Meta Ads e Manual. Preserva os parâmetros existentes, a codificaç�
 
 ## Testes
 
-`__tests__/features/marketing/{sites-rules,site-script,sites-tab,link-builder}.test.*` e `sites-mongo.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI o pula).
+`__tests__/features/marketing/{sites-rules,site-script,site-credential-route,sites-tab,link-builder}.test.*` e `sites-mongo.integration.test.ts` (só com `MONGODB_TEST_URI`, replica set descartável; o CI o pula).

@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
-import { CONFIRMATION_MODES, FORM_FIELDS, type ConfirmationMode, type FormField } from "@/features/marketing/sites/constants"
+import { CONFIRMATION_MODES, FORM_FIELDS, SITE_PROBLEMS, type ConfirmationMode, type FormField, type SiteProblem } from "@/features/marketing/sites/constants"
 
 /** Formulário de um site (`marketing_forms`, ZC-94): mapeamento, confirmação e destino no funil. */
 export interface IMarketingForm {
@@ -16,6 +16,8 @@ export interface IMarketingForm {
     etapa: string
     ativo: boolean
     ultimaSubmissaoEm: Date | null
+    /** Problema relatado neste formulário: só aparece para quem alcança a filial dele. */
+    diagnostico?: { categoria: SiteProblem; em: Date } | null
     versao: number
     createdBy: string
     createdAt: Date
@@ -37,6 +39,7 @@ const formSchema = new Schema<IMarketingForm>(
         etapa: { type: String, required: true },
         ativo: { type: Boolean, default: false },
         ultimaSubmissaoEm: { type: Date, default: null },
+        diagnostico: { type: new Schema({ categoria: { type: String, enum: SITE_PROBLEMS, required: true }, em: { type: Date, required: true } }, { _id: false }), default: null },
         versao: { type: Number, required: true },
         createdBy: { type: String, required: true },
         createdAt: { type: Date, required: true },

@@ -1,4 +1,4 @@
-import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, webRevokeSchema } from "@/features/marketing/sites/schemas"
+import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "@/features/marketing/sites/schemas"
 import { SUBMISSION_RETENTION } from "@/features/marketing/sites/constants"
 import type { z } from "zod"
 
@@ -41,6 +41,7 @@ const RECEIPT = { description: "Recebido. A resposta é sempre a mesma: não inf
 
 const FIELDS = { nome: "Maria Souza", celular: "(45) 99988-7766", email: "maria@exemplo.com.br" }
 const VISIT = { id: "6f1c0f4b7a2e4d5c", em: "2026-12-20T13:05:00.000Z", pagina: "/oferta", utm: { source: "google", medium: "cpc", campaign: "verao", id: "123456789" }, cliques: { gclid: "exemplo-gclid" } }
+const TRANSFER_CODE = "4f1d0c7be2a94c0f8d3b5a6e7f8091a2"
 const CONSENT = { atribuicao: true, compartilhamento: false, textos: { atribuicao: 2 }, referencia: "cmp-registro-000123" }
 
 const body = (schema: string, example: unknown) => ({ required: true, content: json(ref(schema), example) })
@@ -56,19 +57,19 @@ export const marketingSitePaths: Record<string, JsonObject> = {
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/diagnostico": {
         post: {
-            ...browser("Problema de instalação", "Categorias fixas, sem dado do visitante."),
+            ...browser("Problema de instalação", "Categorias fixas, sem dado do visitante. Informe `formulario` quando o problema é de um formulário."),
             parameters: parameters(false),
-            requestBody: body("MarketingDiagnostico", { sessao: "sessao-devolvida-por-config", problemas: ["campo_nao_encontrado"] }),
+            requestBody: body("MarketingDiagnostico", { sessao: "sessao-devolvida-por-config", problemas: ["campo_nao_encontrado"], formulario: "contato" }),
             responses: { "202": RECEIPT, "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "429": RATE_LIMITED },
         },
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/consentimento": {
         post: {
-            ...browser("Registrar a manifestação do visitante", "Valida as finalidades e a versão do texto e devolve um comprovante assinado. Sem autorização de atribuição, ou com o Marketing desligado, `comprovante` vem nulo e nada deve ser capturado."),
+            ...browser("Registrar a manifestação do visitante", "Valida as finalidades e a versão do texto e devolve um comprovante assinado, com as `finalidades` que ele cobre. Sem autorização de atribuição, ou com o Marketing desligado, `comprovante` vem nulo e nada deve ser capturado."),
             parameters: parameters(false),
             requestBody: body("MarketingConsentimento", { sessao: "sessao-devolvida-por-config", ...CONSENT }),
             responses: {
-                "200": { description: "Comprovante", content: json({ type: "object" }, { success: true, data: { comprovante: "comprovante-assinado", manifestacaoId: "b3BhY28", manifestadaEm: "2026-12-20T13:04:58.000Z" } }) },
+                "200": { description: "Comprovante", content: json({ type: "object" }, { success: true, data: { comprovante: "comprovante-assinado", manifestacaoId: "b3BhY28", manifestadaEm: "2026-12-20T13:04:58.000Z", finalidades: { atribuicao: true, compartilhamento: false } } }) },
                 "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "422": failure("Versão do texto desconhecida", "Informe a versão do texto apresentado", "CONSENT_TEXT_UNKNOWN"), "429": RATE_LIMITED,
             },
         },
@@ -82,6 +83,25 @@ export const marketingSitePaths: Record<string, JsonObject> = {
             parameters: parameters(false),
             requestBody: body("MarketingRevogacao", { comprovante: "comprovante-assinado" }),
             responses: { "202": RECEIPT, "400": INVALID, "401": failure("Credencial inválida", "Credencial ausente, inválida ou revogada", "INVALID_CREDENTIAL"), "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "422": failure("Comprovante inválido", "Comprovante inválido", "INVALID_PROOF"), "429": RATE_LIMITED },
+        },
+    },
+    "/api/entrada/v1/{slug}/marketing/sites/{siteId}/transferencia": {
+        post: {
+            ...browser("Levar a origem a outro endereço do site", "Guarda a origem autorizada, cifrada, por 5 minutos. O script leva ao destino só o código aleatório; o destino precisa estar entre os endereços autorizados do mesmo site."),
+            parameters: parameters(false),
+            requestBody: body("MarketingTransferencia", { sessao: "sessao-devolvida-por-config", codigo: TRANSFER_CODE, destino: "https://contato.empresa.com.br", expiraEm: "2027-03-20T13:04:58.000Z", atribuicao: { comprovante: "comprovante-assinado", visitas: [VISIT] } }),
+            responses: { "202": RECEIPT, "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "422": failure("Destino fora dos endereços autorizados", "Destino não autorizado neste site", "TRANSFER_DESTINATION"), "429": RATE_LIMITED },
+        },
+    },
+    "/api/entrada/v1/{slug}/marketing/sites/{siteId}/transferencia/resgatar": {
+        post: {
+            ...browser("Receber a origem levada pelo código", "Vale uma vez e só no endereço de destino. `origem` vem nula com código desconhecido, vencido, já usado ou de autorização revogada."),
+            parameters: parameters(false),
+            requestBody: body("MarketingTransferenciaResgate", { sessao: "sessao-devolvida-por-config", codigo: TRANSFER_CODE }),
+            responses: {
+                "200": { description: "Origem", content: json({ type: "object" }, { success: true, data: { origem: { comprovante: "comprovante-assinado", manifestacaoId: "b3BhY28", manifestadaEm: "2026-12-20T13:04:58.000Z", expiraEm: "2027-03-20T13:04:58.000Z", textos: { atribuicao: 2 }, visitas: [VISIT] } } }) },
+                "400": INVALID, "401": SESSION, "403": ORIGIN, "404": NOT_FOUND, "413": TOO_LARGE, "429": RATE_LIMITED,
+            },
         },
     },
     "/api/entrada/v1/{slug}/marketing/sites/{siteId}/formularios/{formId}/captura": {
@@ -110,6 +130,8 @@ export const marketingSiteSchemas = (fromZod: (schema: z.ZodType) => JsonObject)
     MarketingDiagnostico: fromZod(diagnosticSchema),
     MarketingConsentimento: fromZod(consentProofSchema),
     MarketingRevogacao: fromZod(webRevokeSchema),
+    MarketingTransferencia: fromZod(transferSchema),
+    MarketingTransferenciaResgate: fromZod(transferRedeemSchema),
     MarketingCaptura: fromZod(captureSchema),
     MarketingSubmissao: fromZod(serverSubmissionSchema),
     MarketingRecibo: { type: "object", properties: { success: { const: true }, data: { type: "object", properties: { recebido: { const: true } }, required: ["recebido"] } }, required: ["success", "data"] },

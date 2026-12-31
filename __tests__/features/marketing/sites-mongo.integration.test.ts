@@ -12,8 +12,9 @@ const URI = process.env.MONGODB_TEST_URI
 const DAY = 86_400_000
 const ORIGIN = 'https://www.acme.com.br'
 
-const mocks = vi.hoisted(() => ({ companyId: '', collection: true }))
-vi.mock('@/lib/auth/server', async (original) => ({ ...(await original<object>()), findActiveCompanyBySlug: async (slug: string) => (slug === 'acme' ? { id: mocks.companyId, slug } : null) }))
+const mocks = vi.hoisted(() => ({ companyId: '', collection: true, ctx: null as unknown }))
+vi.mock('@/lib/auth/server', async (original) => ({ ...(await original<object>()), findActiveCompanyBySlug: async (slug: string) => (slug === 'acme' ? { id: mocks.companyId, slug } : null), requireCompany: async () => mocks.ctx }))
+vi.mock('@/lib/auth/terms', () => ({ assertTermsAccepted: vi.fn() }))
 vi.mock('@/lib/after-response', () => ({ runAfterResponse: vi.fn() }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ logApiError: vi.fn(), loggerFor: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }), logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -35,6 +36,7 @@ import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
 import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
+import { MarketingTransfer } from '@/lib/db/models/MarketingTransfer'
 import type { CompanyContext } from '@/lib/auth/context'
 import { marketingOriginMigration } from '@/lib/db/migrations/marketing-origin'
 import { marketingSitesMigration, siteIndexPlan } from '@/lib/db/migrations/marketing-sites'
@@ -43,6 +45,12 @@ import { POST as postConsent } from '@/app/api/entrada/v1/[slug]/marketing/sites
 import { POST as postRevoke } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/consentimento/revogar/route'
 import { POST as postCapture } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/formularios/[formId]/captura/route'
 import { POST as postSubmission } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/formularios/[formId]/submissoes/route'
+import { POST as postDiagnostic } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/diagnostico/route'
+import { POST as postTransfer } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/transferencia/route'
+import { POST as postRedeem } from '@/app/api/entrada/v1/[slug]/marketing/sites/[siteId]/transferencia/resgatar/route'
+import { DELETE as revokeCredentialRoute, POST as issueCredentialRoute } from '@/app/api/[slug]/marketing/sites/[siteId]/credential/route'
+import { POST as confirmCredentialRoute } from '@/app/api/[slug]/marketing/sites/[siteId]/credential/confirmation/route'
+import { decryptSecret } from '@/lib/crypto/secretBox'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import { getRetentionPolicy } from '@/features/marketing/services/policy-service'
 import { resolvePending } from '@/features/marketing/sites/services/pending-service'
@@ -292,5 +300,131 @@ describe.skipIf(!URI)('formulários dos sites no MongoDB real', () => {
     let last = { status: 0, headers: new Headers() } as Awaited<ReturnType<typeof call>>
     for (let index = 0; index < 11; index++) last = await call(postCapture, { sessao, submissaoId: ID('u'), campos: FIELDS })
     expect([last.status, last.headers.get('retry-after')]).toEqual([429, '60'])
+  })
+
+  describe('credencial privada', () => {
+    const CRM = 'https://crm.test'
+    const headers = (session = 'sessao-1') => ({ origin: CRM, 'content-type': 'application/json', cookie: `authjs.session-token=${session}` })
+    const route = (handler: unknown, body: unknown, session?: string) => call(handler, body, headers(session), { siteId: String(siteId) })
+    const works = async (credential: string, letter: string) => (await call(postSubmission, { submissaoId: ID(letter), campos: FIELDS }, { authorization: `Bearer ${credential}` })).status
+    beforeEach(() => {
+      vi.stubEnv('NEXT_PUBLIC_APP_URL', CRM)
+      mocks.ctx = ctx()
+    })
+
+    it('troca só com a prova da mesma operação e sessão, uma vez; recusada, a anterior continua valendo', async () => {
+      // A mesma pessoa em todas as chamadas: o que muda é a sessão.
+      const { confirmacao } = (await route(confirmCredentialRoute, { operacao: 'trocar' })).body.data
+      expect((await route(issueCredentialRoute, { operacao: 'trocar', confirmacao: 'x'.repeat(43) })).status).toBe(403)
+      expect((await route(issueCredentialRoute, { operacao: 'trocar', confirmacao }, 'sessao-2')).status).toBe(403)
+      expect((await route(revokeCredentialRoute, { confirmacao })).status).toBe(403)
+      expect(await works(CREDENTIAL, 'A')).toBe(202)
+      const attempts = await Promise.all([route(issueCredentialRoute, { operacao: 'trocar', confirmacao }), route(issueCredentialRoute, { operacao: 'trocar', confirmacao })])
+      expect(attempts.map((item) => item.status).sort()).toEqual([201, 403])
+      const issued = attempts.find((item) => item.status === 201)!.body.data.credencial
+      expect([await works(CREDENTIAL, 'B'), await works(issued, 'B')]).toEqual([401, 202])
+    })
+
+    it('confirmação vencida é recusada; revogar exige a própria', async () => {
+      const expired = (await route(confirmCredentialRoute, { operacao: 'revogar' })).body.data.confirmacao
+      await MarketingSite.updateOne({ _id: siteId }, { $set: { 'confirmacaoCredencial.expiraEm': new Date(Date.now() - 1) } })
+      expect((await route(revokeCredentialRoute, { confirmacao: expired })).status).toBe(403)
+      expect(await works(CREDENTIAL, 'C')).toBe(202)
+      const { confirmacao } = (await route(confirmCredentialRoute, { operacao: 'revogar' })).body.data
+      expect((await route(revokeCredentialRoute, { confirmacao })).status).toBe(200)
+      expect(await works(CREDENTIAL, 'D')).toBe(401)
+    })
+  })
+
+  it('comprovante já revogado: o envio pendente é recebido e não guarda nada publicitário, nem ao repetir', async () => {
+    const proof = await consent()
+    const atribuicao = { comprovante: proof.comprovante, visitas: [visit('visita-12', 'verao', 1)] }
+    const campos = { nome: 'Maria', email: 'maria@exemplo.com.br' }
+    await call(postRevoke, { comprovante: proof.comprovante })
+    for (let index = 0; index < 2; index++) expect((await capture(ID('E'), { campos, atribuicao })).status).toBe(202)
+    expect(await saved(ID('E'))).toMatchObject({ estado: 'pendente', atribuicao: { estado: 'ausente', dados: null, manifestacaoId: null } })
+  })
+
+  it('revogação simultânea ao envio nunca deixa a origem na fila', async () => {
+    for (const letter of ['F', 'G', 'H', 'I']) {
+      const proof = await consent()
+      const atribuicao = { comprovante: proof.comprovante, visitas: [visit(`visita-1${letter}`, 'verao', 1)] }
+      const statuses = await Promise.all([capture(ID(letter), { campos: { email: 'maria@exemplo.com.br' }, atribuicao }), call(postRevoke, { comprovante: proof.comprovante })])
+      expect(statuses.map((item) => item.status)).toEqual([202, 202])
+      expect((await saved(ID(letter)))?.atribuicao.dados ?? null).toBeNull()
+    }
+  })
+
+  it('cookies da Meta só são guardados com o compartilhamento em vigor, também pela API', async () => {
+    const signals = { cliques: { gclid: 'g-1', fbc: 'fb.1.c', fbp: 'fb.1.p' } }
+    const pending = { email: 'maria@exemplo.com.br' }
+    const stored = async (letter: string) => decryptSecret((await saved(ID(letter)))!.atribuicao.dados as never)
+    const consentimento = (compartilhamento: boolean) => ({ atribuicao: true, compartilhamento, textos: { atribuicao: 1, ...(compartilhamento ? { compartilhamento: 2 } : {}) }, referencia: `cmp-${compartilhamento}`, manifestadaEm: new Date(Date.now() - 1000).toISOString() })
+    await MarketingSettings.updateOne({ companyId }, { $push: { textos: { versao: 2, finalidade: 'compartilhamento', texto: 'Compartilha?', criadoEm: new Date(), criadoPor: 'a' } } })
+    await submit(ID('J'), { campos: pending, consentimento: consentimento(false), visitas: [visit('visita-13', 'verao', 0, signals)] })
+    expect(await stored('J')).toContain('g-1')
+    expect(await stored('J')).not.toContain('fb.1')
+    await submit(ID('K'), { campos: pending, consentimento: consentimento(true), visitas: [visit('visita-14', 'verao', 0, signals)] })
+    expect(await stored('K')).toContain('fb.1.c')
+    // A empresa usa só a atribuição: o comprovante diz isso, e o pedido do site não vale.
+    await MarketingSettings.updateOne({ companyId }, { $set: { finalidades: ['atribuicao'] } })
+    const proof = (await call(postConsent, { sessao: await session(), atribuicao: true, compartilhamento: true, textos: { atribuicao: 1, compartilhamento: 2 }, referencia: 'cmp' })).body.data
+    expect(proof.finalidades).toEqual({ atribuicao: true, compartilhamento: false })
+    await capture(ID('L'), { campos: pending, atribuicao: { comprovante: proof.comprovante, visitas: [visit('visita-15', 'verao', 1, signals)] } })
+    expect(await stored('L')).not.toContain('fb.1')
+  })
+
+  it('site dividido entre filiais: envio e problema da outra filial não mudam nada para quem só alcança a sua', async () => {
+    const [mine, other] = [new Types.ObjectId(), new Types.ObjectId()]
+    await MarketingForm.updateOne({ companyId, identificador: 'contato' }, { $set: { filialId: mine } })
+    const now = new Date()
+    await MarketingForm.create({ companyId, siteId, identificador: 'outra', nome: 'Outra', confirmacao: 'evento', mapeamento: { nome: 'nome', celular: 'fone' }, etapa: 'lead', filialId: other, ativo: true, versao: 1, createdBy: 'a', updatedBy: 'a', createdAt: now, updatedAt: now })
+    const branchCtx = { ...ctx(), scopedFilter: async () => ({ companyId, filialId: { $in: [mine] } }) } as unknown as CompanyContext
+    const sessao = await session()
+    await MarketingSite.updateOne({ _id: siteId }, { $set: { ultimaComunicacaoEm: new Date(Date.now() - 60_000) } })
+    const before = await getSite(branchCtx, String(siteId))
+    await call(postSubmission, { submissaoId: ID('M'), campos: { email: 'maria@exemplo.com.br' } }, { authorization: `Bearer ${CREDENTIAL}` }, { formId: 'outra' })
+    await call(postDiagnostic, { sessao, problemas: ['campo_nao_encontrado'], formulario: 'outra' })
+    expect(await saved(ID('M'))).toBeTruthy()
+    expect(await getSite(branchCtx, String(siteId))).toEqual(before)
+    const all = await getSite(ctx(), String(siteId))
+    expect(all.formularios.find((item) => item.identificador === 'outra')).toMatchObject({ pendencias: 1, ultimaSubmissaoEm: expect.any(String) })
+  })
+
+  describe('travessia entre endereços do site', () => {
+    const OTHER = 'https://contato.acme.com.br'
+    const CODE = 'c'.repeat(48)
+    const send = async (comprovante: string, extra: object = {}) => call(postTransfer, { sessao: await session(), codigo: CODE, destino: OTHER, expiraEm: new Date(Date.now() + 10 * DAY).toISOString(), atribuicao: { comprovante, visitas: [visit('visita-16', 'verao', 1)] }, ...extra })
+    const otherSession = async () => (await call(getConfig, undefined, { origin: OTHER })).body.data.sessao
+    const redeem = async () => (await call(postRedeem, { sessao: await otherSession(), codigo: CODE }, { origin: OTHER })).body.data.origem
+    beforeEach(() => MarketingSite.updateOne({ _id: siteId }, { $set: { origens: [ORIGIN, OTHER] } }))
+
+    it('a origem chega ao outro endereço uma vez, e o envio de lá traz a campanha', async () => {
+      const proof = await consent()
+      expect((await send(proof.comprovante)).status).toBe(202)
+      expect(JSON.stringify(await MarketingTransfer.find().lean())).not.toMatch(/clique-|cccccc/)
+      // O próprio endereço de saída não resgata.
+      expect((await call(postRedeem, { sessao: await session(), codigo: CODE })).body.data.origem).toBeNull()
+      const origem = await redeem()
+      expect(Date.parse(origem.expiraEm)).toBeLessThanOrEqual(Date.now() + 10 * DAY)
+      expect(await redeem()).toBeNull()
+      const sent = await call(postCapture, { sessao: await otherSession(), submissaoId: ID('N'), campos: FIELDS, atribuicao: { comprovante: origem.comprovante, visitas: origem.visitas } }, { origin: OTHER })
+      expect(sent.status).toBe(202)
+      expect((await MarketingInteraction.findOne({ companyId }).lean())?.campanha?.nome).toBe('verao')
+    })
+
+    it('destino fora do cadastro é recusado; comprovante revogado ou código vencido não entrega nada', async () => {
+      const proof = await consent()
+      expect((await send(proof.comprovante, { destino: 'https://outro.com.br' })).status).toBe(422)
+      await send(proof.comprovante)
+      await MarketingTransfer.updateMany({}, { $set: { expiraEm: new Date(Date.now() - 1) } })
+      expect(await redeem()).toBeNull()
+      await MarketingTransfer.deleteMany({})
+      await send(proof.comprovante)
+      await call(postRevoke, { comprovante: proof.comprovante })
+      expect(await MarketingTransfer.countDocuments()).toBe(0)
+      await send(proof.comprovante)
+      expect(await redeem()).toBeNull()
+    })
   })
 })

@@ -20,7 +20,7 @@ export function CredentialDialog({ site, onClose }: { site: MarketingSiteDto; on
     const [value, setValue] = useState<string | null>(null)
     const [confirming, setConfirming] = useState<"trocar" | "revogar" | null>(null)
     const generate = async () => {
-        const result = await issue.mutateAsync(site.id)
+        const result = await issue.mutateAsync({ id: site.id, operacao: site.credencial ? "trocar" : "emitir" })
         setValue(result.credencial)
         setConfirming(null)
     }

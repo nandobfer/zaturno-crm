@@ -40,7 +40,7 @@ describe('buildPublicApiSpec', () => {
       'POST /api/entrada/v1/{slug}/clientes',
       'POST /api/entrada/v1/{slug}/estoque',
       'POST /api/entrada/v1/{slug}/historico-compras',
-      ...['consentimento', 'consentimento/revogar', 'diagnostico', 'formularios/{formId}/captura', 'formularios/{formId}/submissoes'].map((path) => `POST /api/entrada/v1/{slug}/marketing/sites/{siteId}/${path}`),
+      ...['consentimento', 'consentimento/revogar', 'diagnostico', 'formularios/{formId}/captura', 'formularios/{formId}/submissoes', 'transferencia', 'transferencia/resgatar'].map((path) => `POST /api/entrada/v1/{slug}/marketing/sites/{siteId}/${path}`),
       'POST /api/entrada/v1/{slug}/ofertas',
       'POST /api/entrada/v1/{slug}/produtos',
       'POST /api/mcp',

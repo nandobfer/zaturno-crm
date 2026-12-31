@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { FileInput } from "lucide-react"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -44,6 +45,8 @@ export function FormDialog({ site, item, onClose }: { site: MarketingSiteDto; it
             etapa: item?.etapa ?? "",
         },
     })
+    // A versão é a dos valores que abriram o diálogo: com a da lista, que muda por baixo, salvar desfaria a edição de outra pessoa.
+    const [versao] = useState(item?.versao)
     const { errors, isDirty } = form.formState
     const confirmacao = useWatch({ control: form.control, name: "confirmacao" })
     const valueField = confirmacao === "pagina_sucesso" || confirmacao === "gtm" ? VALUE_FIELD[confirmacao] : null
@@ -52,7 +55,7 @@ export function FormDialog({ site, item, onClose }: { site: MarketingSiteDto; it
 
     const submit = form.handleSubmit(async ({ identificador, ...values }) => {
         try {
-            if (item) await update.mutateAsync({ siteId: site.id, id: item.id, versao: item.versao, ...values })
+            if (item) await update.mutateAsync({ siteId: site.id, id: item.id, versao: versao!, ...values })
             else await create.mutateAsync({ siteId: site.id, identificador, ...values })
             toast.success(item ? "Formulário atualizado" : "Formulário cadastrado")
             onClose()

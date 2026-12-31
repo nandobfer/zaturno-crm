@@ -61,7 +61,7 @@ function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext 
                     <CopyBlock label="Tag do script" value={gtmSnippet(context)} />
                 </Step>
                 <Step title="Crie a tag do consentimento">
-                    <p>Dispare quando o seu aviso de cookies liberar a categoria de publicidade.</p>
+                    <p>Dispare em todas as páginas, assim que o seu aviso de cookies liberar a categoria de publicidade.</p>
                     <CopyBlock label="Tag do consentimento" value={consentSnippet(context)} />
                 </Step>
                 <Step title="Avise o sucesso do formulário">
@@ -76,7 +76,7 @@ function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext 
             <>
                 <Consent context={context} />
                 <Step title="Confirme o envio aceito">
-                    <p>O script lê só os campos mapeados quando o formulário é enviado e os manda ao CRM depois desta confirmação.</p>
+                    <p>O script lê só os campos mapeados quando o formulário é enviado e os manda ao CRM depois desta confirmação. O identificador garante que só a tentativa aceita seja registrada.</p>
                     <CopyBlock label="Código da confirmação" value={confirmSnippet(context)} />
                 </Step>
             </>
@@ -112,7 +112,7 @@ function GuideSteps({ guide, context }: { guide: Guide; context: SnippetContext 
                 <p>Confira se o endereço do site está autorizado, com https e www quando houver, e se um bloqueador de anúncios não impediu o script. Para não depender do navegador, use a API.</p>
             </Step>
             <Step title="A origem não aparece">
-                <p>Ela só é guardada depois da autorização e quando o link tem parâmetros de campanha. Domínios diferentes não compartilham a origem guardada.</p>
+                <p>Ela só é guardada depois da autorização e quando o link tem parâmetros de campanha. O aviso de cookies precisa informar a escolha em todas as páginas. Entre endereços autorizados do mesmo site, a origem acompanha os links; em redirecionamento por código, use zaturnoMarketing.transferir.</p>
             </Step>
             <Step title="Remover a integração">
                 <p>Pause o site aqui e retire o script (ou a tag) do site. Se usou a API, revogue a credencial.</p>

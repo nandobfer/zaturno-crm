@@ -14,6 +14,12 @@ const PROBLEM_MAX_AGE_MS = 7 * 86_400_000
 /** Problema relatado há mais de uma semana, sem repetir, deixa de contar. */
 export const currentProblem = (problema: SiteState["problema"], now: Date) => (problema && now.getTime() - problema.em.getTime() < PROBLEM_MAX_AGE_MS ? problema : null)
 
+/** Um envio recebido depois do problema mostra que ele foi resolvido. */
+export const openProblem = (problema: SiteState["problema"] | undefined, ultimaSubmissaoEm: Date | null, now: Date) => {
+    const current = currentProblem(problema ?? null, now)
+    return current && ultimaSubmissaoEm && ultimaSubmissaoEm >= current.em ? null : current
+}
+
 /** Situação do site: a instalação técnica é separada do recebimento comercial. */
 export function siteStatus(site: SiteState, now = new Date()): SiteStatus {
     if (!site.ativo) return site.detectadoEm || site.ultimaSubmissaoEm ? "pausado" : "aguardando_instalacao"

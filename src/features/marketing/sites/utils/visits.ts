@@ -28,6 +28,9 @@ export function visitClicks({ cliques }: VisitInput): Record<string, string> {
     return Object.fromEntries(Object.entries(cliques).flatMap(([key, value]) => (cleanValue(value) ? [[key, value as string]] : [])))
 }
 
+/** `_fbc` e `_fbp` servem só ao compartilhamento: sem ele, não são guardados. */
+export const withoutSharedSignals = (visit: VisitInput): VisitInput => ({ ...visit, cliques: { ...visit.cliques, fbc: undefined, fbp: undefined } })
+
 /** Visita sem parâmetro publicitário não é interação (nem orgânica). Cookies da Meta sozinhos não comprovam anúncio. */
 export function isAdvertisingVisit(visit: VisitInput): boolean {
     const references = [toReference(visit.utm.id, visit.utm.campaign), toReference(visit.conjunto?.id, visit.conjunto?.nome), toReference(visit.anuncio?.id, visit.anuncio?.nome)]

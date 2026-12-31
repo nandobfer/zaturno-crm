@@ -1,4 +1,4 @@
-import { Types } from "mongoose"
+import { Types, type ClientSession } from "mongoose"
 import { DomainError } from "@/lib/auth/company-route"
 import { recordAudit } from "@/lib/audit/record"
 import { inTransaction } from "@/lib/db/transaction"
@@ -14,7 +14,9 @@ import { closing } from "../../services/consent-service"
 import { publishLeadOrigin } from "../../services/events"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
+import { newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { AttributionInput, ConsentProofInput, ServerSubmissionInput, VisitInput } from "../schemas"
+import { withoutSharedSignals } from "../utils/visits"
 import { discardByManifestation } from "./web-privacy"
 import { opaqueId, readSigned, signPayload } from "./signing"
 
@@ -62,17 +64,19 @@ export interface ConsentProofDto {
     comprovante: string | null
     manifestacaoId: string | null
     manifestadaEm: string
+    /** Finalidades que o comprovante cobre de fato: a empresa pode não usar todas as que o visitante aceitou. */
+    finalidades: Record<ConsentPurpose, boolean>
 }
 
 /** Sem autorização de atribuição, ou com o Marketing desligado, não há comprovante: nada é capturado. */
 export async function issueConsentProof(site: Pick<IMarketingSite, "companyId" | "publicId">, input: ConsentProofInput, now = new Date()): Promise<ConsentProofDto> {
-    const none = { comprovante: null, manifestacaoId: null, manifestadaEm: now.toISOString() }
+    const none = { comprovante: null, manifestacaoId: null, manifestadaEm: now.toISOString(), finalidades: { atribuicao: false, compartilhamento: false } }
     const companyId = String(site.companyId)
     if (!input.atribuicao || !(await isCollectionEnabled(companyId))) return none
     const f = authorizedPurposes(await loadMarketingSettings(companyId), input)
     if (!f.atribuicao) return none
     const payload: ProofPayload = { s: site.publicId, m: opaqueId(), em: now.toISOString(), f, r: input.referencia }
-    return { comprovante: signPayload("consentimento", { ...payload }), manifestacaoId: payload.m, manifestadaEm: payload.em }
+    return { comprovante: signPayload("consentimento", { ...payload }), manifestacaoId: payload.m, manifestadaEm: payload.em, finalidades: { atribuicao: true, compartilhamento: Boolean(f.compartilhamento) } }
 }
 
 /** Só visitas posteriores à autorização e anteriores ao recebimento: nada é retroativo. */
@@ -100,6 +104,29 @@ export async function attributionFromServer(site: Pick<IMarketingSite, "companyI
     const textos = authorizedPurposes(await loadMarketingSettings(String(site.companyId)), consent)
     if (!textos.atribuicao) return null
     return { manifestacaoId: serverManifestation(site.publicId, input.submissaoId), manifestadaEm: em.toISOString(), textos, referencia: consent.referencia, visitas: coveredVisits(input.visitas ?? [], em, now) }
+}
+
+/** O que pode ser guardado agora: nada com a coleta desligada, e os cookies da Meta só com o compartilhamento em vigor. */
+export async function permittedOrigin(companyId: string, origin: WebAttribution): Promise<WebAttribution | null> {
+    if (!(await isCollectionEnabled(companyId))) return null
+    const { finalidades } = await loadMarketingSettings(companyId)
+    if (origin.textos.compartilhamento && finalidades.includes("compartilhamento")) return origin
+    return { ...origin, visitas: origin.visitas.map(withoutSharedSignals) }
+}
+
+/**
+ * Autorização dentro do prazo e sem revogação. Escreve na manifestação, o mesmo registro da revogação: dentro de uma
+ * transação, quem conclui depois vê o outro.
+ */
+export async function lockManifestation(companyId: Types.ObjectId, origin: Pick<WebAttribution, "manifestacaoId" | "manifestadaEm">, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<boolean> {
+    const { venceEm } = newExpiry(policy, "validadeAutorizacao", new Date(origin.manifestadaEm))
+    if (venceEm <= now) return false
+    const manifestation = (await MarketingWebManifestation.findOneAndUpdate(
+        { companyId, manifestacaoId: origin.manifestacaoId },
+        { $inc: { usos: 1 }, $setOnInsert: { revogadaEm: null, expiraEm: venceEm } },
+        { upsert: true, returnDocument: "after", session },
+    ).lean()) as { revogadaEm: Date | null } | null
+    return !manifestation?.revogadaEm
 }
 
 export const serverManifestation = (publicId: string, submissaoId: string) => `api:${publicId}:${submissaoId}`

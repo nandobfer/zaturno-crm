@@ -41,7 +41,7 @@ export const SITE_STATUS_HINTS: Record<SiteStatus, string> = {
 }
 
 /** Problemas que o script pode relatar, sem dado do visitante. */
-export const SCRIPT_PROBLEMS = ["formulario_nao_encontrado", "campo_nao_encontrado", "armazenamento_indisponivel", "instalacao_duplicada", "confirmacao_sem_dados"] as const
+export const SCRIPT_PROBLEMS = ["formulario_nao_encontrado", "campo_nao_encontrado", "armazenamento_indisponivel", "instalacao_duplicada", "confirmacao_sem_dados", "confirmacao_ambigua"] as const
 export const SITE_PROBLEMS = [...SCRIPT_PROBLEMS, "origem_nao_autorizada", "formulario_desconhecido", "credencial_invalida"] as const
 export type SiteProblem = (typeof SITE_PROBLEMS)[number]
 export const SITE_PROBLEM_LABELS: Record<SiteProblem, { titulo: string; orientacao: string }> = {
@@ -50,6 +50,7 @@ export const SITE_PROBLEM_LABELS: Record<SiteProblem, { titulo: string; orientac
     armazenamento_indisponivel: { titulo: "Armazenamento do navegador bloqueado", orientacao: "A origem não acompanha a navegação nesses visitantes. Os envios continuam chegando." },
     instalacao_duplicada: { titulo: "Script instalado mais de uma vez", orientacao: "Mantenha só uma instalação: direta ou pelo Google Tag Manager." },
     confirmacao_sem_dados: { titulo: "Confirmação sem os dados do formulário", orientacao: "O sucesso foi avisado sem um envio antes. Confira o evento ou a página de confirmação." },
+    confirmacao_ambigua: { titulo: "Confirmação sem o identificador do envio", orientacao: "Havia mais de um envio em aberto e nenhum foi registrado. Informe o submissaoId na confirmação, como no código de instalação." },
     origem_nao_autorizada: { titulo: "Chamada de um domínio não autorizado", orientacao: "Inclua o endereço completo do site nos domínios autorizados, com https e, se houver, www." },
     formulario_desconhecido: { titulo: "Formulário desconhecido ou pausado", orientacao: "Confira o identificador usado no site e se o formulário está ativo." },
     credencial_invalida: { titulo: "Credencial privada recusada", orientacao: "Atualize a credencial no servidor do site ou gere uma nova." },
@@ -104,4 +105,10 @@ export const RATE_LIMITS = { trafegoPorMinuto: 60, sitePorMinuto: 1200, capturaT
 
 export const SCRIPT_PATH = "/marketing/v1.js"
 export const CREDENTIAL_PREFIX = "zms_"
+export const CREDENTIAL_OPERATIONS = ["emitir", "trocar", "revogar"] as const
+export type CredentialOperation = (typeof CREDENTIAL_OPERATIONS)[number]
+/** Validade da confirmação de uma operação na credencial. */
+export const CREDENTIAL_CONFIRMATION_MS = 5 * 60_000
+/** Validade do código que leva a origem a outro endereço do site. */
+export const TRANSFER_MS = 5 * 60_000
 export const FORM_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,59}$/

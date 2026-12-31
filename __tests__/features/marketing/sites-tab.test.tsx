@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { MarketingSiteDto, MarketingSitesDto } from '@/features/marketing/sites/types'
 
-const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), issue: vi.fn(), refetch: vi.fn() }))
+const mocks = vi.hoisted(() => ({ query: {} as Record<string, unknown>, can: true, updateSite: vi.fn(), updateForm: vi.fn(), issue: vi.fn(), refetch: vi.fn() }))
 const mutation = (mutateAsync: unknown = vi.fn()) => ({ isPending: false, mutate: vi.fn(), mutateAsync })
 
 vi.mock('framer-motion', async () => (await import('../../helpers/framer-motion')).framerMotionMock())
@@ -15,7 +15,7 @@ vi.mock('@/features/marketing/hooks/useMarketingSites', () => ({
   PENDING_PAGE_SIZE: 10,
   useMarketingSites: () => mocks.query,
   useUpdateSite: () => mutation(mocks.updateSite),
-  useUpdateForm: () => mutation(),
+  useUpdateForm: () => mutation(mocks.updateForm),
   useCreateSite: () => mutation(),
   useCreateForm: () => mutation(),
   useIssueCredential: () => mutation(mocks.issue),
@@ -73,6 +73,28 @@ describe('Configurações › Marketing › Sites e formulários', () => {
     await waitFor(() => expect(document.body.innerHTML).toContain('zms_segredo-novo'))
     fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Fechar' }).at(-1)!)
     await waitFor(() => expect(document.body.innerHTML).not.toContain('zms_segredo-novo'))
+  })
+
+  it('edição aberta enquanto a lista muda: salva com a versão que a pessoa leu, para o servidor acusar o conflito', async () => {
+    mocks.updateSite.mockResolvedValue(site)
+    const view = render(<MarketingSitesTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Site principal' }))
+    mocks.query = loaded({ sites: [{ ...site, origens: ['https://novo.acme.com.br'], versao: 5 }] })
+    view.rerender(<MarketingSitesTab />)
+    fireEvent.change(screen.getByLabelText(/Nome do site/), { target: { value: 'Outro nome' } })
+    fireEvent.submit(document.getElementById('marketing-site-form')!)
+    await waitFor(() => expect(mocks.updateSite).toHaveBeenCalledWith({ id: 's1', versao: 4, nome: 'Outro nome', origens: ['https://www.acme.com.br'] }))
+  })
+
+  it('o mesmo vale para o formulário', async () => {
+    mocks.updateForm.mockResolvedValue(site)
+    const view = render(<MarketingSitesTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Contato' }))
+    mocks.query = loaded({ sites: [{ ...site, formularios: [{ ...site.formularios[0]!, versao: 2 }] }] })
+    view.rerender(<MarketingSitesTab />)
+    fireEvent.change(screen.getByLabelText(/Nome do formulário/), { target: { value: 'Fale conosco' } })
+    fireEvent.submit(document.getElementById('marketing-form-form')!)
+    await waitFor(() => expect(mocks.updateForm).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', versao: 1, nome: 'Fale conosco' })))
   })
 
   it('quem só consulta não vê ações de configuração', () => {

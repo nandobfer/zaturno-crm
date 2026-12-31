@@ -8,7 +8,6 @@ import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingSite } from "@/lib/db/models/MarketingSite"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
-import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import { leadOrSurvivor } from "@/features/funnel/utils/absorbed-lead"
 import { CONSENT_PURPOSES, type OriginClass } from "../../constants"
 import { setPlainAcquisition } from "../../services/attribution-service"
@@ -16,12 +15,12 @@ import { loadConsents } from "../../services/consent-service"
 import { publishLeadOrigin } from "../../services/events"
 import { refreshLeadOrigin } from "../../services/journey-query"
 import { getRetentionPolicy } from "../../services/policy-service"
-import { isCollectionEnabled } from "../../services/settings-service"
+import { isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
 import { isWebBlocked } from "../../utils/eligibility"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { VisitInput } from "../schemas"
-import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource } from "../utils/visits"
-import type { WebAttribution } from "./web-consent"
+import { cleanValue, isAdvertisingVisit, toReference, visitClicks, visitSource, withoutSharedSignals } from "../utils/visits"
+import { lockManifestation, type WebAttribution } from "./web-consent"
 
 /**
  * Liga as visitas autorizadas do envio à oportunidade (ZC-94), na jornada da E01. Tudo é relido e gravado numa transação
@@ -43,7 +42,8 @@ export async function associateWebOrigin(submission: IMarketingSubmission, now =
     }
     const policy = await getRetentionPolicy()
     const site = (await MarketingSite.findOne({ _id: submission.siteId, companyId: submission.companyId }).select("nome").lean()) as { nome: string } | null
-    const result = await inTransaction((session) => record(submission, site?.nome ?? "Site removido", policy, now, session))
+    const sharing = (await loadMarketingSettings(companyId)).finalidades.includes("compartilhamento")
+    const result = await inTransaction((session) => record(submission, site?.nome ?? "Site removido", sharing, policy, now, session))
     if (result.classe !== "campanha_site") return plain(result.classe)
     if (result.changed) await publishLeadOrigin(result.changed)
     return result.classe
@@ -62,7 +62,7 @@ interface Recorded {
     changed: ILead | null
 }
 
-async function record(input: IMarketingSubmission, siteNome: string, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<Recorded> {
+async function record(input: IMarketingSubmission, siteNome: string, sharing: boolean, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<Recorded> {
     const { companyId } = input
     const submission = (await MarketingSubmission.findOneAndUpdate(
         { _id: input._id, companyId, "atribuicao.estado": "pendente" },
@@ -75,7 +75,9 @@ async function record(input: IMarketingSubmission, siteNome: string, policy: Ret
     const consent = await authorize(submission, submission.contactId, origin, siteNome, policy, now, session)
     if (!consent?.validaAte) return { classe: "restrita", changed: null }
 
-    const visits = origin.visitas.filter(isAdvertisingVisit).sort((a, b) => Date.parse(a.em) - Date.parse(b.em))
+    // O contato pode ter recusado o compartilhamento diretamente à empresa: vale o que foi registrado para este envio.
+    const shared = sharing && Boolean(await MarketingConsent.findOne({ companyId, submissaoId: submission._id, finalidade: "compartilhamento", estado: "autorizada", conflitoEm: null }, "_id", { session }).lean())
+    const visits = (shared ? origin.visitas : origin.visitas.map(withoutSharedSignals)).filter(isAdvertisingVisit).sort((a, b) => Date.parse(a.em) - Date.parse(b.em))
     let recorded = 0
     for (const visit of visits) if (await recordVisit({ submission, lead, consent, siteNome, visit, policy, now }, session)) recorded++
     if (recorded === 0) return { classe: "desconhecida", changed: null }
@@ -91,10 +93,7 @@ async function authorize(submission: IMarketingSubmission, contactId: Types.Obje
     const existing = await loadConsents(String(companyId), contactId, undefined, session)
     if (isWebBlocked(existing.filter((item) => item.finalidade === "atribuicao"))) return null
 
-    const key = { companyId, manifestacaoId: origin.manifestacaoId }
-    const manifestation = (await MarketingWebManifestation.findOne(key, null, { session }).lean()) as { revogadaEm: Date | null } | null
-    if (manifestation?.revogadaEm) return null
-    await MarketingWebManifestation.updateOne(key, { $inc: { usos: 1 }, $setOnInsert: { revogadaEm: null, expiraEm: expiry.venceEm } }, { upsert: true, session })
+    if (!(await lockManifestation(companyId, origin, policy, now, session))) return null
 
     for (const finalidade of CONSENT_PURPOSES) {
         const textoVersao = origin.textos[finalidade]

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { normalizeOrigin } from "./utils/origins"
-import { CONFIRMATION_MODES, FORM_FIELDS, FORM_ID_PATTERN, SCRIPT_PROBLEMS, SITE_LIMITS, type FormField } from "./constants"
+import { CONFIRMATION_MODES, CREDENTIAL_OPERATIONS, FORM_FIELDS, FORM_ID_PATTERN, SCRIPT_PROBLEMS, SITE_LIMITS, type FormField } from "./constants"
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Id inválido")
 const versao = z.number().int().min(1).describe("Versão lida (protege a edição concorrente)")
@@ -31,6 +31,11 @@ export type SiteCreateData = z.output<typeof siteCreateSchema>
 export const siteUpdateSchema = z.strictObject({ versao, nome: siteShape.nome.optional(), origens: siteShape.origens.optional(), ativo: z.boolean().optional().describe("true recebe; false pausa os envios do site") })
 export type SiteUpdateInput = z.input<typeof siteUpdateSchema>
 export type SiteUpdateData = z.output<typeof siteUpdateSchema>
+
+const confirmacao = z.string().min(20).max(200).describe("Prova de uso único devolvida por /credential/confirmation")
+export const credentialConfirmationSchema = z.strictObject({ operacao: z.enum(CREDENTIAL_OPERATIONS) })
+export const credentialIssueSchema = z.strictObject({ operacao: z.enum(["emitir", "trocar"]), confirmacao })
+export const credentialRevokeSchema = z.strictObject({ confirmacao })
 
 const externalName = z.string().trim().max(SITE_LIMITS.campoExterno, `Use no máximo ${SITE_LIMITS.campoExterno} caracteres`)
 const mappingSchema = z.strictObject(Object.fromEntries(FORM_FIELDS.map((field) => [field, externalName.default("")])) as Record<FormField, z.ZodDefault<typeof externalName>>)
@@ -147,7 +152,23 @@ export const webRevokeSchema = z
     .refine((value) => Boolean(value.comprovante) !== Boolean(value.submissaoId), { message: "Envie `comprovante` ou `submissaoId`" })
 export type WebRevokeInput = z.output<typeof webRevokeSchema>
 
-export const diagnosticSchema = z.strictObject({ sessao: signed, problemas: z.array(z.enum(SCRIPT_PROBLEMS)).min(1).max(SCRIPT_PROBLEMS.length) })
+export const diagnosticSchema = z.strictObject({
+    sessao: signed,
+    problemas: z.array(z.enum(SCRIPT_PROBLEMS)).min(1).max(SCRIPT_PROBLEMS.length),
+    formulario: z.string().regex(FORM_ID_PATTERN).optional().describe("Formulário em que o problema aconteceu, quando houver um"),
+})
+
+const transferCode = z.string().regex(/^[\w-]{32,64}$/).describe("Código aleatório criado pelo script; vale uma vez e por poucos minutos")
+/** Origem levada a outro endereço autorizado do mesmo site: na URL vai só o código. */
+export const transferSchema = z.strictObject({
+    sessao: signed,
+    codigo: transferCode,
+    destino: siteOrigin.describe("Endereço autorizado que vai receber a origem"),
+    expiraEm: z.iso.datetime({ offset: true }).describe("Fim do armazenamento no navegador de saída"),
+    atribuicao: attributionSchema,
+})
+export type TransferInput = z.output<typeof transferSchema>
+export const transferRedeemSchema = z.strictObject({ sessao: signed, codigo: transferCode })
 
 export const pendingQuerySchema = z.object({ siteId: objectId.optional(), formId: objectId.optional(), page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(50).default(20) })
 export type PendingQuery = z.output<typeof pendingQuerySchema>

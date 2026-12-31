@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
-import { SITE_PROBLEMS, type SiteProblem } from "@/features/marketing/sites/constants"
+import { CREDENTIAL_OPERATIONS, SITE_PROBLEMS, type CredentialOperation, type SiteProblem } from "@/features/marketing/sites/constants"
 
 /** Site da empresa que envia formulários ao CRM (`marketing_sites`, ZC-94). A credencial fica só como hash. */
 export interface IMarketingSite {
@@ -11,6 +11,8 @@ export interface IMarketingSite {
     origens: string[]
     ativo: boolean
     credencial: { prefixo: string; hash: string; criadaEm: Date; criadaPor: string } | null
+    /** Confirmação em aberto de uma operação na credencial: uso único, presa à pessoa e à sessão. */
+    confirmacaoCredencial?: { hash: string; operacao: CredentialOperation; sessao: string; expiraEm: Date } | null
     detectadoEm: Date | null
     ultimaComunicacaoEm: Date | null
     ultimaSubmissaoEm: Date | null
@@ -31,6 +33,10 @@ const siteSchema = new Schema<IMarketingSite>(
         ativo: { type: Boolean, default: false },
         credencial: {
             type: new Schema({ prefixo: { type: String, required: true }, hash: { type: String, required: true }, criadaEm: { type: Date, required: true }, criadaPor: { type: String, required: true } }, { _id: false }),
+            default: null,
+        },
+        confirmacaoCredencial: {
+            type: new Schema({ hash: { type: String, required: true }, operacao: { type: String, enum: CREDENTIAL_OPERATIONS, required: true }, sessao: { type: String, required: true }, expiraEm: { type: Date, required: true } }, { _id: false }),
             default: null,
         },
         detectadoEm: { type: Date, default: null },

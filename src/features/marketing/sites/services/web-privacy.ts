@@ -2,6 +2,7 @@ import { Types, type ClientSession } from "mongoose"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
+import { MarketingTransfer } from "@/lib/db/models/MarketingTransfer"
 import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import { addDays } from "../../utils/expiration"
 import { RETENTION_MAX_DAYS } from "../../constants"
@@ -12,6 +13,7 @@ export async function blockManifestations(companyId: string, ids: readonly strin
     const company = new Types.ObjectId(companyId)
     for (const manifestacaoId of new Set(ids)) {
         await MarketingWebManifestation.updateOne({ companyId: company, manifestacaoId }, { $set: { revogadaEm: em, expiraEm: addDays(em, RETENTION_MAX_DAYS) } }, { upsert: true, session })
+        await MarketingTransfer.deleteMany({ companyId: company, manifestacaoId }, { session })
     }
 }
 

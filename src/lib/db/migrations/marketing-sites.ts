@@ -6,6 +6,7 @@ import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingRateBucket } from "@/lib/db/models/MarketingRateBucket"
 import { MarketingSite } from "@/lib/db/models/MarketingSite"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
+import { MarketingTransfer } from "@/lib/db/models/MarketingTransfer"
 import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import type { Migration } from "./index"
 import { ensureIndexes, hasField, specsOf, type IndexSpec } from "./marketing-origin"
@@ -15,7 +16,7 @@ import { ensureIndexes, hasField, specsOf, type IndexSpec } from "./marketing-or
  * o que impede duplicar oportunidade. Idempotente. Nenhuma empresa recebe site nem formulário.
  */
 export function siteIndexPlan(): Array<{ model: Model<never>; specs: IndexSpec[] }> {
-    const models = [MarketingSite, MarketingForm, MarketingSubmission, MarketingWebManifestation, MarketingRateBucket] as unknown as Model<never>[]
+    const models = [MarketingSite, MarketingForm, MarketingSubmission, MarketingWebManifestation, MarketingTransfer, MarketingRateBucket] as unknown as Model<never>[]
     const extended: Array<[Model<never>, RegExp]> = [
         [Lead as unknown as Model<never>, /^(submissaoOrigemId|submissoesAbsorvidas)$/],
         [MarketingConsent as unknown as Model<never>, /^(submissaoId|manifestacaoId)$/],

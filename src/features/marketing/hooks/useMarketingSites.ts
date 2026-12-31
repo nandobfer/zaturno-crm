@@ -7,6 +7,7 @@ import { useCompanyRealtime } from "@/lib/pusher/useCompanyRealtime"
 import { useCompanySlug } from "@/features/companies/hooks/useCompanySlug"
 import { unwrapApi } from "@/features/clients/hooks/useClients"
 import { FUNNEL_COLUMNS_EVENT } from "@/features/funnel/constants"
+import type { CredentialOperation } from "../sites/constants"
 import type { FormCreateInput, FormUpdateData, PendingResolveInput, SiteCreateInput, SiteUpdateInput, SubmissionFields } from "../sites/schemas"
 import type { FormTestDto, MarketingSiteDto, MarketingSitesDto, PendingOutcomeDto, PendingSubmissionDetailDto, PendingSubmissionDto, SiteOptionsDto } from "../sites/types"
 import { marketingKeys } from "./useMarketing"
@@ -64,8 +65,19 @@ function useSiteMutation<TInput, TResult>(request: (slug: string, input: TInput)
 
 export const useCreateSite = () => useSiteMutation(async (slug, input: SiteCreateInput) => unwrapApi((await api.post<ApiResponse<MarketingSiteDto>>(path(slug), input)).data))
 export const useUpdateSite = () => useSiteMutation(async (slug, { id, ...input }: SiteUpdateInput & { id: string }) => unwrapApi((await api.patch<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${id}`, input)).data))
-export const useIssueCredential = () => useSiteMutation(async (slug, id: string) => unwrapApi((await api.post<ApiResponse<{ credencial: string }>>(`${path(slug)}/${id}/credential`)).data))
-export const useRevokeCredential = () => useSiteMutation(async (slug, id: string) => unwrapApi((await api.delete<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${id}/credential`)).data))
+/** A prova é pedida depois que a pessoa confirma e vale só para esta operação. */
+const confirmCredential = async (slug: string, id: string, operacao: CredentialOperation) =>
+    unwrapApi((await api.post<ApiResponse<{ confirmacao: string }>>(`${path(slug)}/${id}/credential/confirmation`, { operacao })).data).confirmacao
+export const useIssueCredential = () =>
+    useSiteMutation(async (slug, { id, operacao }: { id: string; operacao: "emitir" | "trocar" }) => {
+        const confirmacao = await confirmCredential(slug, id, operacao)
+        return unwrapApi((await api.post<ApiResponse<{ credencial: string }>>(`${path(slug)}/${id}/credential`, { operacao, confirmacao })).data)
+    })
+export const useRevokeCredential = () =>
+    useSiteMutation(async (slug, id: string) => {
+        const confirmacao = await confirmCredential(slug, id, "revogar")
+        return unwrapApi((await api.delete<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${id}/credential`, { data: { confirmacao } })).data)
+    })
 export const useCreateForm = () => useSiteMutation(async (slug, { siteId, ...input }: FormCreateInput & { siteId: string }) => unwrapApi((await api.post<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/forms`, input)).data))
 export const useUpdateForm = () => useSiteMutation(async (slug, { siteId, id, ...input }: FormUpdateData & { siteId: string; id: string }) => unwrapApi((await api.patch<ApiResponse<MarketingSiteDto>>(`${path(slug)}/${siteId}/forms/${id}`, input)).data))
 export const useResolvePending = () => useSiteMutation(async (slug, { id, ...input }: PendingResolveInput & { id: string }) => unwrapApi((await api.post<ApiResponse<PendingOutcomeDto>>(`/${slug}/marketing/submissions/${id}/resolve`, input)).data))

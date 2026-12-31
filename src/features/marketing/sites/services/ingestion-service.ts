@@ -1,17 +1,19 @@
+import type { ClientSession } from "mongoose"
 import { encryptSecret } from "@/lib/crypto/secretBox"
 import { observeFormReceived } from "@/lib/analytics/metrics"
+import { inTransaction } from "@/lib/db/transaction"
 import { loggerFor } from "@/lib/logger"
 import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingForm"
 import { MarketingSite, type IMarketingSite } from "@/lib/db/models/MarketingSite"
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
-import { isCollectionEnabled } from "../../services/settings-service"
-import { addDays } from "../../utils/expiration"
+import { getRetentionPolicy } from "../../services/policy-service"
+import { addDays, type RetentionPolicy } from "../../utils/expiration"
 import { SUBMISSION_PROCESSING, SUBMISSION_RETENTION, type SubmissionChannel } from "../constants"
 import type { SubmissionFields } from "../schemas"
 import { phoneOf } from "./contact-resolution"
 import { fingerprint } from "./signing"
 import { processSubmission } from "./submission-processor"
-import type { WebAttribution } from "./web-consent"
+import { lockManifestation, permittedOrigin, type WebAttribution } from "./web-consent"
 
 /**
  * Recebimento comum do script e da API privada (ZC-94). A identidade do envio é reservada no índice único antes de
@@ -35,15 +37,29 @@ function contentKey(form: Pick<IMarketingForm, "_id">, fields: SubmissionFields)
     return `${String(form._id)}:${person}`
 }
 
+interface CollectableOrigin {
+    origin: WebAttribution
+    policy: RetentionPolicy
+}
+
 /** Falha ao avaliar a coleta descarta só a origem. */
-async function collectable(companyId: string, atribuicao: WebAttribution | null): Promise<WebAttribution | null> {
+async function collectable(companyId: string, atribuicao: WebAttribution | null): Promise<CollectableOrigin | null> {
     if (!atribuicao) return null
     try {
-        return (await isCollectionEnabled(companyId)) ? atribuicao : null
+        const origin = await permittedOrigin(companyId, atribuicao)
+        return origin && { origin, policy: await getRetentionPolicy() }
     } catch (error) {
         loggerFor({ companyId, module: "marketing" }).warn({ err: error }, "[marketing] Origem do envio não avaliada: descartada")
         return null
     }
+}
+
+const NO_ORIGIN = { estado: "ausente" as const, dados: null, manifestacaoId: null }
+
+/** Origem a gravar no envio: autorização vencida ou já revogada nunca chega ao banco, nem na fila. */
+async function originToStore(site: IMarketingSite, input: CollectableOrigin | null, now: Date, session?: ClientSession): Promise<IMarketingSubmission["atribuicao"]> {
+    if (!input || !(await lockManifestation(site.companyId, input.origin, input.policy, now, session))) return NO_ORIGIN
+    return { estado: "pendente", dados: encryptSecret(JSON.stringify(input.origin)), manifestacaoId: input.origin.manifestacaoId }
 }
 
 const isDuplicate = (error: unknown) => (error as { code?: number }).code === 11000
@@ -54,33 +70,33 @@ export async function receiveSubmission(input: ReceiveInput): Promise<ReceiveRes
     const companyId = String(site.companyId)
     const phone = phoneOf(campos)
     const origin = await collectable(companyId, input.atribuicao)
-    const atribuicao = origin ? { estado: "pendente" as const, dados: encryptSecret(JSON.stringify(origin)), manifestacaoId: origin.manifestacaoId } : { estado: "ausente" as const, dados: null, manifestacaoId: null }
     const conteudoHash = fingerprint("conteudo", companyId, contentKey(form, campos))
+    const fields = {
+        companyId: site.companyId,
+        siteId: site._id,
+        formId: form._id,
+        identificador: submissaoId,
+        canal,
+        conteudoHash,
+        telefoneHash: "celular" in phone ? fingerprint("telefone", companyId, phone.celular) : null,
+        estado: "processando" as const,
+        etapa: "recebida" as const,
+        dados: encryptSecret(JSON.stringify(campos)),
+        filialId: form.filialId,
+        proximaEm: new Date(now.getTime() + SUBMISSION_PROCESSING.esperaInicialMs),
+        recebidaEm: now,
+        dadosVencemEm: addDays(now, SUBMISSION_RETENTION.pendenteDias),
+        expiraEm: addDays(now, SUBMISSION_RETENTION.identidadeDias),
+    }
     let doc: IMarketingSubmission
     try {
-        doc = (
-            await MarketingSubmission.create({
-                companyId: site.companyId,
-                siteId: site._id,
-                formId: form._id,
-                identificador: submissaoId,
-                canal,
-                conteudoHash,
-                telefoneHash: "celular" in phone ? fingerprint("telefone", companyId, phone.celular) : null,
-                estado: "processando",
-                etapa: "recebida",
-                dados: encryptSecret(JSON.stringify(campos)),
-                atribuicao,
-                filialId: form.filialId,
-                proximaEm: new Date(now.getTime() + SUBMISSION_PROCESSING.esperaInicialMs),
-                recebidaEm: now,
-                dadosVencemEm: addDays(now, SUBMISSION_RETENTION.pendenteDias),
-                expiraEm: addDays(now, SUBMISSION_RETENTION.identidadeDias),
-            })
-        ).toObject() as IMarketingSubmission
+        doc = await inTransaction(async (session) => {
+            const [created] = await MarketingSubmission.create([{ ...fields, atribuicao: await originToStore(site, origin, now, session) }], { session })
+            return created!.toObject() as IMarketingSubmission
+        })
     } catch (error) {
         if (!isDuplicate(error)) throw error
-        return repeated(input, conteudoHash, atribuicao, now)
+        return repeated(input, conteudoHash, origin, now)
     }
     observeFormReceived()
     await touch(site, form, now)
@@ -89,25 +105,29 @@ export async function receiveSubmission(input: ReceiveInput): Promise<ReceiveRes
 }
 
 /** O outro canal pode trazer a origem que faltou; os dados comerciais do primeiro nunca mudam. */
-async function repeated({ site, submissaoId }: ReceiveInput, conteudoHash: string, atribuicao: IMarketingSubmission["atribuicao"], now: Date): Promise<ReceiveResult> {
+async function repeated({ site, submissaoId }: ReceiveInput, conteudoHash: string, origin: CollectableOrigin | null, now: Date): Promise<ReceiveResult> {
     const where = { companyId: site.companyId, siteId: site._id, identificador: submissaoId }
     const existing = (await MarketingSubmission.findOne(where).lean()) as IMarketingSubmission | null
     if (!existing) throw new Error("Envio repetido não encontrado")
     if (existing.conteudoHash !== conteudoHash) return "conflito"
-    if (atribuicao.estado === "pendente") {
-        const missing = { ...where, "atribuicao.estado": "ausente" }
-        const reopened = await MarketingSubmission.updateOne({ ...missing, estado: "concluida" }, { $set: { atribuicao, estado: "processando", etapa: "origem", proximaEm: now } })
-        if (reopened.modifiedCount === 0) await MarketingSubmission.updateOne({ ...missing, estado: { $in: ["processando", "pendente"] } }, { $set: { atribuicao } })
+    if (origin && existing.atribuicao.estado === "ausente") {
+        await inTransaction(async (session) => {
+            const atribuicao = await originToStore(site, origin, now, session)
+            if (atribuicao.estado !== "pendente") return
+            const missing = { ...where, "atribuicao.estado": "ausente" }
+            const reopened = await MarketingSubmission.updateOne({ ...missing, estado: "concluida" }, { $set: { atribuicao, estado: "processando", etapa: "origem", proximaEm: now } }, { session })
+            if (reopened.modifiedCount === 0) await MarketingSubmission.updateOne({ ...missing, estado: { $in: ["processando", "pendente"] } }, { $set: { atribuicao } }, { session })
+        })
     }
     await processSubmission(existing._id, existing.companyId, { now })
     return "repetida"
 }
 
-/** Diagnóstico: o recebimento já está gravado, então uma falha aqui não muda a resposta. */
+/** Diagnóstico: o recebimento já está gravado, então uma falha aqui não muda a resposta. A comunicação do script é outra data: aqui ela revelaria o envio a quem só alcança outra filial. */
 async function touch(site: IMarketingSite, form: IMarketingForm, now: Date): Promise<void> {
     try {
         await Promise.all([
-            MarketingSite.updateOne({ _id: site._id, companyId: site.companyId }, { $set: { ultimaSubmissaoEm: now, ultimaComunicacaoEm: now, problema: null } }),
+            MarketingSite.updateOne({ _id: site._id, companyId: site.companyId }, { $set: { ultimaSubmissaoEm: now } }),
             MarketingForm.updateOne({ _id: form._id, companyId: site.companyId }, { $set: { ultimaSubmissaoEm: now } }),
         ])
     } catch (error) {

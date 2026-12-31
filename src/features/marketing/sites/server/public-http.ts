@@ -56,11 +56,13 @@ async function findSite({ slug, siteId }: Params): Promise<IMarketingSite> {
     return site
 }
 
-/** Relata o problema no diagnóstico do site, no máximo uma vez a cada cinco minutos por categoria. */
-export async function reportProblem(site: IMarketingSite, categoria: SiteProblem, now = new Date()): Promise<void> {
-    if (site.problema?.categoria === categoria && now.getTime() - site.problema.em.getTime() < COMMUNICATION_THROTTLE_MS) return
+/** Relata o problema no máximo uma vez a cada cinco minutos por categoria. O que é de um formulário fica nele, sob a filial dele. */
+export async function reportProblem(site: IMarketingSite, categoria: SiteProblem, form: IMarketingForm | null = null, now = new Date()): Promise<void> {
+    const previous = form ? form.diagnostico : site.problema
+    if (previous?.categoria === categoria && now.getTime() - previous.em.getTime() < COMMUNICATION_THROTTLE_MS) return
     try {
-        await MarketingSite.updateOne({ _id: site._id, companyId: site.companyId }, { $set: { problema: { categoria, em: now } } })
+        if (form) await MarketingForm.updateOne({ _id: form._id, companyId: site.companyId }, { $set: { diagnostico: { categoria, em: now } } })
+        else await MarketingSite.updateOne({ _id: site._id, companyId: site.companyId }, { $set: { problema: { categoria, em: now } } })
         await publishMarketingUpdated(String(site.companyId))
     } catch (error) {
         loggerFor({ companyId: String(site.companyId), module: "marketing" }).warn({ err: error }, "[marketing] Diagnóstico do site não gravado")
@@ -221,7 +223,7 @@ export async function receivingForm(site: IMarketingSite, identificador: string 
     if (!site.ativo) throw new PublicError(409, "Recebimento pausado neste site", "SITE_PAUSED", "configuracao")
     const form = (await MarketingForm.findOne({ companyId: site.companyId, siteId: site._id, identificador }).lean()) as IMarketingForm | null
     if (form?.ativo) return form
-    await reportProblem(site, "formulario_desconhecido")
+    await reportProblem(site, "formulario_desconhecido", form)
     throw form ? new PublicError(409, "Recebimento pausado neste formulário", "FORM_PAUSED", "configuracao") : new PublicError(404, "Formulário não encontrado neste site", "FORM_NOT_FOUND", "configuracao")
 }
 

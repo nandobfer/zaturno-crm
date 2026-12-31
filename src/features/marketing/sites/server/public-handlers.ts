@@ -3,9 +3,9 @@ import { MarketingForm, type IMarketingForm } from "@/lib/db/models/MarketingFor
 import { MarketingSubmission, type IMarketingSubmission } from "@/lib/db/models/MarketingSubmission"
 import { getRetentionPolicy } from "../../services/policy-service"
 import { currentText, isCollectionEnabled, loadMarketingSettings } from "../../services/settings-service"
-import { BROWSER_STORAGE_DAYS } from "../constants"
-import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, webRevokeSchema } from "../schemas"
+import { captureSchema, consentProofSchema, diagnosticSchema, serverSubmissionSchema, transferRedeemSchema, transferSchema, webRevokeSchema } from "../schemas"
 import { receiveSubmission, type ReceiveInput } from "../services/ingestion-service"
+import { createTransfer, redeemTransfer, storageDays } from "../services/transfer-service"
 import { attributionFromProof, attributionFromServer, isManifestationRevoked, issueConsentProof, manifestationOf, revokeFromSite, serverManifestation } from "../services/web-consent"
 import { assertSession, issueSession, markCommunication, neutralReceipt, parsePublicBody, PublicError, publicSiteRoute, receivingForm, reportProblem, submissionConflict } from "./public-http"
 
@@ -29,7 +29,10 @@ export const configRoute = publicSiteRoute({
             sessao: issueSession(site, caller.tipo === "navegador" ? caller.origem : ""),
             agora: new Date().toISOString(),
             textos: { atribuicao: currentText(settings.textos, "atribuicao")?.versao ?? null, compartilhamento: currentText(settings.textos, "compartilhamento")?.versao ?? null },
-            armazenamentoDias: Math.min(BROWSER_STORAGE_DAYS, policy.prazos.retencaoEvidencias, policy.prazos.validadeAutorizacao),
+            compartilhamento: coleta && settings.finalidades.includes("compartilhamento"),
+            // Endereços do mesmo site que podem receber a origem.
+            destinos: site.origens.filter((origem) => caller.tipo !== "navegador" || origem !== caller.origem),
+            armazenamentoDias: storageDays(policy),
             manifestacaoRevogada: revogada,
             formularios: forms.map(({ identificador, seletor, confirmacao, confirmacaoValor, mapeamento }) => ({ id: identificador, seletor, confirmacao, confirmacaoValor, mapeamento })),
         })
@@ -41,7 +44,8 @@ export const diagnosticRoute = publicSiteRoute({
     handler: async ({ req, site, caller }) => {
         const body = await parsePublicBody(req, diagnosticSchema)
         assertSession(site, caller, body.sessao)
-        await reportProblem(site, body.problemas[0]!)
+        const form = body.formulario ? ((await MarketingForm.findOne({ companyId: site.companyId, siteId: site._id, identificador: body.formulario }).lean()) as IMarketingForm | null) : null
+        await reportProblem(site, body.problemas[0]!, form)
         return neutralReceipt()
     },
 })
@@ -52,6 +56,27 @@ export const consentRoute = publicSiteRoute({
         const body = await parsePublicBody(req, consentProofSchema)
         assertSession(site, caller, body.sessao)
         return ok(await issueConsentProof(site, body))
+    },
+})
+
+/** Leva a origem a outro endereço autorizado do site. A resposta não diz se havia algo a levar. */
+export const transferRoute = publicSiteRoute({
+    canal: "navegador",
+    handler: async ({ req, site, caller }) => {
+        const body = await parsePublicBody(req, transferSchema)
+        assertSession(site, caller, body.sessao)
+        if (!site.origens.includes(body.destino) || (caller.tipo === "navegador" && body.destino === caller.origem)) throw new PublicError(422, "Destino não autorizado neste site", "TRANSFER_DESTINATION", "configuracao")
+        await createTransfer(site, body)
+        return neutralReceipt()
+    },
+})
+
+export const transferRedeemRoute = publicSiteRoute({
+    canal: "navegador",
+    handler: async ({ req, site, caller }) => {
+        const body = await parsePublicBody(req, transferRedeemSchema)
+        assertSession(site, caller, body.sessao)
+        return ok({ origem: caller.tipo === "navegador" ? await redeemTransfer(site, body.codigo, caller.origem) : null })
     },
 })
 

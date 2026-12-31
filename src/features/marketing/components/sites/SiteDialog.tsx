@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Globe } from "lucide-react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm } from "react-hook-form"
@@ -21,13 +22,15 @@ export function SiteDialog({ site, onClose }: { site: MarketingSiteDto | null; o
     const create = useCreateSite()
     const update = useUpdateSite()
     const form = useForm<SiteCreateInput, unknown, SiteCreateData>({ resolver: zodResolver(siteCreateSchema), mode: "onChange", defaultValues: { nome: site?.nome ?? "", origens: site?.origens ?? [] } })
+    // A versão é a dos valores que abriram o diálogo: com a da lista, que muda por baixo, salvar desfaria a edição de outra pessoa.
+    const [versao] = useState(site?.versao)
     const { errors, isDirty } = form.formState
     const pending = create.isPending || update.isPending
     const originError = Array.isArray(errors.origens) ? errors.origens.find(Boolean)?.message : (errors.origens?.message ?? errors.origens?.root?.message)
 
     const submit = form.handleSubmit(async (values) => {
         try {
-            if (site) await update.mutateAsync({ id: site.id, versao: site.versao, ...values })
+            if (site) await update.mutateAsync({ id: site.id, versao: versao!, ...values })
             else await create.mutateAsync(values)
             toast.success(site ? "Site atualizado" : "Site cadastrado")
             onClose()

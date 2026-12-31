@@ -10,14 +10,19 @@ import { assertCanReadSettings } from "../../services/access"
 import { currentText, isCollectionEnabled, loadMarketingSettings, marketingPlanAvailability } from "../../services/settings-service"
 import { SCRIPT_PATH, SITE_PROBLEM_LABELS } from "../constants"
 import type { MarketingFormDto, MarketingSiteDto, MarketingSitesDto, SiteOptionsDto } from "../types"
-import { currentProblem, siteStatus } from "../utils/status"
+import { openProblem, siteStatus } from "../utils/status"
 import { destinationIssue, loadDestinations, stageName, type Destinations } from "./form-destination"
 import { siteScopeFilter } from "./site-access"
 
 const iso = (date: Date | null | undefined) => date?.toISOString() ?? null
 const latest = (dates: Array<Date | null>) => dates.reduce<Date | null>((max, date) => (date && (!max || date > max) ? date : max), null)
 
-function formDto(form: IMarketingForm, destinations: Destinations, pendencias: number): MarketingFormDto {
+function formIssue(form: IMarketingForm, destinations: Destinations, now: Date): string | null {
+    const reported = openProblem(form.diagnostico, form.ultimaSubmissaoEm, now)
+    return destinationIssue(destinations, form)?.texto ?? (reported && `${SITE_PROBLEM_LABELS[reported.categoria].titulo}. ${SITE_PROBLEM_LABELS[reported.categoria].orientacao}`)
+}
+
+function formDto(form: IMarketingForm, destinations: Destinations, pendencias: number, now: Date): MarketingFormDto {
     return {
         id: String(form._id),
         nome: form.nome,
@@ -31,7 +36,7 @@ function formDto(form: IMarketingForm, destinations: Destinations, pendencias: n
         etapa: form.etapa,
         etapaNome: stageName(destinations.board, form.etapa),
         ativo: form.ativo,
-        problema: destinationIssue(destinations, form)?.texto ?? null,
+        problema: formIssue(form, destinations, now),
         ultimaSubmissaoEm: iso(form.ultimaSubmissaoEm),
         pendencias,
         versao: form.versao,
@@ -39,18 +44,18 @@ function formDto(form: IMarketingForm, destinations: Destinations, pendencias: n
 }
 
 function siteDto(site: IMarketingSite, forms: IMarketingForm[], destinations: Destinations, pending: Map<string, number>, now: Date): MarketingSiteDto {
-    const formularios = forms.map((form) => formDto(form, destinations, pending.get(String(form._id)) ?? 0))
+    const formularios = forms.map((form) => formDto(form, destinations, pending.get(String(form._id)) ?? 0, now))
     const pendencias = formularios.reduce((sum, form) => sum + form.pendencias, 0)
     // Só dos formulários que a pessoa alcança: a data do site inteiro revelaria o movimento de outras filiais.
     const ultimaSubmissaoEm = latest(forms.map((form) => form.ultimaSubmissaoEm))
-    const problema = currentProblem(site.problema, now)
+    const problema = openProblem(site.problema, ultimaSubmissaoEm, now)
     return {
         id: String(site._id),
         nome: site.nome,
         publicId: site.publicId,
         origens: site.origens,
         ativo: site.ativo,
-        situacao: siteStatus({ ativo: site.ativo, detectadoEm: site.detectadoEm, ultimaSubmissaoEm, problema: site.problema, pendencias, formularios }, now),
+        situacao: siteStatus({ ativo: site.ativo, detectadoEm: site.detectadoEm, ultimaSubmissaoEm, problema, pendencias, formularios }, now),
         problema: problema ? { categoria: problema.categoria, ...SITE_PROBLEM_LABELS[problema.categoria], em: problema.em.toISOString() } : null,
         ultimaComunicacaoEm: iso(site.detectadoEm && site.ultimaComunicacaoEm),
         ultimaSubmissaoEm: iso(ultimaSubmissaoEm),
