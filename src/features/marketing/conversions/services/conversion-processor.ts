@@ -13,6 +13,8 @@ import { publishLeadOrigin, publishMarketingUpdated } from "../../services/event
 import { getRetentionPolicy } from "../../services/policy-service"
 import { PROCESSING } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
+import { observeStageAttempt } from "@/lib/analytics/metrics"
+import { processStage, recoverStages } from "../destinations/meta-conversion-leads/delivery-service"
 import { markInterruptedDispatches, processMetaDelivery } from "../destinations/meta-whatsapp/delivery-service"
 import { processAppointment } from "./appointment-facts"
 import { marketingAvailability } from "./availability"
@@ -126,7 +128,7 @@ async function evaluationFailed(delivery: IMarketingConversionDelivery, token: s
 }
 
 async function deliverToMeta(delivery: IMarketingConversionDelivery, token: string): Promise<Step> {
-    const { passo, lead, atencao } = await processMetaDelivery(delivery, token, await factsContext(delivery))
+    const { passo, lead, atencao } = await (delivery.formularioMeta ? processStage : processMetaDelivery)(delivery, token, await factsContext(delivery))
     if (lead) await publishSafely(lead)
     if (atencao) await publishMarketingUpdated(String(delivery.companyId)).catch(() => undefined)
     return passo
@@ -136,12 +138,14 @@ async function deliverToMeta(delivery: IMarketingConversionDelivery, token: stri
 async function deliveryFailed(delivery: IMarketingConversionDelivery, token: string): Promise<{ definitiva: boolean }> {
     const now = new Date()
     const policy = await getRetentionPolicy()
-    return inTransaction(async (session) => {
+    const result=await inTransaction(async (session) => {
         const { definitiva } = await registerFailure(MarketingConversionDelivery, delivery, token, now, session)
         await recordAttempt(delivery, definitiva ? "falha" : "pendente", policy, now, session)
         if (definitiva) await MarketingConversionDelivery.updateOne({ _id: delivery._id, companyId: delivery.companyId }, { $set: { situacao: "falha", concluidaEm: now } }, { session })
         return { definitiva }
     })
+    if(delivery.formularioMeta) observeStageAttempt(delivery.modo,"falha")
+    return result
 }
 
 async function run(startedAt: Date): Promise<string> {
@@ -158,12 +162,14 @@ async function run(startedAt: Date): Promise<string> {
     const appointments = await drain(Appointment, startedAt, deadline, async (appointment, token) => settleFacts(processAppointment(appointment, token, await factsContext(appointment))))
     // As ocorrências registradas acima já entram nesta mesma rodada. A avaliação local vem antes e não depende da Meta. O Google Ads tem a própria rotina.
     const deliveries = await drain(MarketingConversionDelivery, new Date(), deadline, evaluate, evaluationFailed, { destino: destinationKey(LOCAL_DESTINATION), modo: "simulacao" })
-    await markInterruptedDispatches(await getRetentionPolicy())
+    const policy = await getRetentionPolicy()
+    await markInterruptedDispatches(policy)
+    await recoverStages(policy)
     const meta = await drain(MarketingConversionDelivery, new Date(), Date.now() + PROCESSING.orcamentoMs, deliverToMeta, deliveryFailed, { conexaoId: { $type: "objectId" } })
     const falhas = leads.falhas + appointments.falhas + deliveries.falhas + meta.falhas
     const total = { fatos: leads.concluidos + appointments.concluidos, avaliadas: deliveries.concluidos, meta: meta.concluidos, adiadas: leads.adiados + appointments.adiados + deliveries.adiados + meta.adiados, falhas }
     if (total.fatos + total.avaliadas + total.meta + falhas > 0) logger.info(total, "[marketing] Conversões processadas")
-    return `Fatos lidos: ${total.fatos}; conversões avaliadas (simulação): ${total.avaliadas}; Meta Ads — WhatsApp: ${total.meta}; aguardando: ${total.adiadas}; falhas: ${falhas}`
+    return `Fatos lidos: ${total.fatos}; conversões avaliadas (simulação): ${total.avaliadas}; Meta Ads — WhatsApp e Formulários: ${total.meta}; aguardando: ${total.adiadas}; falhas: ${falhas}`
 }
 
 let running: Promise<string> | null = null

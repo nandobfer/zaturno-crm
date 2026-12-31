@@ -8,6 +8,7 @@ import { enqueueGoogleDeliveries } from "../../google-ads/services/enqueue"
 import { isExpired, newExpiry, type RetentionPolicy } from "../../utils/expiration"
 import type { ConversionFact, DeliveryStatus, RevisionReason } from "../constants"
 import { destinationKey, LOCAL_DESTINATION } from "../destination-contract"
+import { enqueueStages } from "../destinations/meta-conversion-leads/enqueue"
 import { enqueueMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
 import { newMarker } from "../marker"
 import { occurrenceIdentity } from "../utils/occurrence-identity"
@@ -22,7 +23,7 @@ export interface OccurrenceContext {
 
 export interface FactInput {
     companyId: Types.ObjectId
-    lead: Pick<ILead, "_id">
+    lead: Pick<ILead, "_id" | "leadsAbsorvidos">
     acontecimento: ConversionFact
     referencia: string | null
     ocorridaEm: Date
@@ -82,6 +83,8 @@ export async function registerOccurrence(fact: FactInput, { policy, now, session
         [{ companyId, conversionId, revisao, destino: destinationKey(LOCAL_DESTINATION), modo: "simulacao", situacao: "pendente", impedimentos: [], criadaEm: now, concluidaEm: null, marketing: newMarker(now) }],
         { session },
     )
+    await enqueueStages({ ...fact, eventos, revisao, conversionId }, now, session)
+    if (fact.referencia?.startsWith("meta-lead:") && fact.acontecimento === "criacao_lead") return "registrada"
     await enqueueMetaDeliveries({ companyId, conversionId, revisao, acontecimento: fact.acontecimento, eventos, ocorridaEm: fact.ocorridaEm }, now, session)
     await enqueueGoogleDeliveries({ companyId, conversionId, revisao, eventoIds: eventos.map((event) => event.definitionId), ocorridaEm: fact.ocorridaEm }, now, session)
     return "registrada"

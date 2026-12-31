@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 const mocks = vi.hoisted(() => ({ denied: [] as string[], overview: {} as Record<string, unknown>, forms: [] as unknown[], receipts: [] as unknown[], detail: {} as Record<string, unknown>, action: {} as Record<string, ReturnType<typeof vi.fn>> }))
 
+vi.mock('@/features/marketing/components/meta-conversion-leads/ConversionLeadsSection', () => ({ ConversionLeadsSection: () => <p>Saída de estágios</p> }))
 vi.mock('framer-motion', async () => (await import('../../../helpers/framer-motion')).framerMotionMock())
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/users/hooks/usePermissions', () => ({ usePermissions: () => ({ can: (key: string) => !mocks.denied.includes(key) }) }))
@@ -45,6 +46,14 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('Configurações › Marketing › Formulários da Meta', () => {
+  it('gestão isolada não monta a entrada', () => {
+    mocks.denied = ['marketing.view', 'marketing.configure']
+    render(<MetaLeadAdsTab />)
+    expect(screen.getByText('Saída de estágios')).toBeTruthy()
+    expect(screen.queryByText('Recebimentos')).toBeNull()
+    expect(screen.queryByText('Conectar página')).toBeNull()
+  })
+
   it('sem a integração configurada, explica e não deixa conectar', () => {
     mocks.overview = { podeConfigurar: true, login: { ...login, disponivel: false, motivo: 'Ainda não foi configurada pelo administrador.' }, indisponivel: null, paginas: [] }
     render(<MetaLeadAdsTab />)

@@ -52,10 +52,11 @@ export interface MetaTestDto {
 
 /** Situação de uma conversão num destino externo. */
 export interface ConversionDestinationDto {
+    formularioMeta?: { etapa: string; datasetId: string; proximaEm: string | null }
     id: string
     conexaoId: string
     conexaoNome: string
-    eventoMeta: MetaEvent
+    eventoMeta: MetaEvent | null
     modo: "simulacao" | "transmissao"
     situacao: DeliveryStatus
     impedimentos: GuidedImpediment[]

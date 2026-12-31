@@ -12,6 +12,7 @@ interface IdentityInput {
  * da tentativa. Dois eventos que apontam para o mesmo fato dividem a mesma ocorrência.
  */
 export function occurrenceIdentity({ acontecimento, leadId, referencia, appointmentId }: IdentityInput): string {
+    if (acontecimento === "criacao_lead" && referencia?.startsWith("meta-lead:")) return referencia
     if (acontecimento === "compromisso") return `compromisso:${String(appointmentId)}`
     if (acontecimento === "entrada_coluna") return `coluna:${String(leadId)}:${referencia}`
     return `${acontecimento}:${String(leadId)}`

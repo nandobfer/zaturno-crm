@@ -26,13 +26,14 @@ export function classifyFailure(status: number, body: unknown): MetaFailure {
     return "recusado"
 }
 
-async function call(path: string, token: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<MetaResponse> {
+export async function call(path: string, token: string, init: { method: "GET" | "POST"; body?: unknown; json?: string }): Promise<MetaResponse> {
     let response: Response
     try {
         response = await fetch(`${GRAPH_HOST}/${META_ADS_API_VERSION}/${path}`, {
             method: init.method,
-            headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
-            body: init.body === undefined ? undefined : JSON.stringify(init.body),
+            headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined && !init.json ? {} : { "Content-Type": "application/json" }) },
+            body: init.json ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+            redirect: "error",
             cache: "no-store",
             signal: AbortSignal.timeout(META_HTTP_TIMEOUT_MS),
         })

@@ -76,7 +76,7 @@ export function transmissionConnector(holder: CaseHolder, eventoMeta: MetaEvent,
     }
 }
 
-function toOutcome(sent: ReturnType<typeof interpretSend>): DestinationOutcome<"transmissao"> {
+export function toOutcome(sent: ReturnType<typeof interpretSend>): DestinationOutcome<"transmissao"> {
     if (sent.tipo === "aceito") return { tipo: "concluido", modo: "transmissao", situacao: "aceito", impedimentos: [] }
     if (sent.tipo === "repetir") return { tipo: "falha", definitiva: false, motivo: sent.motivo, esperarMs: sent.esperarMs }
     if (sent.tipo === "incerto") return { tipo: "incerto", motivo: sent.motivo }

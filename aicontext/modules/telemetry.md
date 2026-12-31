@@ -54,3 +54,8 @@ Agregados em memória por processo, reiniciados com ele. Exemplo de taxa de falh
 `ads_formulario` (ZC-94) mede do recebimento do formulário ao primeiro resultado comercial gravado (nova ou reaproveitada = `success`, pendente ou bloqueada = `rejected`); `ads_formulario_retomada` conta as retomadas. `zaturno_ads_formulario_{recebidos,instalacoes,resultados,rejeicoes,pendencias}_total` usam categorias fixas. Ver `marketing-sites.md`.
 
 `ads_referencia` (ZC-97) mede cada associação da referência do site no WhatsApp (vinculada ou repetida = `success`, sem_vinculo = `rejected`, falha = `error`). `zaturno_ads_referencia_{emitidas,resgatadas}_total`, `_rejeicoes_total{motivo}`, `_tentativas_total{resultado}` e `_atraso_seconds` usam categorias fixas. Emitidas menos resgatadas não é perda: nem todo visitante envia a mensagem. Ver `marketing-sites.md`.
+
+
+### Meta — Formulários (ZC-101)
+
+`ads_conversion_leads` mede a duração em segundos. `zaturno_ads_conversion_leads_*` separa fatos elegíveis, aceites, recuperações, bloqueios de identidade ou prazo, tentativas por modo, HTTP por modo e resultado e atraso da transmissão em segundos. Aceites / elegíveis usa apenas produção; os marcadores acompanham a ocorrência após mescla. Veja [Conversion Leads](marketing-meta-conversion-leads.md).

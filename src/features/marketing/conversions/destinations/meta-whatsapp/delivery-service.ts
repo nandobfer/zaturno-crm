@@ -3,7 +3,8 @@ import type { ClientSession, Types } from "mongoose"
 import { inTransaction } from "@/lib/db/transaction"
 import type { ILead } from "@/lib/db/models/Lead"
 import { MarketingConsent } from "@/lib/db/models/MarketingConsent"
-import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
+import { settle, interrupted } from "../../services/meta-settlement"
+export { settlementOf } from "../../services/meta-settlement"
 import { MarketingConversionDelivery, type IMarketingConversionDelivery } from "@/lib/db/models/MarketingConversionDelivery"
 import { MarketingMetaDispatch, type IMarketingMetaDispatch } from "@/lib/db/models/MarketingMetaDispatch"
 import { MarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
@@ -19,8 +20,8 @@ import { executionOf, type DeliveryContext } from "../../services/delivery-reque
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
 import { DEPARTURE_START_MS, endDeparture, NOT_IN_COURSE, registerDeparture } from "../../services/meta-departure"
 import { countAcceptance, countConclusion } from "../../services/meta-fact"
-import { finish, LostReservation, readHeld, registerFailure, updateHeld } from "../../services/queue"
-import { ATTENTION_CODES, DISPATCH_STALE_MS, META_WHATSAPP_CHANNEL, SEND_REASONS, type AttentionCode, type DispatchState, type SendReason } from "./constants"
+import { finish, LostReservation, readHeld, updateHeld } from "../../services/queue"
+import { DISPATCH_STALE_MS, META_WHATSAPP_CHANNEL } from "./constants"
 import { simulationConnector, transmissionConnector, type CaseHolder } from "./connector"
 import { loadDeliveryCase, metaDestination, type DeliveryCase } from "./delivery-case"
 
@@ -35,7 +36,6 @@ type MetaDelivery = IMarketingConversionDelivery
 type Context = Omit<DeliveryContext, "session">
 type Prepared = { tipo: "encerrado"; step: MetaStep; situacao: DeliveryStatus | null; impedimentos: Impediment[]; ocorridaEm: Date | null } | { tipo: "enviar"; item: DeliveryCase; dispatchToken: string }
 
-const HOUR_MS = 3_600_000
 const numberOf = (delivery: MetaDelivery) => (delivery.marketing.tentativas ?? 0) + 1
 const done = (lead: ILead | null, atencao = false): MetaStep => ({ passo: "feito", lead, atencao })
 
@@ -143,57 +143,6 @@ async function authorizeSend(delivery: MetaDelivery, token: string, dispatchToke
     throw new Error("Autorização de saída vencida antes do envio")
 }
 
-const reasonOf = (motivo: string): SendReason | null => SEND_REASONS.find((item) => item === motivo) ?? null
-const attentionOf = (motivo: string): AttentionCode | null => ATTENTION_CODES.find((item) => item === motivo) ?? null
-
-interface Settlement {
-    situacao: DeliveryStatus
-    impedimentos: Impediment[]
-    motivo: SendReason | null
-    dispatch: Exclude<DispatchState, "transmitindo">
-    /** O vínculo usado nesta chamada passou a requerer atenção. */
-    atencao?: boolean
-}
-
-export function settlementOf(outcome: DestinationOutcome<"transmissao">): Settlement {
-    if (outcome.tipo === "incerto") return { situacao: "incerto", impedimentos: ["resultado_incerto"], motivo: reasonOf(outcome.motivo), dispatch: "incerta" }
-    if (outcome.tipo === "falha") return { situacao: outcome.motivo === "substituida" ? "substituido" : "falha", impedimentos: [], motivo: reasonOf(outcome.motivo), dispatch: "livre" }
-    if (outcome.tipo === "aguardar") return { situacao: "pendente", impedimentos: [], motivo: null, dispatch: "livre" }
-    return { situacao: outcome.situacao, impedimentos: outcome.impedimentos, motivo: null, dispatch: outcome.situacao === "aceito" ? "aceita" : "livre" }
-}
-
-/** O envio já aconteceu: o resultado é gravado mesmo se a ocorrência mudou nesse meio-tempo. Dado eliminado não volta. */
-function settle(delivery: MetaDelivery, token: string, dispatchToken: string, outcome: DestinationOutcome<"transmissao">, policy: RetentionPolicy, vinculoRevisao: number): Promise<Settlement | null> {
-    const now = new Date()
-    const { companyId } = delivery
-    return inTransaction(async (session) => {
-        const result = settlementOf(outcome)
-        if (!(await settleDispatch(companyId, dispatchToken, result.dispatch, now, session))) return null
-        if (outcome.tipo === "falha" && !outcome.definitiva) {
-            const { definitiva } = await registerFailure(MarketingConversionDelivery, delivery, token, now, session)
-            const situacao = definitiva ? ("falha" as const) : ("pendente" as const)
-            await recordAttempt(delivery, situacao, policy, now, session, result.motivo)
-            await MarketingConversionDelivery.updateOne(
-                { _id: delivery._id, companyId },
-                { $set: { situacao, motivo: result.motivo, ...(definitiva ? { concluidaEm: now } : {}) }, ...(outcome.esperarMs ? { $max: { "marketing.proximaEm": new Date(now.getTime() + Math.min(outcome.esperarMs, 24 * HOUR_MS)) } } : {}) },
-                { session },
-            )
-            return { ...result, situacao }
-        }
-        await recordAttempt(delivery, result.situacao, policy, now, session, result.motivo)
-        await MarketingConversionDelivery.updateOne(
-            { _id: delivery._id, companyId },
-            { $set: { situacao: result.situacao, impedimentos: result.impedimentos, motivo: result.motivo, concluidaEm: now, "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null, "marketing.tentativas": numberOf(delivery) } },
-            { session },
-        )
-        const attention = outcome.tipo === "falha" ? attentionOf(outcome.motivo) : null
-        if (!attention) return result
-        // A recusa é da credencial desta revisão: um vínculo já reconectado ou alterado não tem nada com ela.
-        const marked = await MarketingMetaWhatsAppConnection.updateOne({ _id: delivery.conexaoId, companyId, revisao: vinculoRevisao }, { $set: { atencao: { codigo: attention, em: now } }, $inc: { revisao: 1 } }, { session })
-        return { ...result, atencao: marked.matchedCount === 1 }
-    })
-}
-
 /** O fim de uma transmissão, com ou sem envio. */
 const CONCLUDED: readonly DeliveryStatus[] = ["aceito", "bloqueado", "expirado", "falha", "incerto"]
 
@@ -262,18 +211,4 @@ export async function markInterruptedDispatches(policy: RetentionPolicy, now = n
         if (ended) await observe(ended.delivery, "incerto", ["resultado_incerto"], ended.ocorridaEm, null)
     }
     return rows.length
-}
-
-async function interrupted({ companyId, deliveryId, token }: { companyId: Types.ObjectId; deliveryId: Types.ObjectId; token: string }, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<{ delivery: MetaDelivery; ocorridaEm: Date } | null> {
-    if (!(await settleDispatch(companyId, token, "incerta", now, session, NOT_IN_COURSE))) return null
-    const delivery = (await MarketingConversionDelivery.findOne({ _id: deliveryId, companyId }, null, { session }).lean()) as MetaDelivery | null
-    if (!delivery) return null
-    await recordAttempt(delivery, "incerto", policy, now, session, "interrompido")
-    await MarketingConversionDelivery.updateOne(
-        { _id: deliveryId, companyId },
-        { $set: { situacao: "incerto", impedimentos: ["resultado_incerto"], motivo: "interrompido", concluidaEm: now, "marketing.estado": "feito", "marketing.token": null, "marketing.reservadaAte": null, "marketing.tentativas": numberOf(delivery) } },
-        { session },
-    )
-    const conversion = (await MarketingConversion.findOne({ _id: delivery.conversionId, companyId }, "ocorridaEm", { session }).lean()) as { ocorridaEm: Date } | null
-    return conversion && { delivery, ocorridaEm: conversion.ocorridaEm }
 }

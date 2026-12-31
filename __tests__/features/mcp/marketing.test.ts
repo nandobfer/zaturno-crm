@@ -11,10 +11,22 @@ const CONTACT = '/[slug]/contacts/[contactId]/marketing'
 const LEAD_ADS = '/[slug]/marketing/meta-lead-ads'
 const EVENTS = '/[slug]/marketing/events'
 const CONVERSIONS = '/[slug]/leads/[id]/marketing/conversions'
+const STAGES = '/[slug]/marketing/meta-conversion-leads/connections'
 const META = '/[slug]/marketing/meta-whatsapp/connections'
 const SITES = '/[slug]/marketing/sites'
 const GOOGLE = '/[slug]/marketing/google-ads'
 const EXPECTED = [
+  ['marketing_conversion_leads_listar', 'read', 'marketing.view,marketing.configure,marketing.manage_sends', `GET ${STAGES}`],
+  ['marketing_conversion_leads_ler', 'read', 'marketing.view,marketing.configure,marketing.manage_sends', `GET ${STAGES}/[connectionId]`],
+  ['marketing_conversion_leads_opcoes', 'read', 'marketing.view,marketing.configure', `GET ${STAGES}/options`],
+  ['marketing_conversion_leads_configurar', 'destructive', 'marketing.configure', `PATCH ${STAGES}/[connectionId]`],
+  ['marketing_conversion_leads_diagnostico', 'read', 'marketing.view', `GET ${STAGES}/[connectionId]/diagnostics`],
+  ['marketing_conversion_leads_verificar', 'destructive', 'marketing.configure', `POST ${STAGES}/[connectionId]/verify`],
+  ['marketing_conversion_leads_simular', 'read', 'marketing.view', `POST ${CONVERSIONS}/[conversionId]/meta-conversion-leads/simulate`],
+  ['marketing_conversion_leads_testar', 'destructive', 'marketing.manage_sends', `POST ${STAGES}/[connectionId]/test`],
+  ['marketing_conversion_leads_ativar', 'destructive', 'marketing.manage_sends', `POST ${STAGES}/[connectionId]/activate`],
+  ['marketing_conversion_leads_pausar', 'destructive', 'marketing.manage_sends', `POST ${STAGES}/[connectionId]/pause`],
+  ['marketing_conversion_leads_reprocessar', 'destructive', 'marketing.manage_sends', `POST ${CONVERSIONS}/[conversionId]/meta/[deliveryId]/reprocess`],
   ['marketing_meta_paginas_listar', 'read', 'marketing.view,marketing.configure', `GET ${LEAD_ADS}`],
   ['marketing_meta_pagina_verificar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/verify`],
   ['marketing_meta_pagina_sincronizar', 'write', 'marketing.configure', `POST ${LEAD_ADS}/pages/[id]/sync`],
@@ -106,8 +118,8 @@ describe('ferramentas de Marketing', () => {
     expect([offered('marketing.view'), offered('marketing.configure'), offered('funnel.view'), offered()]).toEqual([4, 4, 0, 0])
   })
 
-  it('nenhuma ferramenta da Meta recebe a credencial, comprova o canal ou confere um resultado incerto (ZC-100)', () => {
-    const tools = marketingTools.filter((item) => item.name.startsWith('marketing_meta_whatsapp_')) as RouteToolDef[]
+  it.each(['marketing_meta_whatsapp_', 'marketing_conversion_leads_'])('%s: nenhuma ferramenta da Meta recebe a credencial, comprova o canal ou confere um resultado incerto (ZC-100)', (prefix) => {
+    const tools = marketingTools.filter((item) => item.name.startsWith(prefix)) as RouteToolDef[]
     expect(tools).toHaveLength(11)
     for (const item of tools) {
       expect(Object.keys(item.input.shape), item.name).not.toEqual(expect.arrayContaining(['credencial']))

@@ -107,6 +107,7 @@ export const IMPEDIMENTS = [
     "ja_transmitido",
     "revisao_transmitida",
     "resultado_incerto",
+    "formulario_teste", "formulario_ausente", "formulario_invalido", "formulario_ambiguo", "formulario_data", "formulario_configuracao", "estagio_anterior", "estagio_ordem",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
 export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
@@ -153,6 +154,14 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     prazo_vencido: "Passou o prazo da Meta para receber este resultado.",
     ja_transmitido: "Este resultado já foi enviado à Meta.",
     revisao_transmitida: "Uma versão anterior deste resultado já foi enviada à Meta.",
+    formulario_teste: "Este recebimento foi usado em teste externo e não entra na transmissão comercial.",
+    formulario_ausente: "Não há uma submissão nativa comprovada. Confira a origem e a validade da evidência.",
+    formulario_invalido: "O identificador não corresponde ao recebimento. Confira a página e o formulário.",
+    formulario_ambiguo: "Há mais de uma submissão possível. Revise o vínculo original antes de reprocessar.",
+    formulario_data: "Confira as datas: o estágio deve ocorrer depois da geração do lead na Meta.",
+    formulario_configuracao: "Revise a conexão e os eventos em Formulários da Meta. Alterações valem para os próximos fatos.",
+    estagio_anterior: "Aguardando o estágio anterior. Confira a primeira pendência na jornada.",
+    estagio_ordem: "A sequência registrada diverge da ordem configurada. Revise os estágios.",
     resultado_incerto: "A Meta pode já ter recebido este resultado.",
 }
 
