@@ -1,5 +1,5 @@
 import { GRAPH_HOST } from "@/features/whatsapp/meta/graph-client"
-import { META_ADS_API_VERSION } from "./constants"
+import { META_ADS_API_VERSION, META_HTTP_TIMEOUT_MS } from "./constants"
 import type { MetaConversionEvent } from "./payload"
 
 /**
@@ -7,7 +7,6 @@ import type { MetaConversionEvent } from "./payload"
  * Nunca lança e nunca devolve nem registra o texto da Meta: só categorias.
  */
 
-const TIMEOUT_MS = 20_000
 const MAX_PAGES = 10
 /** A requisição não saiu: repetir é seguro. */
 const NEVER_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"])
@@ -35,7 +34,7 @@ async function call(path: string, token: string, init: { method: "GET" | "POST";
             headers: { Accept: "application/json", Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
             body: init.body === undefined ? undefined : JSON.stringify(init.body),
             cache: "no-store",
-            signal: AbortSignal.timeout(TIMEOUT_MS),
+            signal: AbortSignal.timeout(META_HTTP_TIMEOUT_MS),
         })
     } catch (error) {
         const cause = error instanceof Error ? String((error.cause as { code?: unknown } | undefined)?.code ?? "") : ""

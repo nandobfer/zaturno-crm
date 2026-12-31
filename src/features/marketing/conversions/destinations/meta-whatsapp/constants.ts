@@ -7,6 +7,8 @@ export const META_WHATSAPP_LABEL = "Meta Ads — WhatsApp"
 
 /** Versão própria da API publicitária: não segue a da integração de atendimento. */
 export const META_ADS_API_VERSION = "v27.0"
+/** Limite de cada chamada à API publicitária. */
+export const META_HTTP_TIMEOUT_MS = 20_000
 /** Prazo documentado entre o fato e o envio. */
 export const META_WINDOW_DAYS = 7
 export const META_REQUIRED_PERMISSIONS = ["whatsapp_business_management", "whatsapp_business_manage_events"] as const

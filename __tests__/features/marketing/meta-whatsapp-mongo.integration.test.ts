@@ -43,6 +43,10 @@ import { wakeMetaDeliveries } from '@/features/marketing/conversions/destination
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
 import { closeConversions, deleteConversions } from '@/features/marketing/conversions/services/conversion-privacy'
 import { loadDestinations } from '@/features/marketing/conversions/services/conversion-destinations'
+import { mergeConversions } from '@/features/marketing/conversions/services/occurrence-merge'
+import { awaitDepartures } from '@/features/marketing/conversions/services/meta-departure'
+import { countAcceptance, countConclusion } from '@/features/marketing/conversions/services/meta-fact'
+import { saveConnection } from '@/features/marketing/conversions/destinations/meta-whatsapp/connection-service'
 import { beginDispatch, resolveUncertain } from '@/features/marketing/conversions/services/meta-dispatch'
 
 const companyId = new Types.ObjectId()
@@ -239,6 +243,53 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     expect((await meta())[0]).toMatchObject({ situacao: 'incerto', motivo: 'interrompido' })
     expect((await MarketingConversion.findOne({ _id: delivery!.conversionId }).lean())!.metaContadaEm).toBeInstanceOf(Date)
     expect(mocks.send).not.toHaveBeenCalled()
+  })
+
+  it('pausa com a chamada já autorizada: espera o fim dela', async () => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    await prove(seeded)
+    let done = false
+    let waiting: Promise<void> = Promise.resolve()
+    mocks.send.mockImplementation(async () => {
+      await MarketingMetaWhatsAppConnection.updateOne({ companyId }, { $set: { modo: 'pausado' }, $inc: { revisao: 1 } })
+      waiting = awaitDepartures(companyId).then(() => { done = true })
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(done).toBe(false)
+      return { ok: true, data: { events_received: 1 } }
+    })
+    await runConversionsRoutine(later(5))
+    await waiting
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect((await meta())[0]).toMatchObject({ situacao: 'aceito' })
+  })
+
+  it('interrupção, mescla, recuperação e conferência: um marco e um aceite, na ocorrência que ficou', async () => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    const [delivery] = await meta()
+    const lost = delivery!.conversionId
+    await MarketingMetaDispatch.create({ companyId, conversionIds: [lost], situacao: 'transmitindo', revisao: 1, deliveryId: delivery!._id, canal: 'meta_whatsapp', token: 't', iniciadaEm: at(0), concluidaEm: null })
+    const [kept, other] = [id(), id()]
+    const { _id: _lost, ...copy } = (await MarketingConversion.findById(lost).lean())!
+    await MarketingConversion.collection.insertOne({ ...copy, _id: kept, leadId: other, identidade: `venda:${String(other)}`, ocorridaEm: at(0) } as never)
+    await mergeConversions(String(companyId), seeded.leadId, other)
+    await runConversionsRoutine(later(5))
+    const marks = async () => (await MarketingConversion.find({ _id: { $in: [lost, kept] } }).sort({ metaContadaEm: 1 }).lean()).map((doc) => [String(doc._id), Boolean(doc.metaContadaEm), Boolean(doc.metaAceitaEm)])
+    expect(await marks()).toEqual([[String(lost), false, false], [String(kept), true, false]])
+    await countConclusion(companyId, kept, 'aceito', at(0), null)
+    await countAcceptance(companyId, kept)
+    expect(await marks()).toEqual([[String(lost), false, false], [String(kept), true, true]])
+  })
+
+  it('confirmação de ativação vencida não é consumida, pelo relógio do banco', async () => {
+    const { connectionId } = await seed('simulacao')
+    const ctx = { companyId: String(companyId), auth: { userId: 'a' } } as never
+    const pending = (expiraEm: Date) => MarketingMetaWhatsAppConnection.findOneAndUpdate({ _id: connectionId }, { $set: { confirmacaoAtivacao: { hash: 'h', revisao: 1, expiraEm } } }, { returnDocument: 'after' }).lean()
+    await expect(saveConnection(ctx, (await pending(later(-1)))! as never, { modo: 'transmissao' }, 'h')).rejects.toMatchObject({ code: 'ACTIVATION_NOT_CONFIRMED' })
+    expect(await saveConnection(ctx, (await pending(later(1)))! as never, { modo: 'transmissao' }, 'h')).toMatchObject({ modo: 'transmissao', revisao: 2 })
   })
 
   it('a simulação não reserva, e ativar depois não envia o que foi simulado', async () => {

@@ -17,6 +17,7 @@ import { marketingAvailability } from "../../services/availability"
 import { recordAttempt } from "../../services/conversion-simulator"
 import { executionOf, type DeliveryContext } from "../../services/delivery-request"
 import { beginDispatch, settleDispatch } from "../../services/meta-dispatch"
+import { DEPARTURE_START_MS, NOT_IN_COURSE, registerDeparture } from "../../services/meta-departure"
 import { countAcceptance, countConclusion } from "../../services/meta-fact"
 import { finish, LostReservation, readHeld, registerFailure, updateHeld } from "../../services/queue"
 import { ATTENTION_CODES, DISPATCH_STALE_MS, META_WHATSAPP_CHANNEL, SEND_REASONS, type AttentionCode, type DispatchState, type SendReason } from "./constants"
@@ -125,12 +126,21 @@ async function holdAuthorization(companyId: Types.ObjectId, item: DeliveryCase, 
     if (held.matchedCount === 0) throw new Error("Vínculo alterado antes do envio")
 }
 
-/** A última gravação antes do POST. Sem a autorização ou a reserva da entrega, nada sai e não fica horário de envio. */
-function authorizeSend(delivery: MetaDelivery, token: string, item: DeliveryCase): Promise<void> {
-    return inTransaction(async (session) => {
+/**
+ * A última gravação antes do POST. Sem a autorização ou a reserva da entrega, nada sai e não fica horário de envio. Daqui
+ * até o resultado, quem pausar, desligar ou revogar espera esta chamada.
+ */
+async function authorizeSend(delivery: MetaDelivery, token: string, dispatchToken: string, item: DeliveryCase): Promise<void> {
+    const started = performance.now()
+    await inTransaction(async (session) => {
         await holdAuthorization(delivery.companyId, item, session)
         await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: new Date() }, session)
+        await registerDeparture(delivery.companyId, dispatchToken, session)
     })
+    // A confirmação do banco demorou: a espera de quem pausou pode acabar antes desta chamada, então ela não sai.
+    if (performance.now() - started < DEPARTURE_START_MS) return
+    await updateHeld(MarketingConversionDelivery, delivery, token, { transmitidaEm: delivery.transmitidaEm ?? null })
+    throw new Error("Autorização de saída vencida antes do envio")
 }
 
 const reasonOf = (motivo: string): SendReason | null => SEND_REASONS.find((item) => item === motivo) ?? null
@@ -227,7 +237,7 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
                 called = true
                 observeMetaHttp(sent.tipo === "concluido" ? "aceito" : sent.tipo === "incerto" ? "incerto" : "falha")
             },
-            () => authorizeSend(claimed, token, holder.current),
+            () => authorizeSend(claimed, token, dispatchToken, holder.current),
         )
         outcome = await connector.processar(await requestOf(claimed, item, context, revalidar))
     } catch (error) {
@@ -244,7 +254,7 @@ export async function processMetaDelivery(claimed: MetaDelivery, token: string, 
 
 /** Envio sem resultado gravado depois do limite da chamada: a Meta pode ter recebido. */
 export async function markInterruptedDispatches(policy: RetentionPolicy, now = new Date()): Promise<number> {
-    const rows = (await MarketingMetaDispatch.find({ situacao: "transmitindo", canal: META_WHATSAPP_CHANNEL, iniciadaEm: { $lte: new Date(now.getTime() - DISPATCH_STALE_MS) } }).limit(100).lean()) as IMarketingMetaDispatch[]
+    const rows = (await MarketingMetaDispatch.find({ situacao: "transmitindo", canal: META_WHATSAPP_CHANNEL, iniciadaEm: { $lte: new Date(now.getTime() - DISPATCH_STALE_MS) }, ...NOT_IN_COURSE }).limit(100).lean()) as IMarketingMetaDispatch[]
     for (const row of rows) {
         const ended = await inTransaction((session) => interrupted(row, policy, now, session))
         if (ended) await observe(ended.delivery, "incerto", ["resultado_incerto"], ended.ocorridaEm, null)
@@ -253,7 +263,7 @@ export async function markInterruptedDispatches(policy: RetentionPolicy, now = n
 }
 
 async function interrupted({ companyId, deliveryId, token }: { companyId: Types.ObjectId; deliveryId: Types.ObjectId; token: string }, policy: RetentionPolicy, now: Date, session?: ClientSession): Promise<{ delivery: MetaDelivery; ocorridaEm: Date } | null> {
-    if (!(await settleDispatch(companyId, token, "incerta", now, session))) return null
+    if (!(await settleDispatch(companyId, token, "incerta", now, session, NOT_IN_COURSE))) return null
     const delivery = (await MarketingConversionDelivery.findOne({ _id: deliveryId, companyId }, null, { session }).lean()) as MetaDelivery | null
     if (!delivery) return null
     await recordAttempt(delivery, "incerto", policy, now, session, "interrompido")

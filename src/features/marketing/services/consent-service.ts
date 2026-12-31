@@ -17,6 +17,7 @@ import { compareConsents, currentConsent } from "../utils/eligibility"
 import { effectiveExpiry, newExpiry, termsAt, addDays, type RetentionPolicy } from "../utils/expiration"
 import { assertMarketing, findMarketingContact } from "./access"
 import { closeConversions } from "../conversions/services/conversion-privacy"
+import { awaitDepartures } from "../conversions/services/meta-departure"
 import { closeInteractions } from "./consent-effects"
 import { publishLeadOrigin } from "./events"
 import { getRetentionPolicy } from "./policy-service"
@@ -170,6 +171,7 @@ export async function registerConsent(ctx: CompanyContext, contactId: string, in
         acao: "CRIAR",
         depois: { contactId, finalidade: input.finalidade, estado: input.manifestacao, fonte: input.fonte, textoVersao: input.textoVersao, manifestadaEm: manifestadaEm.toISOString(), autorizacoesEncerradas: encerradas },
     })
+    if (encerradas > 0) await awaitDepartures(new Types.ObjectId(ctx.companyId))
     await publishContactLeads(ctx.companyId, contact, leads)
     return toDto(ctx.companyId, contact, now)
 }
@@ -190,6 +192,8 @@ export async function revokeConsent(ctx: CompanyContext, contactId: string, fina
         antes: { estado: "autorizada" },
         depois: { estado: "revogada", contactId, finalidade, autorizacoesEncerradas: ended.ids.length },
     })
+    // A revogação só conclui depois das chamadas à Meta já autorizadas.
+    await awaitDepartures(new Types.ObjectId(ctx.companyId))
     await publishContactLeads(ctx.companyId, contact, ended.leads)
     return toDto(ctx.companyId, contact, now)
 }

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, beforePresent: null as (() => void) | null, requireCompany: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, beforeWrite: null as (() => void) | null, requireCompany: vi.fn() }))
 type Where = Record<string, unknown>
 const change = vi.hoisted(() => (where: Where, update: { $set: object; $inc?: { revisao: number } }) => {
   const pending = mocks.doc.confirmacaoAtivacao as { hash: string; revisao: number; expiraEm: Date } | null
-  const limit = where['confirmacaoAtivacao.expiraEm'] as { $gt: Date } | undefined
-  const matches = String(where._id) === String(mocks.doc._id) && (!('revisao' in where) || where.revisao === mocks.doc.revisao) && (!('confirmacaoAtivacao.hash' in where) || (where['confirmacaoAtivacao.hash'] === pending?.hash && where['confirmacaoAtivacao.revisao'] === pending?.revisao)) && (!limit || (pending !== null && pending.expiraEm > limit.$gt))
+  // O prazo vale pelo relógio do banco, quando a gravação chega a ele.
+  mocks.beforeWrite?.()
+  const timed = JSON.stringify(where.$expr) === JSON.stringify({ $gt: ['$confirmacaoAtivacao.expiraEm', '$$NOW'] })
+  const matches = String(where._id) === String(mocks.doc._id) && (!('revisao' in where) || where.revisao === mocks.doc.revisao) && (!('confirmacaoAtivacao.hash' in where) || (where['confirmacaoAtivacao.hash'] === pending?.hash && where['confirmacaoAtivacao.revisao'] === pending?.revisao)) && (!('confirmacaoAtivacao.hash' in where) || (timed && pending !== null && pending.expiraEm.getTime() > Date.now()))
   if (matches) mocks.doc = { ...mocks.doc, ...update.$set, revisao: (mocks.doc.revisao as number) + (update.$inc?.revisao ?? 0) }
   return matches
 })
@@ -28,7 +30,9 @@ vi.mock('@/features/whatsapp/numbers/directory', () => ({ findSendingNumber: vi.
 vi.mock('@/features/marketing/services/access', () => ({ assertCanConfigureMarketing: vi.fn(), assertCanManageSends: vi.fn(), assertCanReadSettings: vi.fn() }))
 vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: vi.fn() }))
-vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => { mocks.beforePresent?.(); return { impedimento: null, finalidades: ['atribuicao', 'compartilhamento'] } } }))
+vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => ({ impedimento: null, finalidades: ['atribuicao', 'compartilhamento'] }) }))
+
+vi.mock('@/features/marketing/conversions/services/meta-departure', () => ({ awaitDepartures: vi.fn() }))
 
 import * as activate from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/route'
 import * as confirmation from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/confirmation/route'
@@ -56,7 +60,7 @@ const connection = () => ({
 beforeEach(() => {
   vi.useFakeTimers({ now, toFake: ['Date'] })
   mocks.doc = connection()
-  mocks.beforePresent = null
+  mocks.beforeWrite = null
   mocks.requireCompany.mockResolvedValue({ ...companyCtx(['diretoria']), can: () => true })
 })
 
@@ -89,12 +93,13 @@ describe('confirmação da ativação', () => {
     expect(mocks.doc.revisao).toBe(5)
   })
 
-  it('vencida entre a validação e a gravação: não ativa', async () => {
+  it.each(['simulacao', 'transmissao'])('vence a caminho do banco, com o vínculo em %s: a gravação não a consome', async (modo) => {
+    mocks.doc = { ...mocks.doc, modo }
     const confirmacao = await confirm()
     vi.setSystemTime(now.getTime() + 5 * MINUTE - 1)
-    mocks.beforePresent = () => vi.setSystemTime(now.getTime() + 5 * MINUTE)
+    mocks.beforeWrite = () => vi.setSystemTime(now.getTime() + 5 * MINUTE)
     expect(await post(activate.POST, { revisao: 4, confirmacao })).toEqual({ status: 403, text: REFUSED })
-    expect(mocks.doc).toMatchObject({ modo: 'simulacao', revisao: 4 })
+    expect(mocks.doc).toMatchObject({ modo, revisao: 4, confirmacaoAtivacao: { revisao: 4 } })
   })
 
   it('vínculo já ativo: de dois pedidos ao mesmo tempo, só um usa a confirmação', async () => {

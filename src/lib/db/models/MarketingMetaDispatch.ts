@@ -18,6 +18,8 @@ export interface IMarketingMetaDispatch {
     revisao: number
     token: string
     iniciadaEm: Date
+    /** Chamada autorizada: até aqui ela pode estar em curso (`meta-departure.ts`). */
+    saidaAte: Date | null
     concluidaEm: Date | null
 }
 
@@ -31,6 +33,7 @@ const dispatchSchema = new Schema<IMarketingMetaDispatch>(
         revisao: { type: Number, required: true },
         token: { type: String, required: true },
         iniciadaEm: { type: Date, required: true },
+        saidaAte: { type: Date, default: null },
         concluidaEm: { type: Date, default: null },
     },
     { collection: "marketing_meta_dispatches" },

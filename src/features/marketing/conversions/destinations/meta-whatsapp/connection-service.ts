@@ -13,6 +13,7 @@ import { assertCanConfigureMarketing, assertCanManageSends, assertCanReadSetting
 import { publishMarketingUpdated } from "../../../services/events"
 import { marketingPlanAvailability } from "../../../services/settings-service"
 import { marketingAvailability } from "../../services/availability"
+import { awaitDepartures } from "../../services/meta-departure"
 import { ruleSummary } from "../../utils/rule-summary"
 import { ATTENTION_LABELS, META_EVENT_FACT, META_EVENTS, type MetaEvent } from "./constants"
 import type { ConnectionCreateData, ConnectionUpdateData } from "./schemas"
@@ -32,8 +33,8 @@ const isDuplicated = (error: unknown) => (error as { code?: number }).code === 1
 
 export const activationNotConfirmed = () => new DomainError(403, "Confirme a ativação de novo.", "ACTIVATION_NOT_CONFIRMED")
 
-/** A confirmação ainda pendente, desta revisão e dentro do prazo no instante da gravação que a consome. */
-const usable = (prova: string, revisao: number) => ({ "confirmacaoAtivacao.hash": prova, "confirmacaoAtivacao.revisao": revisao, "confirmacaoAtivacao.expiraEm": { $gt: new Date() } })
+/** A confirmação ainda pendente, desta revisão e dentro do prazo pelo relógio do banco, quando ele avalia a gravação que a consome. */
+const usable = (prova: string, revisao: number) => ({ "confirmacaoAtivacao.hash": prova, "confirmacaoAtivacao.revisao": revisao, $expr: { $gt: ["$confirmacaoAtivacao.expiraEm", "$$NOW"] } })
 
 export async function findConnection(companyId: string, id: string): Promise<Connection> {
     const notFound = () => new DomainError(404, "Vínculo não encontrado")
@@ -180,6 +181,8 @@ export async function settleConnection(ctx: CompanyContext, before: Connection |
         depois: { ...auditView(after), operacao },
     })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId, module: "marketing" }).info({ conexaoId: entidadeId, operacao, modo: after.modo }, "[marketing] Vínculo da Meta Ads — WhatsApp alterado")
+    // Pausa, edição e reconexão só concluem depois das chamadas que a revisão anterior já tinha autorizado.
+    if (before) await awaitDepartures(after.companyId)
     await publishMarketingUpdated(ctx.companyId)
     return presentConnection(after)
 }
@@ -314,7 +317,10 @@ export async function pauseConnection(ctx: CompanyContext, id: string, revisao: 
     await assertCanManageSends(ctx)
     const before = await findConnection(ctx.companyId, id)
     assertRevision(before, revisao)
-    if (before.modo === "pausado") return presentConnection(before)
+    if (before.modo === "pausado") {
+        await awaitDepartures(before.companyId)
+        return presentConnection(before)
+    }
     const after = await saveConnection(ctx, before, { modo: "pausado", ativadaEm: null })
     return settleConnection(ctx, before, after, "pausa")
 }

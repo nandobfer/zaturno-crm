@@ -3,10 +3,10 @@ import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), begin: vi.fn(), settle: vi.fn(), send: vi.fn(), finish: vi.fn(), updateHeld: vi.fn(), readHeld: vi.fn(), registerFailure: vi.fn(), attempt: vi.fn(),
-  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), accepted: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[],
+  delivery: vi.fn(), connection: vi.fn(), consent: vi.fn(), settings: vi.fn(), counted: vi.fn(), fact: vi.fn(), accepted: vi.fn(), attempts: vi.fn(), get: vi.fn(), availability: vi.fn(), policy: vi.fn(), stale: [] as unknown[], calls: [] as string[], exit: { emCurso: false, onCommit: null as (() => Promise<void>) | null },
 }))
 vi.mock('@/lib/crypto/secretBox', () => ({ decryptSecret: () => 'token' }))
-vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); return result } }))
+vi.mock('@/lib/db/transaction', () => ({ inTransaction: async (run: (session: unknown) => unknown) => { mocks.calls.push('abre'); const result = await run(undefined); mocks.calls.push('fecha'); if (mocks.exit.emCurso) { const hook = mocks.exit.onCommit; mocks.exit.onCommit = null; await hook?.() } return result } }))
 vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateOne: mocks.consent } }))
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn() }) }))
 vi.mock('@/lib/analytics/metrics', () => ({ observeMetaAcceptance: mocks.accepted, observeMetaAttempt: mocks.attempts, observeMetaBlocks: vi.fn(), observeMetaFact: mocks.fact, observeMetaHttp: vi.fn() }))
@@ -15,7 +15,12 @@ vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { u
 vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: mocks.policy }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: mocks.availability }))
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { updateOne: mocks.delivery, findOne: () => ({ lean: async () => delivery }) } }))
-vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({ MarketingMetaDispatch: { find: () => ({ limit: () => ({ lean: async () => mocks.stale }) }) } }))
+vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({
+  MarketingMetaDispatch: {
+    find: () => ({ limit: () => ({ lean: async () => mocks.stale }), lean: async () => (mocks.exit.emCurso ? [{ token: 't' }] : []) }),
+    updateOne: async (_where: unknown, change: unknown) => { mocks.exit.emCurso = JSON.stringify(change).includes('saidaAte'); return { matchedCount: 1 } },
+  },
+ }))
 vi.mock('@/lib/db/models/MarketingMetaWhatsAppConnection', () => ({ MarketingMetaWhatsAppConnection: { updateOne: mocks.connection } }))
 vi.mock('@/features/marketing/conversions/services/meta-dispatch', () => ({ beginDispatch: mocks.begin, settleDispatch: mocks.settle }))
 vi.mock('@/features/marketing/conversions/services/conversion-simulator', () => ({ recordAttempt: mocks.attempt }))
@@ -29,6 +34,7 @@ vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/delivery-ca
 }))
 
 import { destinationKey } from '@/features/marketing/conversions/destination-contract'
+import { awaitDepartures } from '@/features/marketing/conversions/services/meta-departure'
 import { markInterruptedDispatches, processMetaDelivery } from '@/features/marketing/conversions/destinations/meta-whatsapp/delivery-service'
 
 /** Processamento de um envio (ZC-100): intenção gravada antes da chamada, revalidação e resultado nunca repetido às cegas. */
@@ -54,10 +60,11 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.calls = []
   mocks.stale = []
+  mocks.exit = { emCurso: false, onCommit: null }
   mocks.load.mockResolvedValue(caseOf())
   mocks.readHeld.mockImplementation(async (_model: unknown, item: unknown) => item)
   mocks.begin.mockResolvedValue({ ok: true })
-  mocks.settle.mockResolvedValue(true)
+  mocks.settle.mockImplementation(async () => { mocks.exit.emCurso = false; return true })
   mocks.consent.mockResolvedValue({ matchedCount: 1 })
   mocks.connection.mockResolvedValue({ matchedCount: 1 })
   mocks.settings.mockResolvedValue({ matchedCount: 1 })
@@ -140,6 +147,30 @@ describe('envio', () => {
     expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre'])
   })
 
+  it('pausa gravada entre o commit da saída e a chamada: só conclui depois que a chamada termina', async () => {
+    let paused: Promise<void> = Promise.resolve()
+    mocks.exit.onCommit = async () => {
+      paused = awaitDepartures(companyId).then(() => { mocks.calls.push('pausa concluída') })
+      // A confirmação do commit demora a voltar para quem envia.
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    await run()
+    await paused
+    expect(mocks.calls.filter((call) => ['meta', 'pausa concluída'].includes(call))).toEqual(['meta', 'pausa concluída'])
+  })
+
+  it('confirmação do commit tarde demais: a chamada não sai, o horário volta e a pausa conclui', async () => {
+    const before = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(before)
+    mocks.exit.onCommit = async () => { clock.mockReturnValue(before + 3_000) }
+    await expect(run()).rejects.toThrow(/vencida/)
+    clock.mockRestore()
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.updateHeld.mock.calls.at(-1)![3]).toEqual({ transmitidaEm: null })
+    expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre'])
+    await awaitDepartures(companyId)
+  })
+
   it('reserva perdida durante a consulta do anúncio: não envia e libera o envio lógico', async () => {
     mocks.updateHeld.mockRejectedValueOnce(new Error('perdida'))
     await expect(run()).rejects.toThrow('perdida')
@@ -201,7 +232,7 @@ describe('telemetria', () => {
     // O aceite posterior ao bloqueio conta, e uma vez só.
     expect(mocks.accepted).toHaveBeenCalledTimes(1)
     expect(mocks.attempts.mock.calls.map((call) => call[1])).toEqual(['bloqueado', 'bloqueado', 'aceito', 'aceito'])
-    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, metaContadaEm: null })
+    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, consolidadaEm: null, metaContadaEm: null })
   })
 
   it('espera, simulação e falha da contagem não contam nem interrompem', async () => {
@@ -254,7 +285,7 @@ describe('falhas', () => {
     mocks.stale = [{ companyId, deliveryId: delivery._id, token: 't1' }]
     await markInterruptedDispatches({} as never)
     expect(saved()).toMatchObject({ situacao: 'incerto', motivo: 'interrompido' })
-    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, metaContadaEm: null })
+    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, consolidadaEm: null, metaContadaEm: null })
     expect(mocks.fact.mock.calls).toEqual([['incerto', OCCURRED, null]])
     expect(mocks.accepted).not.toHaveBeenCalled()
     mocks.delivery.mockClear()

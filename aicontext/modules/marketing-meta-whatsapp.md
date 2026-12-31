@@ -29,7 +29,7 @@ Número oficial, conta de anúncios, conjunto de dados já existente, credencial
 - Cada evento ligado tem vigência: vale o mapeamento do instante do fato.
 - Edição, ativação e pausa enviam a `revisao` lida; divergência responde 409 `META_CONNECTION_CONFLICT`.
 - **Testar** envia um clique fictício com o código da aba Testar eventos. "Recebido" confirma só o recebimento. Leva a `revisao` exibida: se o vínculo mudar antes ou durante o teste, responde 409 e o resultado não é gravado no destino novo.
-- **Ativar pela tela exige prova da confirmação**: `POST {id}/activate/confirmation` devolve `confirmacao`, aleatória, válida **uma vez**, por 5 minutos, para este login (`session.user.loginId`), o vínculo e a revisão. O vínculo guarda só o resumo (`confirmacaoAtivacao`), consumido na mesma gravação que ativa, que confere de novo prazo e revisão (403 `ACTIVATION_NOT_CONFIRMED` se venceu ou já foi usado, mesmo com o vínculo ativo); pedir outra substitui a anterior. Login de antes da ZC-100 não tem identidade e recebe 403 `SESSION_RENEWAL_REQUIRED` (sair e entrar de novo). No MCP e no Assistente vale a confirmação obrigatória da ferramenta.
+- **Ativar pela tela exige prova da confirmação**: `POST {id}/activate/confirmation` devolve `confirmacao`, aleatória, válida **uma vez**, por 5 minutos, para este login (`session.user.loginId`), o vínculo e a revisão. O vínculo guarda só o resumo (`confirmacaoAtivacao`), consumido na mesma gravação que ativa, que confere de novo a revisão e o prazo, este pelo relógio do banco (403 `ACTIVATION_NOT_CONFIRMED` se venceu ou já foi usado, mesmo com o vínculo ativo); pedir outra substitui a anterior. Login de antes da ZC-100 não tem identidade e recebe 403 `SESSION_RENEWAL_REQUIRED` (sair e entrar de novo). No MCP e no Assistente vale a confirmação obrigatória da ferramenta.
 
 ## Comprovação do canal (`marketing_conversion_evidence`)
 
@@ -59,7 +59,11 @@ Reserva compartilhada por **todas** as rotas Meta (E06, E07 e as próximas), em 
 
 A chamada sai fora da transação, depois de `revalidar()`. Consentimento, vínculo e configuração do Marketing são escritos na transação da intenção: revogar, pausar, editar ou desligar o compartilhamento ao mesmo tempo desfaz o envio. `revalidar()` relê também plano, finalidades e prazos.
 
-`transmitidaEm` ("Enviado em" e última transmissão do diagnóstico) é gravado logo antes do POST, na transação de saída que escreve outra vez em consentimento, vínculo e configuração: uma pausa, revogação ou desligamento concluído até ali impede a chamada e não deixa horário. A reserva e a consulta do anúncio não contam como envio. Credencial ou permissão recusada só põe o vínculo em atenção se ele ainda estiver na revisão usada na chamada.
+`transmitidaEm` ("Enviado em" e última transmissão do diagnóstico) é gravado logo antes do POST, na transação de saída que escreve outra vez em consentimento, vínculo e configuração: uma pausa, revogação ou desligamento concluído até ali impede a chamada e não deixa horário. A reserva e a consulta do anúncio não contam como envio.
+
+A mesma transação grava em `saidaAte` que a chamada está em curso (`conversions/services/meta-departure.ts`, relógio do banco). **Pausar, editar, reconectar, desligar o compartilhamento e revogar gravam a mudança e só respondem quando as chamadas já autorizadas terminam** (`awaitDepartures`): nenhuma começa depois da resposta. Costuma levar o tempo de uma chamada; se o processo que enviava parou, até 25 s. Se o banco demorar mais de 3 s para confirmar a saída, a chamada não é feita e volta para a fila. Uma rota nova que impeça envios, ou um conector Meta novo, segue o mesmo par.
+
+Credencial ou permissão recusada só põe o vínculo em atenção se ele ainda estiver na revisão usada na chamada.
 
 ### Falhas
 

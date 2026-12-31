@@ -34,7 +34,7 @@ export async function beginDispatch({ companyId, conversionId, revisao, delivery
     const existing = docs[0] ?? null
     const conflict = dispatchConflict(existing, revisao)
     if (conflict) return conflict
-    const state = { situacao: "transmitindo" as const, canal, deliveryId, revisao, token, iniciadaEm: now, concluidaEm: null }
+    const state = { situacao: "transmitindo" as const, canal, deliveryId, revisao, token, iniciadaEm: now, saidaAte: null, concluidaEm: null }
     if (!existing) {
         await MarketingMetaDispatch.create([{ companyId, conversionIds: [conversionId], ...state }], { session })
         return { ok: true }
@@ -43,9 +43,9 @@ export async function beginDispatch({ companyId, conversionId, revisao, delivery
     return taken.matchedCount === 1 ? { ok: true } : { ok: false, aguardar: true }
 }
 
-/** Só quem iniciou conclui: o token muda a cada envio. Uma resposta tardia ainda corrige o que foi dado como incerto. */
-export async function settleDispatch(companyId: Types.ObjectId, token: string, situacao: Exclude<DispatchState, "transmitindo">, now: Date, session?: ClientSession): Promise<boolean> {
-    const result = await MarketingMetaDispatch.updateOne({ companyId, token, situacao: { $in: ["transmitindo", "incerta"] } }, { $set: { situacao, concluidaEm: now } }, { session })
+/** Só quem iniciou conclui: o token muda a cada envio. `where` restringe ainda mais. Uma resposta tardia ainda corrige o que foi dado como incerto. */
+export async function settleDispatch(companyId: Types.ObjectId, token: string, situacao: Exclude<DispatchState, "transmitindo">, now: Date, session?: ClientSession, where: object = {}): Promise<boolean> {
+    const result = await MarketingMetaDispatch.updateOne({ companyId, token, situacao: { $in: ["transmitindo", "incerta"] }, ...where }, { $set: { situacao, concluidaEm: now } }, { session })
     return result.matchedCount === 1
 }
 

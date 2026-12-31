@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
-  doc: null as Record<string, unknown> | null, saved: vi.fn(), create: vi.fn(), touch: vi.fn(), audit: vi.fn(), log: vi.fn(), publish: vi.fn(), get: vi.fn(), listHas: vi.fn(), send: vi.fn(),
+  departures: vi.fn(), doc: null as Record<string, unknown> | null, saved: vi.fn(), create: vi.fn(), touch: vi.fn(), audit: vi.fn(), log: vi.fn(), publish: vi.fn(), get: vi.fn(), listHas: vi.fn(), send: vi.fn(),
   numbers: [] as Record<string, unknown>[], definitions: [] as Record<string, unknown>[], availability: { impedimento: null as string | null, finalidades: ['atribuicao', 'compartilhamento'] },
 }))
 vi.mock('@/lib/db', () => ({ dbConnect: vi.fn() }))
@@ -31,6 +31,8 @@ vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated
 vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: async () => ({ available: true, reason: null }) }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => mocks.availability }))
 vi.mock('@/features/marketing/conversions/destinations/meta-whatsapp/graph-client', async (original) => ({ ...(await original<object>()), metaGet: mocks.get, metaListHas: mocks.listHas, sendMetaEvent: mocks.send }))
+
+vi.mock('@/features/marketing/conversions/services/meta-departure', () => ({ awaitDepartures: mocks.departures }))
 
 import { activateConnection, createConnection, getConnection, nextMappings, pauseConnection, reconnectConnection, updateConnection } from '@/features/marketing/conversions/destinations/meta-whatsapp/connection-service'
 import { connectionCreateSchema } from '@/features/marketing/conversions/destinations/meta-whatsapp/schemas'
@@ -124,6 +126,22 @@ describe('ativação e pausa', () => {
     expect(error).toMatchObject({ status: 422, code: 'META_CONNECTION_PENDING' })
     expect(error.details.pendencias).toHaveLength(3)
     expect(mocks.saved).not.toHaveBeenCalled()
+  })
+
+  it('pausar, reconectar e repetir a pausa só concluem depois das chamadas já autorizadas', async () => {
+    for (const change of [() => pauseConnection(ctxOf(), id(), 4), () => reconnectConnection(ctxOf(), id(), { revisao: 5, credencial: TOKEN }), () => pauseConnection(ctxOf(), id(), 6)]) {
+      let finish = () => {}
+      let done = false
+      mocks.departures.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+      const pending = change().then(() => { done = true })
+      await vi.waitFor(() => expect(mocks.departures).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      // A mudança já está gravada, então nada novo sai; a resposta ainda espera.
+      expect([mocks.doc!.modo, done]).toEqual(['pausado', false])
+      finish()
+      await pending
+      mocks.departures.mockClear()
+    }
   })
 
   it('vale a partir de agora; pausar interrompe', async () => {

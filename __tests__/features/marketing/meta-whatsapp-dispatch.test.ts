@@ -7,6 +7,7 @@ vi.mock('@/lib/db/models/MarketingMetaDispatch', () => ({
 }))
 
 import { beginDispatch, dispatchConflict, mergeDispatches, resolveUncertain, settleDispatch } from '@/features/marketing/conversions/services/meta-dispatch'
+import { NOT_IN_COURSE } from '@/features/marketing/conversions/services/meta-departure'
 import { settlementOf } from '@/features/marketing/conversions/destinations/meta-whatsapp/delivery-service'
 
 /** Envio lógico único entre as rotas Meta (ZC-100). A disputa real entre gravações está no teste com MongoDB. */
@@ -55,6 +56,11 @@ describe('reserva do envio', () => {
     await resolveUncertain(companyId, sale, 't1', false, now)
     expect(mocks.updateOne.mock.calls[1]![0]).toEqual({ companyId, deliveryId: sale, token: 't1', situacao: 'incerta' })
     expect(mocks.updateOne.mock.calls[1]![1].$set.situacao).toBe('livre')
+  })
+
+  it('interrupção não alcança uma chamada em curso', async () => {
+    await settleDispatch(companyId, 't1', 'incerta', now, undefined, NOT_IN_COURSE)
+    expect(mocks.updateOne.mock.calls[0]![0]).toMatchObject({ token: 't1', $expr: { $lte: ['$saidaAte', '$$NOW'] } })
   })
 
   it('mescla: o envio aceito prevalece e passa a cobrir as duas ocorrências', async () => {
