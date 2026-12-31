@@ -11,7 +11,7 @@ vi.mock('@/lib/db/models/MarketingConsent', () => ({ MarketingConsent: { updateO
 vi.mock('@/lib/logger', () => ({ loggerFor: () => ({ warn: vi.fn() }) }))
 vi.mock('@/lib/analytics/metrics', () => ({ observeMetaAcceptance: mocks.accepted, observeMetaAttempt: mocks.attempts, observeMetaBlocks: vi.fn(), observeMetaFact: mocks.fact, observeMetaHttp: vi.fn() }))
 vi.mock('@/lib/db/models/MarketingSettings', () => ({ MarketingSettings: { updateOne: mocks.settings } }))
-vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { updateOne: mocks.counted } }))
+vi.mock('@/lib/db/models/MarketingConversion', () => ({ MarketingConversion: { updateOne: mocks.counted, findOne: () => ({ lean: async () => ({ ocorridaEm: OCCURRED }) }) } }))
 vi.mock('@/features/marketing/services/policy-service', () => ({ getRetentionPolicy: mocks.policy }))
 vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: mocks.availability }))
 vi.mock('@/lib/db/models/MarketingConversionDelivery', () => ({ MarketingConversionDelivery: { updateOne: mocks.delivery, findOne: () => ({ lean: async () => delivery }) } }))
@@ -33,6 +33,7 @@ import { markInterruptedDispatches, processMetaDelivery } from '@/features/marke
 
 /** Processamento de um envio (ZC-100): intenção gravada antes da chamada, revalidação e resultado nunca repetido às cegas. */
 
+const OCCURRED = new Date('2026-12-30T00:00:00Z')
 const companyId = new Types.ObjectId()
 const connection = { _id: new Types.ObjectId(), datasetId: '777777', wabaId: 'w1', contaAnuncios: '55555', revisao: 3, credencial: {} }
 const LIMIT = new Date('2027-01-06T00:00:00Z')
@@ -69,8 +70,9 @@ beforeEach(() => {
 describe('envio', () => {
   it('grava a intenção, chama a Meta fora da transação e só então grava o aceite', async () => {
     await run()
-    expect(mocks.calls).toEqual(['abre', 'fecha', 'meta', 'abre', 'fecha'])
-    expect(mocks.consent).toHaveBeenCalledTimes(2)
+    expect(mocks.calls).toEqual(['abre', 'fecha', 'abre', 'fecha', 'meta', 'abre', 'fecha'])
+    // As duas autorizações são conferidas ao reservar e na saída.
+    expect(mocks.consent).toHaveBeenCalledTimes(4)
     expect(mocks.connection.mock.calls[0]![0]).toMatchObject({ revisao: 3, modo: 'transmissao', atencao: null })
     expect(mocks.settle.mock.calls[0]![2]).toBe('aceita')
     expect(saved()).toMatchObject({ situacao: 'aceito', 'marketing.estado': 'feito' })
@@ -124,7 +126,18 @@ describe('envio', () => {
     mocks.calls = []
     await run()
     expect(sentAt()).toHaveLength(1)
-    expect(mocks.calls).toEqual(['abre', 'fecha', 'horário', 'meta', 'abre', 'fecha'])
+    expect(mocks.calls).toEqual(['abre', 'fecha', 'abre', 'horário', 'fecha', 'meta', 'abre', 'fecha'])
+  })
+
+  it.each([['pausa', 'connection', /Vínculo/], ['desligamento do compartilhamento', 'settings', /Compartilhamento/], ['revogação', 'consent', /Autorização/]] as const)('%s concluída depois da última leitura: a saída é recusada, sem chamada nem horário', async (_name, guard, message) => {
+    let reads = 0
+    // A revalidação ainda vê tudo ativo; a mudança conclui antes da gravação da saída.
+    mocks.load.mockImplementation(async () => { reads += 1; if (reads === 2) mocks[guard].mockResolvedValue({ matchedCount: 0 }); return caseOf() })
+    await expect(run()).rejects.toThrow(message)
+    expect(reads).toBe(2)
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(mocks.updateHeld).not.toHaveBeenCalled()
+    expect(mocks.settle.mock.calls.map((call) => call[2])).toEqual(['livre'])
   })
 
   it('reserva perdida durante a consulta do anúncio: não envia e libera o envio lógico', async () => {
@@ -241,9 +254,13 @@ describe('falhas', () => {
     mocks.stale = [{ companyId, deliveryId: delivery._id, token: 't1' }]
     await markInterruptedDispatches({} as never)
     expect(saved()).toMatchObject({ situacao: 'incerto', motivo: 'interrompido' })
+    expect(mocks.counted.mock.calls[0]![0]).toEqual({ _id: delivery.conversionId, companyId, metaContadaEm: null })
+    expect(mocks.fact.mock.calls).toEqual([['incerto', OCCURRED, null]])
+    expect(mocks.accepted).not.toHaveBeenCalled()
     mocks.delivery.mockClear()
     mocks.settle.mockResolvedValue(false)
     await markInterruptedDispatches({} as never)
     expect(mocks.delivery).not.toHaveBeenCalled()
+    expect(mocks.fact).toHaveBeenCalledTimes(1)
   })
 })

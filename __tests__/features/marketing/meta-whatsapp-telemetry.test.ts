@@ -31,6 +31,12 @@ describe('telemetria', () => {
     expect(render()).toContain(`${PREFIX}_aceitos_total 1\n`)
   })
 
+  it('sem duração conhecida, o marco conta e o histograma de duração não', () => {
+    observeMetaFact('incerto', happened(), null)
+    expect(render()).toContain(`${PREFIX}_fatos_total{resultado="incerto"} 1\n`)
+    expect(render()).not.toMatch(/ads_meta_whatsapp",outcome="error"\} 1/)
+  })
+
   it('aguardar comprovação não conta como marco concluído', () => {
     observeMetaFact('aguardando', happened(), 1)
     expect(render()).not.toContain(`${PREFIX}_fatos_total{`)

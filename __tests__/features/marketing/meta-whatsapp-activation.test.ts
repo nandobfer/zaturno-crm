@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { Types } from 'mongoose'
 
-const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, requireCompany: vi.fn() }))
+const mocks = vi.hoisted(() => ({ login: null as string | null, doc: {} as Record<string, unknown>, beforePresent: null as (() => void) | null, requireCompany: vi.fn() }))
 type Where = Record<string, unknown>
 const change = vi.hoisted(() => (where: Where, update: { $set: object; $inc?: { revisao: number } }) => {
-  const pending = mocks.doc.confirmacaoAtivacao as { hash: string } | null
-  const matches = String(where._id) === String(mocks.doc._id) && (!('revisao' in where) || where.revisao === mocks.doc.revisao) && (!('confirmacaoAtivacao.hash' in where) || where['confirmacaoAtivacao.hash'] === pending?.hash)
+  const pending = mocks.doc.confirmacaoAtivacao as { hash: string; revisao: number; expiraEm: Date } | null
+  const limit = where['confirmacaoAtivacao.expiraEm'] as { $gt: Date } | undefined
+  const matches = String(where._id) === String(mocks.doc._id) && (!('revisao' in where) || where.revisao === mocks.doc.revisao) && (!('confirmacaoAtivacao.hash' in where) || (where['confirmacaoAtivacao.hash'] === pending?.hash && where['confirmacaoAtivacao.revisao'] === pending?.revisao)) && (!limit || (pending !== null && pending.expiraEm > limit.$gt))
   if (matches) mocks.doc = { ...mocks.doc, ...update.$set, revisao: (mocks.doc.revisao as number) + (update.$inc?.revisao ?? 0) }
   return matches
 })
@@ -27,7 +28,7 @@ vi.mock('@/features/whatsapp/numbers/directory', () => ({ findSendingNumber: vi.
 vi.mock('@/features/marketing/services/access', () => ({ assertCanConfigureMarketing: vi.fn(), assertCanManageSends: vi.fn(), assertCanReadSettings: vi.fn() }))
 vi.mock('@/features/marketing/services/events', () => ({ publishMarketingUpdated: vi.fn() }))
 vi.mock('@/features/marketing/services/settings-service', () => ({ marketingPlanAvailability: vi.fn() }))
-vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => ({ impedimento: null, finalidades: ['atribuicao', 'compartilhamento'] }) }))
+vi.mock('@/features/marketing/conversions/services/availability', () => ({ marketingAvailability: async () => { mocks.beforePresent?.(); return { impedimento: null, finalidades: ['atribuicao', 'compartilhamento'] } } }))
 
 import * as activate from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/route'
 import * as confirmation from '@/app/api/[slug]/marketing/meta-whatsapp/connections/[connectionId]/activate/confirmation/route'
@@ -55,6 +56,7 @@ const connection = () => ({
 beforeEach(() => {
   vi.useFakeTimers({ now, toFake: ['Date'] })
   mocks.doc = connection()
+  mocks.beforePresent = null
   mocks.requireCompany.mockResolvedValue({ ...companyCtx(['diretoria']), can: () => true })
 })
 
@@ -85,6 +87,23 @@ describe('confirmação da ativação', () => {
     expect(statuses[0]).toBe(200)
     expect(statuses[1]).toBeGreaterThanOrEqual(403)
     expect(mocks.doc.revisao).toBe(5)
+  })
+
+  it('vencida entre a validação e a gravação: não ativa', async () => {
+    const confirmacao = await confirm()
+    vi.setSystemTime(now.getTime() + 5 * MINUTE - 1)
+    mocks.beforePresent = () => vi.setSystemTime(now.getTime() + 5 * MINUTE)
+    expect(await post(activate.POST, { revisao: 4, confirmacao })).toEqual({ status: 403, text: REFUSED })
+    expect(mocks.doc).toMatchObject({ modo: 'simulacao', revisao: 4 })
+  })
+
+  it('vínculo já ativo: de dois pedidos ao mesmo tempo, só um usa a confirmação', async () => {
+    mocks.doc = { ...mocks.doc, modo: 'transmissao', ativadaEm: now }
+    const confirmacao = await confirm()
+    const answers = await Promise.all([1, 2].map(() => post(activate.POST, { revisao: 4, confirmacao })))
+    expect(answers.map((item) => item.status).sort()).toEqual([200, 403])
+    expect(answers.find((item) => item.status === 403)!.text).toEqual(REFUSED)
+    expect(mocks.doc).toMatchObject({ modo: 'transmissao', confirmacaoAtivacao: null, revisao: 4 })
   })
 
   it('ausente, inventada, substituída, vencida ou de outra revisão não ativa', async () => {

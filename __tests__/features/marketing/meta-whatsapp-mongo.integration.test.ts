@@ -167,6 +167,29 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     expect(await MarketingMetaDispatch.findOne({ companyId }).lean()).toMatchObject({ situacao: 'livre' })
   })
 
+  it.each([
+    ['pausa', () => MarketingMetaWhatsAppConnection.updateOne({ companyId }, { $set: { modo: 'pausado' }, $inc: { revisao: 1 } })],
+    ['desligamento', () => MarketingSettings.updateOne({ companyId }, { $set: { finalidades: ['atribuicao'] } })],
+  ])('%s concluído com a gravação da saída em espera: nada é enviado', async (_name, change) => {
+    const seeded = await seed()
+    await event(seeded, 1, sale(100))
+    await runConversionsRoutine()
+    await prove(seeded)
+    const original = MarketingConsent.updateOne.bind(MarketingConsent)
+    let writes = 0
+    // Cada autorização é escrita ao reservar (2) e na saída: a mudança conclui antes da terceira escrita.
+    const spy = vi.spyOn(MarketingConsent, 'updateOne').mockImplementation(((...args: Parameters<typeof original>) => {
+      writes += 1
+      return writes === 3 ? change().then(() => original(...args)) : original(...args)
+    }) as never)
+    await runConversionsRoutine(later(5))
+    spy.mockRestore()
+    expect(writes).toBeGreaterThanOrEqual(3)
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect((await meta())[0]!.transmitidaEm).toBeNull()
+    expect(await MarketingMetaDispatch.findOne({ companyId }).lean()).toMatchObject({ situacao: 'livre' })
+  })
+
   it('revogação logo depois da comprovação, com a ocorrência ainda pendente, apaga a comprovação', async () => {
     const seeded = await seed()
     const consent = await MarketingConsent.findOne({ companyId, finalidade: 'atribuicao' }).lean()
@@ -214,6 +237,7 @@ describe.skipIf(!URI)('Meta Ads — WhatsApp no MongoDB real', () => {
     await prove(seeded)
     await runConversionsRoutine(later(5))
     expect((await meta())[0]).toMatchObject({ situacao: 'incerto', motivo: 'interrompido' })
+    expect((await MarketingConversion.findOne({ _id: delivery!.conversionId }).lean())!.metaContadaEm).toBeInstanceOf(Date)
     expect(mocks.send).not.toHaveBeenCalled()
   })
 

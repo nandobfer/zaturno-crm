@@ -30,6 +30,11 @@ const AUDIT_ENTITY = "MarketingMetaWhatsApp"
 const conflict = () => new DomainError(409, "O vínculo foi alterado por outra pessoa. Recarregue e tente de novo.", "META_CONNECTION_CONFLICT")
 const isDuplicated = (error: unknown) => (error as { code?: number }).code === 11000
 
+export const activationNotConfirmed = () => new DomainError(403, "Confirme a ativação de novo.", "ACTIVATION_NOT_CONFIRMED")
+
+/** A confirmação ainda pendente, desta revisão e dentro do prazo no instante da gravação que a consome. */
+const usable = (prova: string, revisao: number) => ({ "confirmacaoAtivacao.hash": prova, "confirmacaoAtivacao.revisao": revisao, "confirmacaoAtivacao.expiraEm": { $gt: new Date() } })
+
 export async function findConnection(companyId: string, id: string): Promise<Connection> {
     const notFound = () => new DomainError(404, "Vínculo não encontrado")
     if (!Types.ObjectId.isValid(id)) throw notFound()
@@ -183,16 +188,25 @@ export async function settleConnection(ctx: CompanyContext, before: Connection |
 export async function saveConnection(ctx: CompanyContext, before: Connection, change: Partial<Connection>, prova: string | null = null): Promise<Connection> {
     try {
         const saved = (await MarketingMetaWhatsAppConnection.findOneAndUpdate(
-            { _id: before._id, companyId: before.companyId, revisao: before.revisao, ...(prova ? { "confirmacaoAtivacao.hash": prova } : {}) },
+            { _id: before._id, companyId: before.companyId, revisao: before.revisao, ...(prova ? usable(prova, before.revisao) : {}) },
             { $set: { ...change, updatedBy: ctx.auth.userId, updatedAt: new Date() }, $inc: { revisao: 1 } },
             { returnDocument: "after" },
         ).lean()) as Connection | null
-        if (!saved) throw conflict()
+        if (!saved) {
+            if (prova) await refuseProof(before)
+            throw conflict()
+        }
         return saved
     } catch (error) {
         if (isDuplicated(error)) throw duplicated(change)
         throw error
     }
+}
+
+/** Zero correspondências: o vínculo mudou (409) ou a confirmação venceu ou já foi usada (403). */
+async function refuseProof({ _id, companyId, revisao }: Connection): Promise<never> {
+    assertRevision(await findConnection(String(companyId), String(_id)), revisao)
+    throw activationNotConfirmed()
 }
 
 const duplicated = (change: Partial<Connection>) =>
@@ -284,7 +298,10 @@ export async function activateConnection(ctx: CompanyContext, id: string, revisa
     const before = await findConnection(ctx.companyId, id)
     assertRevision(before, revisao)
     if (before.modo === "transmissao" && !before.atencao) {
-        if (prova) await MarketingMetaWhatsAppConnection.updateOne({ _id: before._id, companyId: before.companyId, "confirmacaoAtivacao.hash": prova }, { $set: { confirmacaoAtivacao: null } })
+        if (prova) {
+            const used = await MarketingMetaWhatsAppConnection.updateOne({ _id: before._id, companyId: before.companyId, revisao, ...usable(prova, revisao) }, { $set: { confirmacaoAtivacao: null } })
+            if (used.matchedCount === 0) await refuseProof(before)
+        }
         return presentConnection(before)
     }
     const { pendencias } = await presentConnection(before)

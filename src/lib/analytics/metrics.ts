@@ -233,13 +233,13 @@ const BLOCK_OF: Record<string, MetaBlock> = {
 }
 const metaOutcome = (situacao: string) => META_OUTCOMES.find((item) => item === situacao) ?? null
 
-/** ZC-100: o marco no fim de uma transmissão. "Aguardando" é um estado de passagem e não entra na duração. */
-export function observeMetaFact(situacao: string, happenedAt: Date, seconds: number): void {
+/** ZC-100: o marco no fim de uma transmissão. "Aguardando" é um estado de passagem e não entra; duração desconhecida é `null`. */
+export function observeMetaFact(situacao: string, happenedAt: Date, seconds: number | null): void {
     const outcome = metaOutcome(situacao)
     if (!outcome || outcome === "aguardando") return
     measured((metrics) => {
         metrics.countMeta(`fatos{resultado="${outcome}"}`)
-        metrics.observe("ads_meta_whatsapp", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
+        if (seconds !== null) metrics.observe("ads_meta_whatsapp", outcome === "aceito" ? "success" : outcome === "falha" || outcome === "incerto" ? "error" : "rejected", seconds)
         metrics.observeMetaDelay(secondsSince(happenedAt))
     })
 }

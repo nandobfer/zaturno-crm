@@ -5,7 +5,7 @@ import type { CompanyContext } from "@/lib/auth/context"
 import { getSessionLoginId } from "@/lib/auth/session"
 import { currentTokenPrincipal } from "@/lib/auth/token-principal-store"
 import { assertCanManageSends } from "../../../services/access"
-import { assertRevision, findConnection } from "./connection-service"
+import { activationNotConfirmed, assertRevision, findConnection } from "./connection-service"
 
 /**
  * Prova de que a pessoa confirmou a ativação na tela (ZC-100). Vale uma vez, por poucos minutos, para este login, este
@@ -43,5 +43,5 @@ export async function assertActivationProof(ctx: CompanyContext, id: string, rev
         const received = await digest(ctx, confirmacao)
         if (received.length === pending.hash.length && timingSafeEqual(Buffer.from(received), Buffer.from(pending.hash))) return received
     }
-    throw new DomainError(403, "Confirme a ativação de novo.", "ACTIVATION_NOT_CONFIRMED")
+    throw activationNotConfirmed()
 }
