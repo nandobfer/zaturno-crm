@@ -4,6 +4,7 @@ import { MARKETING_POLICY_ID, MarketingPolicy, type IMarketingPolicy } from "@/l
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion, type IMarketingConversion } from "@/lib/db/models/MarketingConversion"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
+import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction, type IMarketingInteraction } from "@/lib/db/models/MarketingInteraction"
@@ -92,6 +93,7 @@ async function deleteExpired(policy: RetentionPolicy, now: Date): Promise<{ evid
 /** Conversões e datas de marco dos compromissos pelo prazo da jornada e tentativas pelo das evidências (ZC-95). */
 async function deleteExpiredConversions(policy: RetentionPolicy, now: Date): Promise<number> {
     await MarketingConversionAttempt.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
+    await MarketingConversionEvidence.deleteMany(expiredCondition(policy, "retencaoEvidencias", CONVERSION_PATHS, now))
     await MarketingGoogleRequest.deleteMany(expiredCondition(policy, "retencaoEvidencias", ATTEMPT_PATHS, now))
     await clearExpiredAppointmentMarks(policy, now)
     const rows = (await MarketingConversion.find(expiredCondition(policy, "retencaoJornada", CONVERSION_PATHS, now)).select("_id").limit(BATCH).lean()) as Array<Pick<IMarketingConversion, "_id">>

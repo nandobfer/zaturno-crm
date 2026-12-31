@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/zaturno/skeleton"
 import { apiErrorMessage } from "@/lib/api"
 import { guideTarget } from "@/features/guides/catalog/targets"
 import { usePermissions } from "@/features/users/hooks/usePermissions"
-import { CONVERSIONS_NOTICE } from "../../conversions/constants"
+import { LOCAL_EVALUATION_NOTICE } from "../../conversions/constants"
 import type { ConversionEventDto } from "../../conversions/types"
 import { useConversionEvents, useEventMappingRealtime, useUpdateEvent } from "../../hooks/useMarketingEvents"
 import { ConversionSimulationDialog } from "../conversions/ConversionSimulationDialog"
@@ -59,7 +59,7 @@ export function MarketingConversionsTab() {
 
     return (
         <div className="space-y-4">
-            <Alert appearance="information">{CONVERSIONS_NOTICE}</Alert>
+            <Alert appearance="information">{LOCAL_EVALUATION_NOTICE}</Alert>
             {indisponivel && <Alert appearance="warning">{indisponivel}</Alert>}
             {canConfigure && <ConversionSuggestions suggestions={sugestoes.filter((item) => !used.has(item.acontecimento))} onPick={(preset) => setForm({ event: null, preset })} />}
             <Card

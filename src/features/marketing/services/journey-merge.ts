@@ -1,6 +1,7 @@
 import { Types, type ClientSession } from "mongoose"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import { MarketingConversion } from "@/lib/db/models/MarketingConversion"
+import { MarketingConversionEvidence } from "@/lib/db/models/MarketingConversionEvidence"
 import { MarketingEvidence } from "@/lib/db/models/MarketingEvidence"
 import { MarketingInteraction } from "@/lib/db/models/MarketingInteraction"
 import { MarketingSubmission } from "@/lib/db/models/MarketingSubmission"
@@ -34,7 +35,9 @@ export async function mergeJourney(companyId: string, from: Types.ObjectId, to: 
 
 /** Conversas do mesmo número unidas: as interações seguem a conversa que ficou. */
 export async function mergeConversationJourney(companyId: string, from: Types.ObjectId, to: Types.ObjectId, session?: ClientSession): Promise<void> {
-    await MarketingInteraction.updateMany({ companyId: new Types.ObjectId(companyId), conversationId: from }, { $set: { conversationId: to } }, { session })
+    const where = { companyId: new Types.ObjectId(companyId), conversationId: from }
+    await MarketingInteraction.updateMany(where, { $set: { conversationId: to } }, { session })
+    await MarketingConversionEvidence.updateMany(where, { $set: { conversationId: to } }, { session })
 }
 
 /**
@@ -63,5 +66,6 @@ export async function mergeContactMarketing(companyId: string, from: Types.Objec
     await MarketingSubmission.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingSubmission.updateMany({ companyId: company, contatoEscolhidoId: from }, { $set: { contatoEscolhidoId: to } }, { session })
     await MarketingConversion.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
+    await MarketingConversionEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
     await MarketingEvidence.updateMany({ companyId: company, contactId: from }, { $set: { contactId: to } }, { session })
 }

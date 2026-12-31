@@ -63,8 +63,8 @@ async function earlierTransmission(delivery: Delivery, session?: ClientSession):
         { session },
     ).lean()) as Array<Pick<IMarketingConversionDelivery, "conversionId" | "situacao">>
     // Outra ocorrência tem outra identidade no Google: enviar as duas contaria o marco duas vezes.
-    if (sent.some((item) => String(item.conversionId) !== String(conversionId))) return "ja_transmitida"
-    if (sent.some((item) => item.situacao === "incerto")) return "resultado_incerto"
+    if (sent.some((item) => String(item.conversionId) !== String(conversionId))) return "enviada_por_unificada"
+    if (sent.some((item) => item.situacao === "incerto")) return "envio_incerto"
     return sent.some((item) => item.situacao === "enviado" || item.situacao === "aceito" || item.situacao === "processando") ? "aguardar" : null
 }
 
@@ -111,7 +111,7 @@ export async function evaluateGoogle(delivery: Delivery, context: GoogleContext)
     }
 
     const active = await candidates(delivery, conversion, session)
-    let refusal: Impediment[] = active.length > 0 ? ["origem_incompativel"] : ["vinculo_alterado"]
+    let refusal: Impediment[] = active.length > 0 ? ["origem_fora_do_vinculo"] : ["vinculo_alterado"]
     for (const event of conversion.eventos) {
         const own = active.filter(({ periodo }) => String(periodo.eventoId) === String(event.definitionId))
         if (!own.some(({ periodo }) => periodo.contaId === contaId && periodo.acaoId === acaoId)) continue
@@ -132,13 +132,13 @@ export async function evaluateGoogle(delivery: Delivery, context: GoogleContext)
         }
         const chosen = origin.itens.find(({ periodo }) => periodo.contaId === contaId && periodo.acaoId === acaoId)
         if (!chosen) {
-            refusal = ["origem_incompativel"]
+            refusal = ["origem_fora_do_vinculo"]
             continue
         }
         const { mapping, periodo } = chosen
         if (modo === "transmissao") {
             if (mapping.configuracao !== periodo.configuracao) return blocked(["vinculo_alterado"], mapping)
-            if (mapping.pausado || mapping.modo !== "transmissao") return blocked(["vinculo_pausado"], mapping)
+            if (mapping.pausado || mapping.modo !== "transmissao") return blocked(["envio_pausado"], mapping)
             if (!(await context.authority(companyId, mapping.ativadoPor))) return blocked(["autoridade_ausente"], mapping)
         }
         const target = await targetOf(companyId, periodo, session)

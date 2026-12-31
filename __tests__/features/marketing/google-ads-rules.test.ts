@@ -37,8 +37,8 @@ describe('vigência e origem do vínculo', () => {
     const form = active({ origem: { tipo: 'formulario', siteId, formId }, contaId: '2' })
     expect(resolveOrigin([general, form], [visit()])).toEqual({ tipo: 'vinculos', itens: [form] })
     expect(resolveOrigin([general, form], [visit(), visit({ formId: null })])).toEqual({ tipo: 'impedido', impedimento: 'origem_ambigua' })
-    expect(resolveOrigin([form], [visit({ formId: 'outro' })])).toEqual({ tipo: 'impedido', impedimento: 'origem_incompativel' })
-    expect(resolveOrigin([general], [])).toEqual({ tipo: 'impedido', impedimento: 'origem_incompativel' })
+    expect(resolveOrigin([form], [visit({ formId: 'outro' })])).toEqual({ tipo: 'impedido', impedimento: 'origem_fora_do_vinculo' })
+    expect(resolveOrigin([general], [])).toEqual({ tipo: 'impedido', impedimento: 'origem_fora_do_vinculo' })
   })
 })
 

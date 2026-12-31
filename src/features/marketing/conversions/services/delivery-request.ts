@@ -27,6 +27,8 @@ export interface DeliveryEvaluation {
     autorizacoes: IMarketingConsent[]
     /** Contato e origem só podem ser usados com a atribuição autorizada. */
     attributed: boolean
+    /** Interação e canal confirmados na conversa; sem isto vale a aquisição, sem canal. */
+    comprovacao?: { interacaoId: string } | null
 }
 
 const NO_SIGNALS: LeadSignals = { contactId: null, consents: [], submissoes: new Set(), interacao: null, origemPendente: false }
@@ -41,7 +43,7 @@ export async function evaluateForDestination(conversion: IMarketingConversion, l
     return { avaliacao: assessForDestination(capacidades, { impedimentos, consentimentos, sinais, ocorridaEm, now }), signals, autorizacoes, attributed }
 }
 
-export function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<DestinationConnector, "destino">, { attributed, signals }: DeliveryEvaluation): ConversionEnvelope {
+export function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<DestinationConnector, "destino">, { attributed, signals, comprovacao }: DeliveryEvaluation): ConversionEnvelope {
     const { revisao } = conversion
     return {
         versaoContrato: CONTRACT_VERSION,
@@ -50,13 +52,17 @@ export function envelopeOf(conversion: IMarketingConversion, { destino }: Pick<D
         momento: { ocorridaEm: conversion.ocorridaEm, fuso: "America/Sao_Paulo" },
         valor: conversion.valor === null ? null : { total: conversion.valor, moeda: conversion.moeda ?? CONVERSION_CURRENCY },
         destino,
-        origem: { interacaoId: attributed && signals.interacao ? String(signals.interacao._id) : null, canalConversao: conversion.caminho },
+        origem: {
+            interacaoId: attributed ? (comprovacao?.interacaoId ?? (signals.interacao ? String(signals.interacao._id) : null)) : null,
+            caminhoRegistro: conversion.caminho,
+            canalConversao: comprovacao ? "whatsapp" : null,
+        },
         // Só revisão vigente é processada; depois da primeira, ela sempre substitui uma cancelada.
         ajuste: revisao > 1 ? { tipo: "substituicao", revisaoAnterior: revisao - 1 } : { tipo: "nenhum", revisaoAnterior: null },
     }
 }
 
-async function executionOf(delivery: IMarketingConversionDelivery, { policy, now, session }: DeliveryContext): Promise<DeliveryExecution> {
+export async function executionOf(delivery: IMarketingConversionDelivery, { policy, now, session }: DeliveryContext): Promise<DeliveryExecution> {
     const { companyId, conversionId, revisao, destino } = delivery
     const deliveries = (await MarketingConversionDelivery.find({ companyId, conversionId, revisao, destino }, "modo", { session }).lean()) as Array<Pick<IMarketingConversionDelivery, "_id" | "modo">>
     const modes = new Map(deliveries.map((item) => [String(item._id), item.modo]))

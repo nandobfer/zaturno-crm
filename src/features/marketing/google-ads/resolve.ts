@@ -39,7 +39,7 @@ export function matchesOrigin({ origem }: Pick<IGoogleMappingPeriod, "origem">, 
     return visit.formId !== null && String(origem.formId) === visit.formId
 }
 
-export type OriginResolution<T extends Versioned> = { tipo: "vinculos"; itens: ActivePeriod<T>[] } | { tipo: "impedido"; impedimento: Extract<Impediment, "origem_incompativel" | "origem_ambigua"> }
+export type OriginResolution<T extends Versioned> = { tipo: "vinculos"; itens: ActivePeriod<T>[] } | { tipo: "impedido"; impedimento: Extract<Impediment, "origem_fora_do_vinculo" | "origem_ambigua"> }
 
 /**
  * Vínculos de UM evento que valem para este lead: em cada visita, só os da origem mais específica. Se isso levar a contas
@@ -53,7 +53,7 @@ export function resolveOrigin<T extends Versioned>(active: readonly ActivePeriod
         for (const item of matching) if (RANK[item.periodo.origem.tipo] === best) chosen.set(String(item.mapping._id), item)
     }
     const itens = [...chosen.values()]
-    if (itens.length === 0) return { tipo: "impedido", impedimento: "origem_incompativel" }
+    if (itens.length === 0) return { tipo: "impedido", impedimento: "origem_fora_do_vinculo" }
     if (new Set(itens.map(({ periodo }) => periodo.contaId)).size > 1) return { tipo: "impedido", impedimento: "origem_ambigua" }
     return { tipo: "vinculos", itens }
 }

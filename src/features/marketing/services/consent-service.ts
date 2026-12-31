@@ -17,6 +17,7 @@ import { compareConsents, currentConsent } from "../utils/eligibility"
 import { effectiveExpiry, newExpiry, termsAt, addDays, type RetentionPolicy } from "../utils/expiration"
 import { assertMarketing, findMarketingContact } from "./access"
 import { closeConversions } from "../conversions/services/conversion-privacy"
+import { awaitDepartures } from "../conversions/services/meta-departure"
 import { discardWebOrigins } from "../sites/services/web-privacy"
 import { closeInteractions } from "./consent-effects"
 import { publishLeadOrigin } from "./events"
@@ -138,7 +139,7 @@ export async function registerConsent(ctx: CompanyContext, contactId: string, in
     if (authorizing && expiry.venceEm <= now) throw fieldDomainError(422, "Esta manifestação já passou da validade: peça uma nova ao contato", "CONSENT_EXPIRED", "manifestadaEm")
 
     const _id = new Types.ObjectId()
-    const { leads, encerradas } = await inTransaction(async (session) => {
+    const { leads, encerradas, consentIds } = await inTransaction(async (session) => {
         await MarketingConsent.create(
             [
                 {
@@ -160,9 +161,9 @@ export async function registerConsent(ctx: CompanyContext, contactId: string, in
             ],
             { session },
         )
-        if (authorizing) return { leads: [] as ILead[], encerradas: 0 }
+        if (authorizing) return { leads: [] as ILead[], encerradas: 0, consentIds: [] as Types.ObjectId[] }
         const ended = await endAuthorizations({ companyId: ctx.companyId, contactId: contact._id, finalidade: input.finalidade, ate: manifestadaEm, em: now, por: ctx.auth.userId, policy }, session)
-        return { leads: ended.leads, encerradas: ended.ids.length }
+        return { leads: ended.leads, encerradas: ended.ids.length, consentIds: ended.ids }
     })
     await recordAudit({
         companyId: ctx.companyId,
@@ -173,6 +174,7 @@ export async function registerConsent(ctx: CompanyContext, contactId: string, in
         acao: "CRIAR",
         depois: { contactId, finalidade: input.finalidade, estado: input.manifestacao, fonte: input.fonte, textoVersao: input.textoVersao, manifestadaEm: manifestadaEm.toISOString(), autorizacoesEncerradas: encerradas },
     })
+    if (encerradas > 0) await awaitDepartures(new Types.ObjectId(ctx.companyId), { consentIds })
     await publishContactLeads(ctx.companyId, contact, leads)
     return toDto(ctx.companyId, contact, now)
 }
@@ -193,6 +195,8 @@ export async function revokeConsent(ctx: CompanyContext, contactId: string, fina
         antes: { estado: "autorizada" },
         depois: { estado: "revogada", contactId, finalidade, autorizacoesEncerradas: ended.ids.length },
     })
+    // A revogação só conclui depois das chamadas à Meta já autorizadas.
+    await awaitDepartures(new Types.ObjectId(ctx.companyId), { consentIds: ended.ids })
     await publishContactLeads(ctx.companyId, contact, ended.leads)
     return toDto(ctx.companyId, contact, now)
 }

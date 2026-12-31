@@ -1,7 +1,8 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose"
 import { DELIVERY_STATUSES, IMPEDIMENTS, type DeliveryStatus, type Impediment } from "@/features/marketing/conversions/constants"
 import { DELIVERY_MODES, type DeliveryMode } from "@/features/marketing/conversions/destination-contract"
-import { SEND_REASON_CODES, SEND_WARNING_CODES, type SendReason, type SendWarning } from "@/features/marketing/google-ads/constants"
+import { META_EVENTS, SEND_REASONS, type MetaEvent, type SendReason } from "@/features/marketing/conversions/destinations/meta-whatsapp/constants"
+import { SEND_REASON_CODES, SEND_WARNING_CODES, type SendReason as GoogleSendReason, type SendWarning } from "@/features/marketing/google-ads/constants"
 import { queueMarkerSchema, type QueueMarker } from "@/features/marketing/conversions/marker"
 
 /** Estado próprio do Google Ads (ZC-98). Os avisos e o motivo são códigos fixos, nunca o texto devolvido pelo Google. */
@@ -14,7 +15,7 @@ export interface IGoogleDelivery {
     /** Último lote que levou este item. */
     requestId: Types.ObjectId | null
     posicao: number | null
-    motivo: SendReason | null
+    motivo: GoogleSendReason | null
     avisos: SendWarning[]
     /** Falhas seguidas; volta a zero quando uma pessoa pede uma nova tentativa. */
     falhas: number
@@ -33,6 +34,12 @@ export interface IMarketingConversionDelivery {
     revisao: number
     destino: string
     modo: DeliveryMode
+    /** Vínculo da Meta (ZC-100); `null` = avaliação local ou Google Ads. */
+    conexaoId: Types.ObjectId | null
+    eventoMeta: MetaEvent | null
+    motivo: SendReason | null
+    /** Última vez que o evento foi mandado à plataforma, gravada logo antes da chamada. A reserva e as consultas não contam. */
+    transmitidaEm: Date | null
     situacao: DeliveryStatus
     impedimentos: Impediment[]
     criadaEm: Date
@@ -66,6 +73,10 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
         revisao: { type: Number, required: true },
         destino: { type: String, required: true },
         modo: { type: String, enum: DELIVERY_MODES, required: true },
+        conexaoId: { type: Schema.Types.ObjectId, ref: "MarketingMetaWhatsAppConnection", default: null },
+        eventoMeta: { type: String, enum: [...META_EVENTS, null], default: null },
+        motivo: { type: String, enum: [...SEND_REASONS, null], default: null },
+        transmitidaEm: { type: Date, default: null },
         situacao: { type: String, enum: DELIVERY_STATUSES, required: true },
         impedimentos: { type: [{ type: String, enum: IMPEDIMENTS }], default: [] },
         criadaEm: { type: Date, required: true },
@@ -76,6 +87,7 @@ const deliverySchema = new Schema<IMarketingConversionDelivery>(
     { collection: "marketing_conversion_deliveries" },
 )
 deliverySchema.index({ companyId: 1, conversionId: 1, revisao: 1, destino: 1, modo: 1 }, { unique: true })
+deliverySchema.index({ companyId: 1, conexaoId: 1, situacao: 1 }, { partialFilterExpression: { conexaoId: { $type: "objectId" } } })
 deliverySchema.index({ "marketing.proximaEm": 1 }, { partialFilterExpression: { "marketing.estado": "pendente" } })
 
 deliverySchema.index({ companyId: 1, "google.acaoId": 1, criadaEm: -1 }, { partialFilterExpression: { "google.acaoId": { $type: "string" } } })

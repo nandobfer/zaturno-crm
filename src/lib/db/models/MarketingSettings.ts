@@ -20,6 +20,8 @@ export interface IMarketingSettings {
     textos: IMarketingConsentText[]
     /** Protege a edição concorrente. */
     versao: number
+    /** Muda a cada envio à Meta: põe o desligamento em disputa com ele (ZC-100). Não é edição. */
+    usos: number
     updatedBy: string | null
     updatedAt: Date | null
 }
@@ -46,6 +48,7 @@ const settingsSchema = new Schema<IMarketingSettings>(
             default: [],
         },
         versao: { type: Number, default: 0 },
+        usos: { type: Number, default: 0 },
         updatedBy: { type: String, default: null },
         updatedAt: { type: Date, default: null },
     },

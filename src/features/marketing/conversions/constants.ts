@@ -36,8 +36,8 @@ export type DefinitionStatus = (typeof DEFINITION_STATUSES)[number]
 export const DEFINITION_STATUS_LABELS: Record<DefinitionStatus, string> = { ativo: "Ativo", desativado: "Desativado", atencao: "Requer atenção", indisponivel: "Indisponível" }
 
 /**
- * Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`, `aguardando`, `expirado` e
- * `incerto` (a plataforma pode ter recebido): só destinos externos.
+ * Situação do processamento de uma ocorrência em um destino. De `validado` a `atribuido`, só destinos externos, como
+ * `aguardando` (depende de comprovação, prazo ou nova tentativa), `expirado` (passou do prazo da plataforma) e `incerto` (ela pode ter recebido).
  */
 export const DELIVERY_STATUSES = ["pendente", "aguardando", "simulado", "validado", "enviado", "aceito", "processando", "processado", "processado_avisos", "atribuido", "bloqueado", "expirado", "incerto", "falha", "cancelado", "substituido"] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
@@ -47,7 +47,7 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
     simulado: "Simulado",
     validado: "Validado",
     enviado: "Enviado",
-    aceito: "Aceito",
+    aceito: "Recebido pela plataforma",
     processando: "Em processamento",
     processado: "Processado",
     processado_avisos: "Processado com avisos",
@@ -74,15 +74,37 @@ export const IMPEDIMENTS = [
     "autorizacao_expirada",
     // Google Ads (ZC-98).
     "conexao_indisponivel",
-    "vinculo_pausado",
+    "envio_pausado",
     "vinculo_alterado",
     "autoridade_ausente",
-    "origem_incompativel",
+    "origem_fora_do_vinculo",
     "origem_ambigua",
     "sinais_insuficientes",
     "contagem_incompativel",
     "clique_fora_da_janela",
-    "ja_transmitida",
+    "enviada_por_unificada",
+    "envio_incerto",
+    // Destinos externos (ZC-100).
+    "sem_comprovacao",
+    "outro_canal",
+    "canal_incompativel",
+    "origem_incompativel",
+    "clique_ausente",
+    "vinculo_inconclusivo",
+    "evidencia_indisponivel",
+    "interacao_divergente",
+    "conta_divergente",
+    "numero_divergente",
+    "mensagem_divergente",
+    "anunciante_nao_comprovado",
+    "anunciante_divergente",
+    "numero_indisponivel",
+    "vinculo_pausado",
+    "vinculo_atencao",
+    "valor_ausente",
+    "prazo_vencido",
+    "ja_transmitido",
+    "revisao_transmitida",
     "resultado_incerto",
 ] as const
 export type Impediment = (typeof IMPEDIMENTS)[number]
@@ -99,16 +121,37 @@ export const IMPEDIMENT_LABELS: Record<Impediment, string> = {
     autorizacao_encerrada: "A autorização do contato foi encerrada.",
     autorizacao_expirada: "A autorização do contato expirou.",
     conexao_indisponivel: "A conexão com o Google precisa ser refeita em Configurações › Marketing › Google Ads.",
-    vinculo_pausado: "O vínculo deste evento com o Google Ads está pausado.",
+    envio_pausado: "O vínculo deste evento com o Google Ads está pausado.",
     vinculo_alterado: "O vínculo mudou de conta ou de ação depois deste acontecimento.",
     autoridade_ausente: "Quem ativou o envio não tem mais permissão para isso. Outra pessoa autorizada precisa ativar de novo.",
-    origem_incompativel: "A oportunidade não veio da origem escolhida neste vínculo.",
+    origem_fora_do_vinculo: "A oportunidade não veio da origem escolhida neste vínculo.",
     origem_ambigua: "A oportunidade tem visitas de origens ligadas a contas diferentes. Revise os vínculos deste evento.",
     sinais_insuficientes: "Não há clique do Google nem dado do contato autorizado e suficiente para o envio.",
     contagem_incompativel: "A ação conta uma conversão por clique e este tipo de clique exige contar todas. Ajuste a ação no Google Ads.",
     clique_fora_da_janela: "Passou o prazo do Google para associar este acontecimento ao clique.",
-    ja_transmitida: "Este marco já foi enviado por outra oportunidade que foi unificada com esta.",
-    resultado_incerto: "O Google pode já ter recebido este marco. Confira antes de enviar de novo.",
+    enviada_por_unificada: "Este marco já foi enviado por outra oportunidade que foi unificada com esta.",
+    envio_incerto: "O Google pode já ter recebido este marco. Confira antes de enviar de novo.",
+    sem_comprovacao: "Falta comprovar em qual conversa do WhatsApp o resultado aconteceu.",
+    outro_canal: "O resultado aconteceu fora do WhatsApp.",
+    canal_incompativel: "A conversa é do WhatsApp Web, que não informa a origem do anúncio.",
+    origem_incompativel: "A interação não veio de um anúncio que abre conversa no WhatsApp.",
+    clique_ausente: "A Meta não informou o identificador do clique no anúncio.",
+    vinculo_inconclusivo: "Não é possível confirmar o anunciante deste número.",
+    evidencia_indisponivel: "O identificador do clique venceu ou foi eliminado.",
+    interacao_divergente: "A interação com o anúncio não corresponde a esta oportunidade e conversa.",
+    conta_divergente: "A conta do WhatsApp que recebeu o clique não é a do vínculo.",
+    numero_divergente: "A conversa é de outro número de WhatsApp.",
+    mensagem_divergente: "A mensagem escolhida não está entre o anúncio e o resultado.",
+    anunciante_nao_comprovado: "Não foi possível confirmar de qual conta de anúncios veio o clique.",
+    anunciante_divergente: "O clique veio de um anúncio de outra conta.",
+    numero_indisponivel: "O número do vínculo foi removido ou está desativado.",
+    vinculo_pausado: "O vínculo está pausado.",
+    vinculo_atencao: "O vínculo com a Meta requer atenção.",
+    valor_ausente: "A compra não tem valor ou moeda válidos.",
+    prazo_vencido: "Passou o prazo da Meta para receber este resultado.",
+    ja_transmitido: "Este resultado já foi enviado à Meta.",
+    revisao_transmitida: "Uma versão anterior deste resultado já foi enviada à Meta.",
+    resultado_incerto: "A Meta pode já ter recebido este resultado.",
 }
 
 export const REVISION_KINDS = ["registro", "cancelamento", "restauracao"] as const
@@ -134,8 +177,9 @@ export const CONVERSION_CURRENCY = "BRL"
 export const CONVERSIONS_PAGE_SIZE = 10
 
 export const SIMULATION_NOTICE = "Simulação local: nenhum dado é enviado às plataformas de anúncios."
-/** Onde a avaliação do CRM aparece ao lado dos destinos externos. */
-export const CONVERSIONS_NOTICE = "Situação avaliada pelo CRM. Só vai para as plataformas de anúncios o que a empresa validar ou ativar em Google Ads."
+
+/** Nas telas com o histórico real (ZC-100): a avaliação é do CRM e o envio depende do destino. */
+export const LOCAL_EVALUATION_NOTICE = "A avaliação é feita no CRM. Só há envio nos destinos que a empresa ativou."
 
 /** Parâmetros da rotina `marketing-conversoes`. */
 export const PROCESSING = {

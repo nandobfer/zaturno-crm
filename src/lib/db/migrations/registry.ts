@@ -84,6 +84,7 @@ import { agentSessionOpeningIndexMigration } from "./agent-session-opening-index
 import { marketingOriginMigration } from "./marketing-origin"
 import { marketingConversionsMigration } from "./marketing-conversions"
 import { marketingGoogleAdsMigration } from "./marketing-google-ads"
+import { marketingMetaWhatsAppMigration } from "./marketing-meta-whatsapp"
 import { marketingSitesMigration } from "./marketing-sites"
 
 registerMigrations(
@@ -180,6 +181,8 @@ registerMigrations(
     marketingOriginMigration,
     // ZC-95: unicidade das ocorrências, revisões e processamentos antes de a rotina de conversões rodar.
     marketingConversionsMigration,
+    // ZC-100: unicidade do envio lógico à Meta antes de qualquer transmissão.
+    marketingMetaWhatsAppMigration,
     // ZC-94: unicidade dos envios de formulário e do lead que cada um cria, antes de abrir o recebimento.
     marketingSitesMigration,
     // ZC-98: unicidade dos vínculos e das autorizações do Google Ads antes de a rotina de envios rodar.

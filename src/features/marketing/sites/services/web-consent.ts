@@ -9,6 +9,7 @@ import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifesta
 import type { IMarketingSettings } from "@/lib/db/models/MarketingSettings"
 import { CONSENT_PURPOSES, type ConsentPurpose } from "../../constants"
 import { closeConversions } from "../../conversions/services/conversion-privacy"
+import { awaitDepartures } from "../../conversions/services/meta-departure"
 import { closeInteractions } from "../../services/consent-effects"
 import { closing } from "../../services/consent-service"
 import { publishLeadOrigin } from "../../services/events"
@@ -154,6 +155,7 @@ export async function revokeFromSite(site: Pick<IMarketingSite, "_id" | "company
         return { ids, leads }
     })
     if (ids.length === 0) return
+    await awaitDepartures(site.companyId, { consentIds: ids })
     await recordAudit({ companyId, userId: SYSTEM_USER, entidade: "MarketingAutorizacao", entidadeId: String(ids[0]), acao: "ATUALIZAR", antes: { estado: "autorizada" }, depois: { estado: "revogada", canal: "site", siteId: String(site._id), autorizacoesEncerradas: ids.length } })
     for (const lead of new Map(leads.map((item) => [String(item._id), item])).values()) await publishLeadOrigin(lead)
 }

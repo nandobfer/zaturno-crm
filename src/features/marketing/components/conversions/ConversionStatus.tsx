@@ -5,7 +5,7 @@ import { ptBR } from "date-fns/locale"
 import { Lozenge } from "@/components/zaturno/lozenge"
 import { DELIVERY_STATUS_LABELS, type DeliveryStatus } from "../../conversions/constants"
 
-const APPEARANCE = { pendente: "information", aguardando: "information", simulado: "success", validado: "success", enviado: "information", aceito: "success", processando: "information", processado: "success", processado_avisos: "warning", atribuido: "success", bloqueado: "warning", expirado: "danger", incerto: "warning", falha: "danger", cancelado: "neutral", substituido: "neutral" } as const satisfies Record<DeliveryStatus, string>
+const APPEARANCE = { pendente: "information", simulado: "success", validado: "success", enviado: "information", aceito: "success", processando: "information", processado: "success", processado_avisos: "warning", atribuido: "success", bloqueado: "warning", aguardando: "warning", expirado: "neutral", incerto: "warning", falha: "danger", cancelado: "neutral", substituido: "neutral" } as const satisfies Record<DeliveryStatus, string>
 
 export const ConversionStatus = ({ status }: { status: DeliveryStatus }) => <Lozenge appearance={APPEARANCE[status]}>{DELIVERY_STATUS_LABELS[status]}</Lozenge>
 
