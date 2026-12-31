@@ -20,6 +20,7 @@ import { publishLeadOrigin } from "../../services/events"
 import { visibleInteractions } from "../../services/journey-query"
 import { CONVERSION_PATHS, getRetentionPolicy } from "../../services/policy-service"
 import { activeConditions, newExpiry, type RetentionPolicy } from "../../utils/expiration"
+import { DECLARABLE_CHANNELS, type EvidenceChannel } from "../destinations/meta-web/constants"
 import { META_EVENT_FACT } from "../destinations/meta-whatsapp/constants"
 import { wakeMetaDeliveries } from "../destinations/meta-whatsapp/enqueue"
 import type { EvidenceSaveInput } from "../destinations/meta-whatsapp/schemas"
@@ -36,7 +37,13 @@ import { findVisibleConversion, interactionLabel } from "./conversion-query"
 
 const MAX_MESSAGES = 50
 const TEXT_PREVIEW = 160
-const META_FACTS: readonly string[] = Object.values(META_EVENT_FACT)
+const WHATSAPP_FACTS: readonly string[] = Object.values(META_EVENT_FACT)
+
+/** O envio de formulário aconteceu no site e o próprio envio comprova: ninguém informa o canal dele. */
+function channelsFor(acontecimento: IMarketingConversion["acontecimento"]): EvidenceChannel[] {
+    if (acontecimento === "submissao_site") return []
+    return [...(WHATSAPP_FACTS.includes(acontecimento) ? (["whatsapp"] as const) : []), ...DECLARABLE_CHANNELS]
+}
 
 interface Opened {
     lead: ILead
@@ -77,9 +84,10 @@ export async function getConversionEvidence(ctx: CompanyContext, leadId: string,
     const current = (await MarketingConversionEvidence.findOne({ companyId, conversionId: conversion._id, revisao: conversion.revisao, $and: activeConditions(policy, "retencaoEvidencias", CONVERSION_PATHS, now) }).lean()) as IMarketingConversionEvidence | null
     const author = current && Types.ObjectId.isValid(current.confirmadaPor) ? ((await User.findById(current.confirmadaPor).select("nome").lean()) as { nome?: string } | null) : null
     const atual = current && { canal: current.canal, confirmadaEm: current.confirmadaEm.toISOString(), confirmadaPorNome: author?.nome ?? null }
-    const editavel = conversion.vigente && META_FACTS.includes(conversion.acontecimento) && !(await isDispatched(conversion))
-    const empty = { editavel, atual, conversas: [], mensagens: [], interacoes: [] }
-    if (!editavel || !contactId || !ctx.can("conversations.view")) return empty
+    const canais = channelsFor(conversion.acontecimento)
+    const editavel = conversion.vigente && canais.length > 0 && !(await isDispatched(conversion))
+    const empty = { editavel, canais, atual, conversas: [], mensagens: [], interacoes: [] }
+    if (!editavel || !canais.includes("whatsapp") || !contactId || !ctx.can("conversations.view")) return empty
 
     const numbers = new Map((await listSendingNumbers(ctx.companyId, { canais: ["meta"] })).map((item) => [item.id, item.titulo]))
     const conversations = (await Conversation.find({ $and: [await conversationScopeFilter(ctx), { companyId, contactId }] }).sort({ ultimaInteracaoClienteEm: -1, _id: -1 }).lean()) as IConversation[]
@@ -96,6 +104,7 @@ export async function getConversionEvidence(ctx: CompanyContext, leadId: string,
     const messages = first ? ((await Message.find(provingMessage(companyId, chosen, first.ocorridaEm, conversion.ocorridaEm)).sort({ enviadaEm: -1, _id: -1 }).limit(MAX_MESSAGES).lean()) as IMessage[]) : []
     return {
         editavel,
+        canais,
         atual,
         conversas,
         mensagens: messages.map((item) => ({ id: String(item._id), texto: previewOf(item), enviadaEm: item.enviadaEm.toISOString() })),
@@ -134,7 +143,7 @@ export async function saveConversionEvidence(ctx: CompanyContext, leadId: string
     const opened = await openManagedConversion(ctx, leadId, conversionId, now)
     const { conversion, lead, policy } = opened
     const { companyId, _id, revisao } = conversion
-    if (!conversion.vigente || !META_FACTS.includes(conversion.acontecimento)) throw new DomainError(422, "Este marco não pode ser enviado à Meta.", "EVIDENCE_UNSUPPORTED")
+    if (!conversion.vigente || !channelsFor(conversion.acontecimento).includes(input.canal)) throw new DomainError(422, "Este marco não aceita o canal informado.", "EVIDENCE_UNSUPPORTED")
     const references = await resolveReferences(ctx, opened, input, now)
     const expiry = newExpiry(policy, "retencaoEvidencias", conversion.ocorridaEm)
     await inTransaction(async (session) => {

@@ -36,6 +36,22 @@ export const SUGGESTED_EVENT: Record<ConversionFact, string> = {
     venda: PURCHASE_EVENT,
 }
 
+export const WEB_CHECK_KEYS = ["conta_anuncios", "conjunto_dados", "empresa", "associacao", "permissoes", "pixel"] as const
+export type WebCheckKey = (typeof WEB_CHECK_KEYS)[number]
+export const WEB_CHECK_LABELS: Record<WebCheckKey, string> = {
+    conta_anuncios: "Acesso à conta de anúncios",
+    conjunto_dados: "Acesso ao conjunto de dados",
+    empresa: "Empresa dona do conjunto de dados",
+    associacao: "Conjunto de dados ligado à conta de anúncios",
+    permissoes: "Permissões da credencial",
+    pixel: "Pixel do site igual ao conjunto de dados",
+}
+/** Qualquer uma permite enviar eventos à API de Conversões. */
+export const WEB_SEND_PERMISSIONS = ["ads_management", "ads_read"] as const
+
+export const META_WEB_SHARING_NOTICE =
+    "São enviados o evento, a data, o canal e, na compra, o valor; e-mail e telefone só embaralhados (SHA-256). Nos formulários do site, também a página, o navegador e os identificadores da Meta. Nenhum nome ou conversa."
+
 export const ACTION_SOURCES = ["website", "phone_call", "physical_store", "email", "system_generated", "other"] as const
 export type ActionSource = (typeof ACTION_SOURCES)[number]
 /** `null` = canal de outro conector. */

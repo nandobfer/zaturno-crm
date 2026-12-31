@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { DECLARABLE_CHANNELS } from "../meta-web/constants"
 import { META_EVENTS } from "./constants"
 
 const objectId = (message: string) => z.string().regex(/^[a-f0-9]{24}$/i, message)
@@ -54,7 +55,7 @@ export type ConnectionTestInput = z.infer<typeof connectionTestSchema>
 export const evidenceQuerySchema = z.object({ conversationId: objectId("Conversa inválida").optional() })
 export const evidenceSaveSchema = z.discriminatedUnion("canal", [
     z.strictObject({ canal: z.literal("whatsapp"), conversationId: objectId("Escolha a conversa"), messageId: objectId("Escolha a mensagem"), interactionId: objectId("Escolha o anúncio") }),
-    z.strictObject({ canal: z.literal("outro") }),
+    z.strictObject({ canal: z.enum(DECLARABLE_CHANNELS) }),
 ])
 export type EvidenceSaveInput = z.infer<typeof evidenceSaveSchema>
 

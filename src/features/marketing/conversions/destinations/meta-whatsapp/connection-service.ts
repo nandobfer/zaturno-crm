@@ -1,12 +1,11 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
 import { MarketingEventDefinition, type IMarketingEventDefinition } from "@/lib/db/models/MarketingEventDefinition"
-import { MarketingMetaWhatsAppConnection, type IMarketingMetaWhatsAppConnection, type IMetaEventMapping } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
+import { MarketingMetaWhatsAppConnection, type IMarketingMetaWhatsAppConnection } from "@/lib/db/models/MarketingMetaWhatsAppConnection"
 import type { IWhatsAppNumber } from "@/lib/db/models/WhatsAppNumber"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
 import { recordAudit } from "@/lib/audit/record"
-import { encryptSecret, isSecretBoxConfigured } from "@/lib/crypto/secretBox"
 import { loggerFor } from "@/lib/logger"
 import { findSendingNumber, listSendingNumbers } from "@/features/whatsapp/numbers/directory"
 import { assertCanConfigureMarketing, assertCanManageSends, assertCanReadSettings } from "../../../services/access"
@@ -15,7 +14,8 @@ import { marketingPlanAvailability } from "../../../services/settings-service"
 import { marketingAvailability } from "../../services/availability"
 import { awaitDepartures } from "../../services/meta-departure"
 import { ruleSummary } from "../../utils/rule-summary"
-import { ATTENTION_LABELS, META_EVENT_FACT, META_EVENTS, type MetaEvent } from "./constants"
+import { activationNotConfirmed, activeMappings, assertRevision, connectionConflict as conflict, isDuplicated, nextMappings, sealCredential as sealed, usableProof as usable } from "../meta/connection-rules"
+import { ATTENTION_LABELS, META_EVENT_FACT, META_EVENTS } from "./constants"
 import type { ConnectionCreateData, ConnectionUpdateData } from "./schemas"
 import type { MetaConnectionDto, MetaConnectionOptionsDto } from "./types"
 
@@ -28,13 +28,7 @@ type Connection = IMarketingMetaWhatsAppConnection
 type Mappings = ConnectionUpdateData["mapeamentos"]
 
 const AUDIT_ENTITY = "MarketingMetaWhatsApp"
-const conflict = () => new DomainError(409, "O vínculo foi alterado por outra pessoa. Recarregue e tente de novo.", "META_CONNECTION_CONFLICT")
-const isDuplicated = (error: unknown) => (error as { code?: number }).code === 11000
-
-export const activationNotConfirmed = () => new DomainError(403, "Confirme a ativação de novo.", "ACTIVATION_NOT_CONFIRMED")
-
-/** A confirmação ainda pendente, desta revisão e dentro do prazo pelo relógio do banco, quando ele avalia a gravação que a consome. */
-const usable = (prova: string, revisao: number) => ({ "confirmacaoAtivacao.hash": prova, "confirmacaoAtivacao.revisao": revisao, $expr: { $gt: ["$confirmacaoAtivacao.expiraEm", "$$NOW"] } })
+export { activationNotConfirmed, assertRevision, nextMappings }
 
 export async function findConnection(companyId: string, id: string): Promise<Connection> {
     const notFound = () => new DomainError(404, "Vínculo não encontrado")
@@ -44,8 +38,6 @@ export async function findConnection(companyId: string, id: string): Promise<Con
     if (!doc) throw notFound()
     return doc
 }
-
-const activeMappings = (mappings: readonly IMetaEventMapping[]) => mappings.filter((item) => !item.ate)
 
 async function definitionsOf(companyId: string): Promise<IMarketingEventDefinition[]> {
     return (await MarketingEventDefinition.find({ companyId: new Types.ObjectId(companyId) }).sort({ createdAt: 1, _id: 1 }).lean()) as IMarketingEventDefinition[]
@@ -143,17 +135,6 @@ async function assertMappings(companyId: string, mappings: Mappings): Promise<vo
     })
 }
 
-/** Quem sai ganha fim; quem entra vale a partir de agora. O que continua mantém a vigência. */
-export function nextMappings(current: readonly IMetaEventMapping[], wanted: Mappings, now: Date): IMetaEventMapping[] {
-    const key = (eventoMeta: MetaEvent, id: unknown) => `${eventoMeta}:${String(id)}`
-    const keep = new Set(wanted.map((item) => key(item.eventoMeta, item.eventoId)))
-    const active = new Set(activeMappings(current).map((item) => key(item.eventoMeta, item.definitionId)))
-    return [
-        ...current.map((item) => (item.ate || keep.has(key(item.eventoMeta, item.definitionId)) ? item : { ...item, ate: now })),
-        ...wanted.filter((item) => !active.has(key(item.eventoMeta, item.eventoId))).map((item) => ({ eventoMeta: item.eventoMeta, definitionId: new Types.ObjectId(item.eventoId), desde: now, ate: null })),
-    ]
-}
-
 /** Sem a credencial: nem o fato de ela mudar leva o valor. */
 const auditView = (doc: Connection) => ({
     nome: doc.nome,
@@ -216,15 +197,6 @@ const duplicated = (change: Partial<Connection>) =>
     change.modo === "transmissao"
         ? new DomainError(409, "Outro vínculo já transmite por este número. Pause-o antes.", "META_NUMBER_ALREADY_ACTIVE")
         : new DomainError(409, "Já existe um vínculo com este número, conta e conjunto de dados.", "META_CONNECTION_DUPLICATED")
-
-export function assertRevision(doc: Pick<Connection, "revisao">, revisao: number): void {
-    if (doc.revisao !== revisao) throw conflict()
-}
-
-function sealed(value: string) {
-    if (!isSecretBoxConfigured()) throw new DomainError(409, "O servidor não está pronto para guardar credenciais. Fale com o suporte.", "ENCRYPTION_KEY_MISSING")
-    return encryptSecret(value)
-}
 
 async function assertPlan(companyId: string): Promise<void> {
     const plan = await marketingPlanAvailability(companyId)
