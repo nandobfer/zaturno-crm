@@ -10,7 +10,7 @@ import { logger } from "@/lib/logger"
 import { observeDashboard } from "@/lib/analytics/metrics"
 import { marketingAvailability } from "../conversions/services/availability"
 import { META_WINDOW_DAYS } from "../conversions/destinations/meta/constants"
-import { FACT_LABELS, IMPEDIMENT_LABELS } from "../conversions/constants"
+import { FACT_LABELS } from "../conversions/constants"
 import { publishMarketingUpdated } from "../services/events"
 import { getRetentionPolicy } from "../services/policy-service"
 import { expiredCondition, newExpiry } from "../utils/expiration"
@@ -18,7 +18,7 @@ import { SALE_STAGE } from "@/features/funnel/board"
 import { day } from "../dashboard/schemas"
 import { batchFacts, catalog } from "../dashboard/query"
 import { group } from "../dashboard/indicators"
-import { destination } from "../dashboard/evidence"
+import { destination, deliveryNotes } from "../dashboard/evidence"
 import { accumulate, coverageGap, lastWeek } from "./rules"
 export const paths = { marco: "semana", venceEm: "venceEm", versao: "politicaVersao" }
 const released = { token: null, ate: null }
@@ -43,6 +43,7 @@ async function calculate(run: Run, deadline: number) {
         start = Date.now()
     const save = async (patch: Partial<Run>) => (await Runs.updateOne(where, { $set: patch })).matchedCount === 1
     try {
+        if (!run.cursor) run.inicio = new Date()
         const { windows } = await catalog(companyId)
         for (;;) {
             const leads: ILead[] = await Lead.find(
@@ -53,7 +54,8 @@ async function calculate(run: Run, deadline: number) {
                 .limit(200)
                 .lean<ILead[]>()
             if (leads.length) {
-                const { facts, quotes, deliveries, proofs } = await batchFacts(companyId, leads, run.corte)
+                const { facts, quotes, deliveries, proofs } = await batchFacts(companyId, leads, new Date())
+                run.corte = new Date()
                 const byFact = group(deliveries, (d) => String(d.conversionId))
                 run.leads += leads.length
                 run.vendas += leads.filter((l) => l.etapa === SALE_STAGE && quotes.some((q) => String(q.leadId) === String(l._id))).length
@@ -75,13 +77,13 @@ async function calculate(run: Run, deadline: number) {
                             plataforma: d?.google ? "Google Ads" : d?.conexaoId ? "Meta" : "CRM",
                             atual: fact.vigente && (!d || d.revisao === fact.revisao),
                             situacao: d?.situacao ?? fact.situacao,
-                            motivos: (d?.impedimentos ?? fact.impedimentos).map((i) => IMPEDIMENT_LABELS[i]),
+                            ...deliveryNotes(d, fact.impedimentos),
                             proof: d ? proofs.get(String(d._id)) : undefined,
                         })),
                     )
                 }
                 run.cursor = leads.at(-1)!._id
-            }
+            } else if (!run.cursor) run.corte = new Date()
             const done = leads.length < 200,
                 stop = Date.now() >= deadline
             const motivo = done ? coverageGap(run.leads, run.resultados) : null
@@ -97,7 +99,9 @@ async function calculate(run: Run, deadline: number) {
                     estado,
                     ...(done || stop ? released : { ate: new Date(Date.now() + 120000) }),
                     fim,
-                    ...(fim ? { corte: fim } : {}),
+                    inicio: run.inicio,
+                    corte: run.corte,
+                    versao: 2,
                 }))
             )
                 return
@@ -158,7 +162,7 @@ export async function reconcileWeekly(resume = false, now = new Date()) {
                 vendas: 0,
                 resultados: [],
                 motivo: null,
-                versao: 1,
+                versao: 2,
                 configuracao: versao,
                 fuso: "America/Sao_Paulo",
             }
@@ -168,7 +172,7 @@ export async function reconcileWeekly(resume = false, now = new Date()) {
                 { upsert: true },
             )
             await Runs.updateMany(
-                { companyId, semana: { $lt: semana }, estado: { $in: ["parcial", "completa"] }, corte: { $lt: new Date(+semana + 7 * day) } },
+                { companyId, semana: { $lt: semana }, estado: { $in: ["parcial", "completa"] }, fim: { $lt: new Date(+semana + 7 * day) } },
                 { $set: reset },
             )
         }
@@ -182,7 +186,7 @@ export async function reconcileWeekly(resume = false, now = new Date()) {
         if (!(await Company.exists({ _id: companyId, ativa: true })) || (await marketingAvailability(String(companyId), now)).impedimento) continue
         const run = await Runs.findOneAndUpdate(
             { ...filter, companyId, _id },
-            { $set: { token: randomUUID(), ate: new Date(Date.now() + 120000), estado: "executando", motivo: null } },
+            { $set: { token: randomUUID(), ate: new Date(Date.now() + 120000), estado: "executando", motivo: null, fim: null } },
             { returnDocument: "after" },
         ).lean<Run>()
         if (run)

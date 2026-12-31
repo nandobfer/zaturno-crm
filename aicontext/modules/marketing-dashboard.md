@@ -41,7 +41,8 @@ incerteza, `confirmarIncerto`. Resultado incerto da Meta continua no fluxo de co
 A gravação condicional solicita nova avaliação no mesmo modo. Não confirma a entrega.
 No Google, conta e ação precisam coincidir mesmo antes do primeiro lote; vínculo e versão são
 conferidos quando gravados. O indicador de recuperação só admite falha repetível com resposta da
-Meta ou recusa do lote do Google, uma vez por entrega. Falha interna ou posterior ao aceite fica fora.
+Meta ou recusa do lote do Google, uma vez por entrega. Falha interna, conexão recusada antes do envio
+(mesmo após esgotar as tentativas) e falha posterior ao aceite ficam fora.
 O alerta de queda usa a revisão gravada na saída da Meta. Revisão desconhecida ou diferente impede comparação.
 
 ## Conferência semanal
@@ -52,7 +53,11 @@ cursor, token e prazo permitem continuação pela rotina de conversões. Reiníc
 interrompe e libera a execução; erro fica registrado. A rodada semanal revisita semanas retidas para
 incorporar correções. Falha na liberação inicial é registrada e repetida pela rotina sem travar os agendadores.
 Semana vazia pode ser completa. Sem transmissão ou com cobertura insuficiente, a execução é parcial e guarda o motivo.
-O detalhe usa os agregados observados até o encerramento. Se filtros, escopos, retenção ou execução
+O histórico informa o intervalo de coleta por lotes (`coletaInicio` e `coletaFim`) e a conclusão
+separadamente. Na retomada, os lotes já gravados preservam o estado observado na leitura original;
+um aceite posterior à leitura de um lote só entra em nova conferência ou recálculo. A origem `coleta`
+usa os agregados salvos, com os mesmos motivos e avisos do Google e do Pixel usados no recálculo.
+Se filtros, escopos, retenção ou execução
 incompleta impedirem a leitura do agregado, mostra o recálculo autorizado separado, com data e situação próprias.
 A rotina não envia conversões. Ausência de atribuição individual ou fuso externo
 é informada. O detalhe mostra a janela do vínculo quando conhecida, avisos do Pixel e do Google e o

@@ -12,6 +12,8 @@ import { retryDelivery, attemptVersion } from "@/features/marketing/google-ads/s
 import { acceptItems, closeRequest, settle } from "@/features/marketing/google-ads/services/outcomes"
 import { newMarker } from "@/features/marketing/conversions/marker"
 import { Metrics, runtime } from "@/lib/analytics/metrics"
+import { measureRecovery } from "@/features/marketing/dashboard/recovery-metrics"
+import { interpretSend, toOutcome } from "@/features/marketing/conversions/destinations/meta/outcome"
 
 const mocks = vi.hoisted(() => ({ evaluate: vi.fn(), schedule: vi.fn() }))
 vi.mock("@/lib/db", () => ({ dbConnect: vi.fn() }))
@@ -52,7 +54,19 @@ afterEach(() => {
     vi.restoreAllMocks()
     delete runtime.zaturnoMetrics
 })
-describe("Recuperação do Google", () => {
+describe("Recuperação de envios", () => {
+    it("exclui conexão recusada mesmo após esgotamento e mede a recusa da Meta", async () => {
+        runtime.zaturnoMetrics = new Metrics()
+        const row = { ...delivery(), google: null, conexaoId: new Types.ObjectId() }
+        const update = vi.spyOn(Delivery, "updateOne").mockResolvedValue({ modifiedCount: 1 } as never)
+        const network = toOutcome(interpretSend({ ok: false, falha: "rede", esperarMs: null }))
+        await measureRecovery(row, "pendente", network)
+        await measureRecovery(row, "falha", network)
+        expect(update).not.toHaveBeenCalled()
+        await measureRecovery(row, "falha", toOutcome(interpretSend({ ok: false, falha: "recusado", esperarMs: null })))
+        expect(update).toHaveBeenCalledOnce()
+        expect(runtime.zaturnoMetrics.render()).toContain('zaturno_ads_painel_total{resultado="elegivel"} 1\n')
+    })
     it("após reconexão permite repetir antes do primeiro lote e preserva as guardas do destino", async () => {
         const row = delivery()
         const ctx = { ...companyCtx(["diretoria"]), can: () => true, scopedFilter: async () => ({}) }

@@ -137,12 +137,15 @@ describe("Rotas do painel", () => {
         expect(result.anterior).toEqual({ leads: 1 })
         expect(result.totais.vendas).toBe(1)
     })
-    it("preserva o corte de segunda após aceite na terça e separa o recálculo restrito", async () => {
+    it("separa intervalo de coleta, conclusão e recálculo após aceite tardio", async () => {
         const corte = new Date("2026-12-28T09:00Z"),
             clock = new Date("2026-12-29T09:00Z")
         const saved = {
             _id: leadId,
             semana: new Date("2026-12-21T03:00Z"),
+            inicio: new Date(+corte - 60000),
+            fim: new Date(+corte + 1000),
+            versao: 2,
             corte,
             estado: "parcial",
             leads: 50,
@@ -156,8 +159,9 @@ describe("Rotas do painel", () => {
         ctx.scope = async () => ({ allowed: true, dimensions: {} })
         const read = () => history(ctx, dashboardSchema.parse({}), String(leadId), clock)
         expect(await read()).toMatchObject({
-            origem: "corte",
-            atualizado: corte.toISOString(),
+            origem: "coleta",
+            atualizado: undefined,
+            items: [{ coletaInicio: saved.inicio.toISOString(), coletaFim: corte.toISOString(), conclusao: saved.fim.toISOString() }],
             situacao: "parcial",
             leads: 50,
             resultados: [expect.objectContaining({ aceitos: 0 })],

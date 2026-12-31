@@ -32,8 +32,9 @@ export async function history(ctx: CompanyContext, f: Filters, id?: string, now 
         fim: localDay(new Date(+r.semana + 6 * day)),
         estado: r.estado,
         motivo: global || r.estado !== "parcial" ? r.motivo : null,
-        corte: r.corte.toISOString(),
-        conclusao: r.fim?.toISOString(),
+        coletaInicio: r.inicio.toISOString(),
+        coletaFim: ["parcial", "completa"].includes(r.estado) ? (r.versao >= 2 ? r.corte : r.fim)?.toISOString() : undefined,
+        conclusao: ["parcial", "completa"].includes(r.estado) ? r.fim?.toISOString() : undefined,
         fuso: r.fuso,
         versao: r.versao,
         configuracao: r.configuracao,
@@ -62,14 +63,14 @@ export async function history(ctx: CompanyContext, f: Filters, id?: string, now 
         page: f.page,
         limit: 25,
         ...(id
-            ? { leads, vendas, origem: saved ? "corte" : "atual", situacao: saved ? run.estado : coverageGap(leads, resultados) ? "parcial" : "completa" }
+            ? { leads, vendas, origem: saved ? "coleta" : "atual", situacao: saved ? run.estado : coverageGap(leads, resultados) ? "parcial" : "completa" }
             : {}),
         resultados: resultados.map((s) => ({ ...s, nome: env.names.get(s.destino) ?? (s.destino === "local" ? "Avaliação local" : "Vínculo indisponível") })),
         aviso:
             id && !saved
                 ? "Conferência salva indisponível neste recorte ou prazo. Os números abaixo são do recálculo atual."
-                : "Resultados da conferência no corte registrado. Fuso da plataforma e atribuição individual não informados quando ausentes.",
-        atualizado: (saved ? run.corte : now).toISOString(),
+                : "Cada lote reflete o momento em que foi consultado. Aceites posteriores à leitura do lote podem ficar fora da conferência.",
+        atualizado: saved ? undefined : now.toISOString(),
     }
 }
 export type History = Awaited<ReturnType<typeof history>>

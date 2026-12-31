@@ -3,9 +3,20 @@ import { MarketingGoogleRequest } from "@/lib/db/models/MarketingGoogleRequest"
 import { MarketingConversionAttempt } from "@/lib/db/models/MarketingConversionAttempt"
 import { activeConditions, type RetentionPolicy } from "../utils/expiration"
 import { ATTEMPT_PATHS } from "../services/policy-service"
-import { RETRYABLE_STATUSES } from "../google-ads/constants"
-import { REPROCESSABLE } from "../conversions/destinations/meta/constants"
-import type { DeliveryStatus } from "../conversions/constants"
+import { RETRYABLE_STATUSES, SEND_WARNINGS, SEND_REASONS } from "../google-ads/constants"
+import { REPROCESSABLE, SEND_REASON_LABELS } from "../conversions/destinations/meta/constants"
+import { IMPEDIMENT_LABELS, type DeliveryStatus } from "../conversions/constants"
+
+export function deliveryNotes(row: Delivery | null, factImpediments: Delivery["impedimentos"]) {
+    const impedimentos = new Set([...(row?.impedimentos ?? []), ...(factImpediments ?? [])])
+    const motivos = [...impedimentos].map((i) => IMPEDIMENT_LABELS[i])
+    if (row?.google?.motivo) motivos.push(SEND_REASONS[row.google.motivo].texto)
+    if (row?.motivo) motivos.push(SEND_REASON_LABELS[row.motivo])
+    const avisos: string[] = (row?.google?.avisos ?? []).map((code) => SEND_WARNINGS[code])
+    if (row?.chavePixel === "divergente") avisos.push("O evento ou conjunto de dados do Pixel diverge do envio.")
+    if (row?.chavePixel === "ausente") avisos.push("Sem identificador comum com o Pixel.")
+    return { impedimentos, motivos, avisos }
+}
 
 export const accepted = (s: DeliveryStatus) => ["aceito", "processando", "processado", "processado_avisos", "atribuido"].includes(s)
 export const retryable = (d: Delivery) =>

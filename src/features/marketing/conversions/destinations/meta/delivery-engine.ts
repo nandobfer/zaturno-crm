@@ -291,7 +291,7 @@ async function processDelivery<Case extends MetaCaseBase>(channel: MetaChannel<C
     }
     const saved = await settle(channel.vinculos, claimed, token, dispatchToken, outcome, context.policy, item.connection!.revisao)
     if (!saved) throw new LostReservation()
-    if (called) await measureRecovery(claimed, saved.situacao, "resposta_meta")
+    if (called) await measureRecovery(claimed, saved.situacao, outcome)
     await observe(channel, claimed, saved.situacao, saved.impedimentos, item.conversion.ocorridaEm, elapsed())
     return done(item.lead, Boolean(saved.atencao))
 }

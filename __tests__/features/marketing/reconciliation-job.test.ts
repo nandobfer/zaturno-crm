@@ -68,6 +68,58 @@ beforeEach(() => {
     db.facts.mockResolvedValue({ facts: [], deliveries: [], quotes: [], proofs: new Map() })
 })
 describe("Reconciliação semanal", () => {
+    it("preserva a observação de segunda quando o aceite chega entre lotes e a coleta termina na terça", async () => {
+        vi.useFakeTimers()
+        try {
+            vi.setSystemTime(now)
+            const tuesday = new Date(+now + 86400000)
+            const acceptedAt = new Date(+now + 3600000)
+            const first = new Types.ObjectId()
+            const next = new Types.ObjectId()
+            db.reserve.mockReturnValueOnce(chain({ ...run, cursor: null, leads: 0, vendas: 0, resultados: [] }))
+            db.leads.mockReturnValueOnce(chain(Array.from({ length: 200 }, () => ({ _id: new Types.ObjectId() }))))
+            db.facts.mockImplementation(async (_company, _leads, observed: Date) => {
+                const id = observed < acceptedAt ? first : next
+                vi.advanceTimersByTime(26000)
+                return {
+                    facts: [{ _id: id, acontecimento: "venda", vigente: true, revisao: 1, impedimentos: [] }],
+                    deliveries: [{ _id: id, conversionId: id, revisao: 1, modo: "transmissao", conexaoId: cursor, impedimentos: [] }],
+                    quotes: [],
+                    proofs: new Map([[String(id), { transmitido: true, aceito: observed >= acceptedAt }]]),
+                }
+            })
+            await reconcileWeekly(true, now)
+            const partial = db.save.mock.calls[0][1].$set
+            expect(partial).toMatchObject({ estado: "pendente", inicio: now, resultados: [{ aceitos: 0 }] })
+            vi.setSystemTime(tuesday)
+            db.reserve.mockReturnValueOnce(chain({ ...run, ...partial, token: "retomada" }))
+            await reconcileWeekly(true, tuesday)
+            expect(db.save.mock.calls[1][1].$set).toMatchObject({
+                inicio: now, corte: new Date(+tuesday + 26000), estado: "parcial",
+                resultados: [{ registros: 2, aceitos: 1, diferencas: { "Sem confirmação de recebimento": 1 } }],
+            })
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+    it("grava avisos do processamento do Google e divergência do Pixel na conferência", async () => {
+        const base = { conversionId: _id, modo: "transmissao", revisao: 1, impedimentos: [] }
+        db.reserve.mockReturnValueOnce(chain({ ...run, resultados: [] }))
+        db.facts.mockResolvedValueOnce({
+            facts: [{ _id, acontecimento: "venda", vigente: true, revisao: 1, impedimentos: [] }],
+            quotes: [],
+            deliveries: [
+                { ...base, _id, situacao: "processado_avisos", google: { avisos: ["campo_ignorado"], configuracao: 1 } },
+                { ...base, _id: cursor, situacao: "aceito", conexaoId: cursor, chavePixel: "divergente" },
+            ],
+            proofs: new Map([_id, cursor].map((id) => [String(id), { transmitido: true, aceito: true, processado: id === _id }])),
+        })
+        await reconcileWeekly(true, now)
+        expect(db.save.mock.calls[0][1].$set.resultados).toMatchObject([
+            { processados: 1, diferencas: { "O Google ignorou uma informação opcional deste acontecimento.": 1 } },
+            { aceitos: 1, diferencas: { "O evento ou conjunto de dados do Pixel diverge do envio.": 1 } },
+        ])
+    })
     it("reinício interrompe e solta até as reservas ainda válidas", async () => {
         await interrupt(now, true)
         expect(db.release).toHaveBeenCalledWith(

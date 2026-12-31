@@ -1,5 +1,4 @@
-import { SEND_WARNINGS, SEND_REASONS } from "../google-ads/constants"
-import { META_WINDOW_DAYS, SEND_REASON_LABELS } from "../conversions/destinations/meta/constants"
+import { META_WINDOW_DAYS } from "../conversions/destinations/meta/constants"
 import { Types } from "mongoose"
 import { DomainError } from "@/lib/auth/company-route"
 import type { CompanyContext } from "@/lib/auth/context"
@@ -33,7 +32,7 @@ import { marketingAvailability } from "../conversions/services/availability"
 import { listEvents } from "../conversions/services/event-definition-service"
 import { attendance } from "./unattended"
 import { group, totals, matches } from "./indicators"
-import { evidence, destination, retryable } from "./evidence"
+import { evidence, destination, retryable, deliveryNotes } from "./evidence"
 import { localDay, interval, type Filters } from "./schemas"
 
 export async function guard(ctx: CompanyContext, now: Date) {
@@ -197,15 +196,9 @@ async function rowsOf(ctx: CompanyContext, env: Env, leads: ILead[], f: Filters,
                 const evento = fact.eventos.map((e) => e.nome).join(", ") || FACT_LABELS[fact.acontecimento],
                     situacao = row?.situacao ?? fact.situacao,
                     modo = row?.modo ?? "simulacao"
-                const impedimentos = new Set([...(row?.impedimentos ?? []), ...fact.impedimentos])
-                const motivos = [...impedimentos].map((i) => IMPEDIMENT_LABELS[i])
-                if (row?.google?.motivo) motivos.push(SEND_REASONS[row.google.motivo].texto)
-                if (row?.motivo) motivos.push(SEND_REASON_LABELS[row.motivo])
+                const { impedimentos, motivos, avisos } = deliveryNotes(row, fact.impedimentos)
                 const window = env.windows.get(destino)
                 const janelaDias = row?.conexaoId ? META_WINDOW_DAYS : window && window.version === row?.google?.configuracao ? window.days : null
-                const avisos: string[] = (row?.google?.avisos ?? []).map((code) => SEND_WARNINGS[code])
-                if (row?.chavePixel === "divergente") avisos.push("O evento ou conjunto de dados do Pixel diverge do envio.")
-                if (row?.chavePixel === "ausente") avisos.push("Sem identificador comum com o Pixel.")
                 const recuperavel = !!(
                     row &&
                     atual &&

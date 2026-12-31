@@ -165,6 +165,7 @@ export function Details({ data, change, diagnosis, slug, f }: Props & { data: Re
 export function Weekly({ f, change, reset }: Props & { reset: () => void }) {
     const slug = useCompanySlug()
     const id = /^[a-f\d]{24}$/.test(f.semana) ? f.semana : ""
+    const brasilia = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
     const q = useReport(id ? (`reconciliations/${id}` as const) : "reconciliations", {
         ...f,
         periodo: "todos",
@@ -199,21 +200,21 @@ export function Weekly({ f, change, reset }: Props & { reset: () => void }) {
                         <Card
                             key={i.id}
                             title={`${i.inicio} a ${i.fim} · ${i.estado === "erro" ? "Com erro" : i.estado}`}
-                            description={`Corte: ${formatWhen(i.corte)} · Brasília · ${i.conclusao ? "Conclusão: " + formatWhen(i.conclusao) : "Aguardando conclusão"}`}
+                            description={`Coleta por lotes: ${brasilia(i.coletaInicio)}${i.coletaFim ? " a " + brasilia(i.coletaFim) : ""} · Brasília · ${i.conclusao ? "Conclusão: " + brasilia(i.conclusao) : "Aguardando conclusão"}`}
                         >
                             {i.motivo && <p>{i.motivo}</p>}
                             {!id ? (
                                 <Button onClick={() => change({ semana: i.id })}>Conferir diferenças</Button>
-                            ) : d.origem === "corte" ? (
+                            ) : d.origem === "coleta" ? (
                                 <p>
-                                    {d.leads} leads · {d.vendas} vendas no corte
+                                    {d.leads} leads · {d.vendas} vendas na coleta
                                 </p>
                             ) : null}
                         </Card>
                     ))}
                     {!id && <Pagination data={d} change={change} />}
-                    {id && d.origem === "atual" && (
-                        <h3>Recálculo em {formatWhen(d.atualizado)} · {d.situacao} · {d.leads} leads · {d.vendas} vendas</h3>
+                    {id && d.origem === "atual" && d.atualizado && (
+                        <h3>Recálculo em {brasilia(d.atualizado)} (Brasília) · {d.situacao} · {d.leads} leads · {d.vendas} vendas</h3>
                     )}
                     {id && !d.resultados.length && <p>Sem marcos visíveis para comparar nesta semana.</p>}
                     {d.resultados.map((r) => (
