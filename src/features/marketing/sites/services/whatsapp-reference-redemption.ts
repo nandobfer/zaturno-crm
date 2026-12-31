@@ -77,7 +77,7 @@ export async function redeemReference(message: LinkableMessage, nativa: OriginCl
             observeReferenceAttempt("falha", seconds())
             throw error
         }
-        observeReferenceAttempt("recusada", seconds())
+        observeReferenceAttempt("sem_vinculo", seconds())
         // Conta uma vez: só quem tira o candidato da mensagem.
         const closed = await Message.updateOne({ _id: message._id, companyId: message.companyId, "marketing.referencia": { $ne: null } }, { $set: { "marketing.referencia": null } })
         if (closed?.modifiedCount) observeReferenceRejection(error.motivo)

@@ -38,7 +38,7 @@ export type FormPendingReason = (typeof FORM_PENDING_REASONS)[number]
 /** Referência do site no WhatsApp (ZC-97): categorias fixas. As quatro últimas são recusas da rota de emissão. */
 const REFERENCE_REJECTIONS = ["invalida", "ambigua", "vencida", "utilizada", "bloqueada", "destino_divergente", "inelegivel", ...FORM_REJECTIONS] as const
 export type ReferenceRejection = (typeof REFERENCE_REJECTIONS)[number]
-const REFERENCE_ATTEMPTS = ["vinculada", "repetida", "recusada", "falha"] as const
+const REFERENCE_ATTEMPTS = ["vinculada", "repetida", "sem_vinculo", "falha"] as const
 type ReferenceAttempt = (typeof REFERENCE_ATTEMPTS)[number]
 const DELAY_LIMITS = [30, 60, 120, 300, 900, 3600, 21_600, 86_400]
 const LIMITS = [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]
@@ -492,7 +492,7 @@ export function observeReferenceIssued(): void {
 export function observeReferenceAttempt(result: ReferenceAttempt, seconds: number): void {
     measured((metrics) => {
         metrics.countReference("tentativa", result)
-        metrics.observe("ads_referencia", result === "falha" ? "error" : result === "recusada" ? "rejected" : "success", seconds)
+        metrics.observe("ads_referencia", result === "falha" ? "error" : result === "sem_vinculo" ? "rejected" : "success", seconds)
     })
 }
 
