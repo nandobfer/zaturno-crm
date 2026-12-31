@@ -60,8 +60,8 @@ interface Proof {
 
 /**
  * A escolha feita no endereço que chama é obrigatória. O comprovante de outro endereço só cobre visitas se a origem dele
- * chegou aqui por uma travessia concluída. Sem registro nem rastro dela, valem só as visitas posteriores à autorização
- * daqui.
+ * chegou aqui por uma travessia concluída. Sem esse registro (a travessia pode ser anterior à ZC-97), valem só as visitas
+ * posteriores à autorização daqui.
  */
 async function coveredOrigin(site: IMarketingSite, [main, ...others]: readonly [Proof, ...Proof[]], visitas: ReferenceInput["atribuicao"]["visitas"], endereco: string, now: Date): Promise<WebAttribution | null> {
     const proofs = [main, ...others]

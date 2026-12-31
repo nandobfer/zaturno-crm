@@ -5,7 +5,7 @@ import { inTransaction } from "@/lib/db/transaction"
 import { SYSTEM_USER } from "@/lib/db/plugins/audit.plugin"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
 import type { IMarketingSite } from "@/lib/db/models/MarketingSite"
-import { MarketingWebManifestation, type IMarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
+import { MarketingWebManifestation } from "@/lib/db/models/MarketingWebManifestation"
 import type { IMarketingSettings } from "@/lib/db/models/MarketingSettings"
 import { CONSENT_PURPOSES, type ConsentPurpose } from "../../constants"
 import { closeConversions } from "../../conversions/services/conversion-privacy"
@@ -129,7 +129,7 @@ export async function lockManifestation(companyId: Types.ObjectId, origin: Pick<
     if (venceEm <= now) return false
     const manifestation = (await MarketingWebManifestation.findOneAndUpdate(
         { companyId, manifestacaoId: origin.manifestacaoId },
-        { $inc: { usos: 1 }, $setOnInsert: { revogadaEm: null, expiraEm: venceEm, travessias: [] } },
+        { $inc: { usos: 1 }, $setOnInsert: { revogadaEm: null, expiraEm: venceEm } },
         { upsert: true, returnDocument: "after", session },
     ).lean()) as { revogadaEm: Date | null } | null
     return !manifestation?.revogadaEm
@@ -143,16 +143,11 @@ export async function recordCrossing(companyId: Types.ObjectId, destino: string,
     await MarketingWebManifestation.updateOne({ companyId, manifestacaoId: destino }, { $addToSet: { travessias: saida } }, { session })
 }
 
-/**
- * A manifestação do endereço recebeu, por travessia, a origem de todas estas? Travessia da ZC-94 não gravou o par: vale
- * quando as duas pontas têm o rastro de uma (`travessiaAnterior`).
- */
+/** A manifestação do endereço recebeu, por travessia, a origem de todas estas? */
 export async function hasCrossings(companyId: Types.ObjectId, destino: string, saidas: readonly string[]): Promise<boolean> {
     if (saidas.length === 0) return true
-    const found = (await MarketingWebManifestation.find({ companyId, manifestacaoId: { $in: [destino, ...saidas] } }, "manifestacaoId travessias travessiaAnterior").lean()) as Pick<IMarketingWebManifestation, "manifestacaoId" | "travessias" | "travessiaAnterior">[]
-    const target = found.find((item) => item.manifestacaoId === destino)
-    const previous = new Set(target?.travessiaAnterior ? found.filter((item) => item.travessiaAnterior).map((item) => item.manifestacaoId) : [])
-    return saidas.every((id) => target?.travessias?.includes(id) || previous.has(id))
+    const manifestation = (await MarketingWebManifestation.findOne({ companyId, manifestacaoId: destino }, "travessias").lean()) as { travessias?: string[] } | null
+    return saidas.every((id) => manifestation?.travessias?.includes(id))
 }
 
 export const serverManifestation = (publicId: string, submissaoId: string) => `api:${publicId}:${submissaoId}`

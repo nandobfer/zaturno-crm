@@ -91,7 +91,8 @@ Liga a visita autorizada à conversa por um código na mensagem inicial: `Ref: Z
 
 **Emissão** (`marketing_whatsapp_references`):
 - 10 caracteres em Base32 sem I, L, O e U, sempre com letra e número. O banco guarda só a impressão (HMAC por empresa); as visitas ficam cifradas.
-- Exige a autorização dada no endereço que chama. Comprovante de outro endereço do site só cobre visitas se a origem dele chegou por uma travessia concluída (`marketing_web_manifestations.travessias`) e com as mesmas finalidades. Travessia concluída antes da ZC-97 não gravava o par: a migração `marketing-whatsapp-references` marca uma vez (`travessiaAnterior`) as manifestações cujos `usos`, descontados os dos formulários, mostram participação numa travessia, e o comprovante vale quando as duas pontas têm a marca. Sem registro nem marca, contam só as visitas posteriores à autorização daqui.
+- Exige a autorização dada no endereço que chama. Comprovante de outro endereço do site só cobre visitas se a origem dele chegou por uma travessia concluída (`marketing_web_manifestations.travessias`) e com as mesmas finalidades. Sem o par gravado, contam só as visitas posteriores à autorização daqui.
+- **Limite do legado**: a travessia concluída antes da ZC-97 não gravou o par, e nada no servidor permite deduzi-lo (`usos` conta também formulários e não diz com quem). Quem volta direto ao destino, só com a visita anterior à autorização de lá, abre o WhatsApp sem a campanha; uma nova travessia a recupera.
 - Cada travessia muda a revisão da origem guardada no navegador (`r`), comum a todas as abas: o script pede outra referência e ignora a resposta de um pedido anterior.
 - Vale até 24 horas, limitada também pela autorização e pelos prazos da política, para uma mensagem e para o número da emissão.
 - Repetir a `solicitacao` devolve o mesmo código; com outro botão ou outra visita, 409. A contagem do botão é gravada na mesma transação.

@@ -12,8 +12,6 @@ export interface IMarketingWebManifestation {
     usos: number
     /** Manifestações de outros endereços do site cuja origem esta recebeu por travessia (ZC-97). */
     travessias?: string[]
-    /** Participou de uma travessia da ZC-94, que não gravava com quem: deduzido dos usos, uma vez, na migração da ZC-97. */
-    travessiaAnterior?: boolean
     expiraEm: Date
 }
 
@@ -24,7 +22,6 @@ const manifestationSchema = new Schema<IMarketingWebManifestation>(
         revogadaEm: { type: Date, default: null },
         usos: { type: Number, default: 0 },
         travessias: { type: [String], default: undefined },
-        travessiaAnterior: { type: Boolean },
         expiraEm: { type: Date, required: true },
     },
     { collection: "marketing_web_manifestations" },

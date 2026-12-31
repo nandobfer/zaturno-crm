@@ -28,8 +28,6 @@ import { MarketingConsent } from '@/lib/db/models/MarketingConsent'
 import { MarketingInteraction } from '@/lib/db/models/MarketingInteraction'
 import { MarketingSettings } from '@/lib/db/models/MarketingSettings'
 import { MarketingSite } from '@/lib/db/models/MarketingSite'
-import { MarketingSubmission } from '@/lib/db/models/MarketingSubmission'
-import { MarketingWebManifestation } from '@/lib/db/models/MarketingWebManifestation'
 import { MarketingWhatsAppButton } from '@/lib/db/models/MarketingWhatsAppButton'
 import { MarketingWhatsAppReference } from '@/lib/db/models/MarketingWhatsAppReference'
 import { Message } from '@/lib/db/models/Message'
@@ -107,22 +105,6 @@ describe.skipIf(!URI)('referência do WhatsApp no MongoDB real', () => {
       const keys = (await model.collection.listIndexes().toArray()).map((index) => JSON.stringify(index.key))
       for (const spec of specs) expect(keys, model.modelName).toContain(JSON.stringify(spec.key))
     }
-  })
-
-  it('a migração marca uma vez quem participou de uma travessia da ZC-94', async () => {
-    const legacy = (manifestacaoId: string, usos: number) => ({ companyId, manifestacaoId, revogadaEm: null, usos, expiraEm: new Date(Date.now() + 86_400_000) })
-    await MarketingWebManifestation.collection.insertMany([legacy('saida', 2), legacy('destino', 3), legacy('aberta', 1), legacy('formulario', 2)] as never[])
-    await MarketingSubmission.collection.insertOne({ companyId, siteId, identificador: 'envio', atribuicao: { estado: 'feita', dados: null, manifestacaoId: 'formulario' } } as never)
-    const { comprovante } = await issue(ID('z'))
-    const marks = async () => Object.fromEntries((await MarketingWebManifestation.find({ companyId }).lean()).map((item) => [item.manifestacaoId.length > 12 ? 'nova' : item.manifestacaoId, item.travessiaAnterior ?? null]))
-    await marketingWhatsAppReferencesMigration.run()
-    const expected = { saida: true, destino: true, aberta: false, formulario: false, nova: null }
-    expect(await marks()).toEqual(expected)
-    // Usos posteriores à atualização não mudam a marca no boot seguinte.
-    for (const letter of ['x', 'y']) await issue(ID(letter), { comprovante })
-    await MarketingWebManifestation.updateMany({ companyId }, { $inc: { usos: 5 } })
-    await marketingWhatsAppReferencesMigration.run()
-    expect(await marks()).toEqual(expected)
   })
 
   it('emite sem gravar o código nem os cliques em claro, e a conversa vira aquisição pelo site', async () => {
