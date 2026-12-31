@@ -29,6 +29,7 @@ export const FUNNEL_FILTER_SCHEMA: UrlFilterSchema<FunnelFiltersValues> = {
     encerrada: urlFilterCodecs.string(),
     origem: urlFilterCodecs.string<string>(ORIGIN_CLASSES),
     campanhaPub: urlFilterCodecs.string(),
+    formularioPub: urlFilterCodecs.string(),
     interacao: urlFilterCodecs.string<string>(INTERACTION_KINDS),
     ordenar: urlFilterCodecs.string(["ordem", "interesse"]),
     // Etapas são as colunas do quadro da empresa (ZC-29): a chave é livre aqui e conferida na tela/API.
@@ -116,7 +117,7 @@ export function FunnelFilters({ values, onChange, onClear, total, branches, memb
                             />
                         </FilterGroup>
                     )}
-                    <OriginFilters origem={values.origem} campanha={values.campanhaPub} interacao={values.interacao} onChange={({ origem, campanha, interacao }) => set({ origem, campanhaPub: campanha, interacao })} />
+                    <OriginFilters origem={values.origem} campanha={values.campanhaPub} formulario={values.formularioPub} interacao={values.interacao} onChange={({ origem, campanha, formulario, interacao }) => set({ origem, campanhaPub: campanha, formularioPub: formulario, interacao })} />
                 </>
             }
             display={{

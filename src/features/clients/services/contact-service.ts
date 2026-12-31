@@ -1,5 +1,6 @@
 import { Types } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { writeWith, type JoinedWrite } from "@/lib/db/joined-write"
 import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Conversation } from "@/lib/db/models/Conversation"
 import { canAccessConversation } from "@/features/conversations/services/conversation-access"
@@ -71,6 +72,8 @@ async function listContacts(companyId: string, clientId: Types.ObjectId): Promis
 export interface AddContactOptions {
     /** Nova conversa: só celular de WhatsApp (fixo/sem WhatsApp → 422 `NOT_WHATSAPP`). */
     exigirWhatsapp?: boolean
+    /** Conferência que vale junto com a gravação do contato, na mesma transação: se lançar, nada é gravado. */
+    juntoCom?: JoinedWrite
 }
 
 export interface AddContactResult {
@@ -95,10 +98,11 @@ export async function addContactDetailed(ctx: CompanyContext, clientId: string, 
     if (sameCelular && !sameCelular.arquivadoEm) throw duplicateCelular()
     await assertCelularAvailable(ctx, input.celular, client._id)
     const unidentified = input.celular && !sameCelular ? ((await Contact.findOne({ companyId: ctx.companyId, clientId: null, celular: input.celular }).lean()) as IContact | null) : null
-    if (unidentified) return linkUnidentified(ctx, client._id, unidentified, input)
+    if (unidentified) return linkUnidentified(ctx, client._id, unidentified, input, options.juntoCom)
     const hasAny = await Contact.exists({ companyId: ctx.companyId, clientId: client._id, arquivadoEm: null })
-    if (sameCelular) return { contatos: await restoreContact(ctx, client._id, sameCelular, input, !hasAny), contactId: String(sameCelular._id), vinculado: false }
-    const contact = new Contact({
+    if (sameCelular) return { contatos: await restoreContact(ctx, client._id, sameCelular, input, !hasAny, options.juntoCom), contactId: String(sameCelular._id), vinculado: false }
+    // Um documento por tentativa: a transação refeita não reaproveita o que o Mongoose já marcou como salvo.
+    const buildContact = () => new Contact({
         companyId: ctx.companyId,
         clientId: client._id,
         nome: input.nome,
@@ -110,9 +114,13 @@ export async function addContactDetailed(ctx: CompanyContext, clientId: string, 
         origem: "cadastro",
         principal: input.principal || !hasAny,
     })
-    contact.set("_auditContext", createAuditContext(ctx.auth.authId))
+    let contact = buildContact()
     try {
-        await contact.save()
+        await writeWith(options.juntoCom, async (...write) => {
+            contact = buildContact()
+            contact.set("_auditContext", createAuditContext(ctx.auth.authId))
+            await contact.save(...write)
+        })
     } catch (error) {
         if ((error as { code?: number }).code === 11000) throw duplicateCelular()
         throw error
@@ -135,7 +143,7 @@ export async function addContactDetailed(ctx: CompanyContext, clientId: string, 
  * O celular é de um contato não identificado: vincula-o ao cliente pelo mesmo fluxo do "Vincular"
  * do Atendimento (conversa, histórico, lead e carteira) e grava o nome e o cargo informados.
  */
-async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, contact: IContact, input: ContactData): Promise<AddContactResult> {
+async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, contact: IContact, input: ContactData, juntoCom?: JoinedWrite): Promise<AddContactResult> {
     // Uma conversa por número de WhatsApp da empresa: todas precisam estar no escopo de quem vincula.
     const conversations = await Conversation.find({ companyId: ctx.companyId, contactId: contact._id }).select("_id").lean()
     for (const conversation of conversations) {
@@ -144,8 +152,9 @@ async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, c
         }
     }
     const { linkContact } = await import("@/features/conversations/services/conversation-service")
-    await linkContact(ctx, String(contact._id), { clientId: String(clientId) })
-    await Contact.updateOne({ _id: contact._id, companyId: ctx.companyId }, { $set: { nome: input.nome, cargo: input.cargo }, _auditContext: createAuditContext(ctx.auth.authId) })
+    const link = { clientId: String(clientId) }
+    await (juntoCom ? linkContact(ctx, String(contact._id), link, { juntoCom }) : linkContact(ctx, String(contact._id), link))
+    await writeWith(juntoCom, async (...options) => Contact.updateOne({ _id: contact._id, companyId: ctx.companyId }, { $set: { nome: input.nome, cargo: input.cargo }, _auditContext: createAuditContext(ctx.auth.authId) }, ...options))
     if (input.principal) await ensureSinglePrincipal(ctx.companyId, clientId, contact._id)
     if (input.principal) await publishClientUpdated(ctx, { clientId: String(clientId), filialId: contact.filialId })
     loggerFor({ companyId: ctx.companyId, userId: ctx.auth.userId }).info({ clientId: String(clientId), contactId: String(contact._id) }, "[clients] Contato não identificado vinculado ao cadastrar o número")
@@ -153,9 +162,9 @@ async function linkUnidentified(ctx: CompanyContext, clientId: Types.ObjectId, c
 }
 
 /** Restaura o contato arquivado com o mesmo celular (nome e cargo novos; os telefones seguem os da fonte). */
-async function restoreContact(ctx: CompanyContext, clientId: Types.ObjectId, contact: IContact, input: ContactData, onlyOne: boolean): Promise<ContactDto[]> {
+async function restoreContact(ctx: CompanyContext, clientId: Types.ObjectId, contact: IContact, input: ContactData, onlyOne: boolean, juntoCom?: JoinedWrite): Promise<ContactDto[]> {
     const principal = input.principal || onlyOne
-    await Contact.updateOne({ _id: contact._id }, { $set: { arquivadoEm: null, nome: input.nome, cargo: input.cargo, principal }, _auditContext: createAuditContext(ctx.auth.authId) })
+    await writeWith(juntoCom, async (...options) => Contact.updateOne({ _id: contact._id }, { $set: { arquivadoEm: null, nome: input.nome, cargo: input.cargo, principal }, _auditContext: createAuditContext(ctx.auth.authId) }, ...options))
     if (principal) await ensureSinglePrincipal(ctx.companyId, clientId, contact._id)
     await recordAudit({ companyId: ctx.companyId, userId: ctx.auth.userId, authId: ctx.auth.authId, entidade: "Contato", entidadeId: String(contact._id), acao: "ATUALIZAR", antes: { arquivadoEm: contact.arquivadoEm }, depois: { arquivadoEm: null, nome: input.nome, cargo: input.cargo } })
     if (principal) await publishClientUpdated(ctx, { clientId: String(clientId), filialId: contact.filialId })
@@ -169,7 +178,7 @@ async function findContact(ctx: CompanyContext, clientId: Types.ObjectId, contac
     return contact as IContact
 }
 
-export async function updateContact(ctx: CompanyContext, clientId: string, contactId: string, input: ContactUpdate): Promise<ContactDto[]> {
+export async function updateContact(ctx: CompanyContext, clientId: string, contactId: string, input: ContactUpdate, options: { juntoCom?: JoinedWrite } = {}): Promise<ContactDto[]> {
     await dbConnect()
     const client = await findScopedClient(ctx, clientId)
     const current = await findContact(ctx, client._id, contactId)
@@ -188,7 +197,7 @@ export async function updateContact(ctx: CompanyContext, clientId: string, conta
     }
     const $set: Record<string, unknown> = { ...input }
     if (input.celular !== undefined) $set.whatsappValido = normalizePhone(input.celular).whatsappValido
-    await Contact.updateOne({ _id: current._id }, { $set, _auditContext: createAuditContext(ctx.auth.authId) })
+    await writeWith(options.juntoCom, async (...write) => Contact.updateOne({ _id: current._id }, { $set, _auditContext: createAuditContext(ctx.auth.authId) }, ...write))
     if (input.principal) await ensureSinglePrincipal(ctx.companyId, client._id, current._id)
     const { antes, depois } = diffSnapshots(snapshot(current), snapshot({ ...current, ...input } as IContact))
     if (Object.keys(depois).length > 0) {

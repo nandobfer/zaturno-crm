@@ -69,6 +69,29 @@ describe('autorização dos canais privados', () => {
     expect(await isChannelAuthorized(onlyKeys(['integrations.ai.view']), 'private-integration-ai_custom_', deps())).toBe(false)
   })
 
+  it('ZC-96: canal de Marketing exige a permissão do módulo; recebimentos, também o alcance da empresa inteira', async () => {
+    const withKeys = (permissoes: string[], extra: object = {}) => buildAuthContext(makeUser([], [vinculo(IDS.companyA, [IDS.branch1])], { cargos: [makeRoleRow('perfil-teste', { permissoes, ...extra })] }))
+    const allowed = async (who: ReturnType<typeof withKeys>) => [await isChannelAuthorized(who, `private-company-${IDS.companyA}-marketing`, deps()), await isChannelAuthorized(who, `private-company-${IDS.companyA}-marketing-receipts`, deps())]
+    expect(await allowed(withKeys(['funnel.view']))).toEqual([false, false])
+    expect(await allowed(withKeys(['marketing.view']))).toEqual([true, true])
+    expect(await allowed(withKeys(['marketing.configure']))).toEqual([true, true])
+    for (const escopos of [['empresa', 'filial'], ['empresa', 'carteira']]) expect(await allowed(withKeys(['marketing.view'], { escopos }))).toEqual([true, false])
+    expect(await isChannelAuthorized(auth(['diretoria']), `private-company-${IDS.companyB}-marketing`, deps())).toBe(false)
+  })
+
+  it('ZC-96: com limite, o recebimento só chega pela filial e pelo responsável que a consulta alcança', async () => {
+    const root = `private-company-${IDS.companyA}-marketing-receipts`
+    const who = (permissoes: string[], escopos: string[], filiais = [IDS.branch1]) => buildAuthContext(makeUser([], [vinculo(IDS.companyA, filiais)], { cargos: [makeRoleRow('perfil-teste', { permissoes, escopos })] }))
+    const allowed = (person: ReturnType<typeof who>, suffix: string) => isChannelAuthorized(person, `${root}${suffix}`, deps())
+    const both = ['marketing.view', 'funnel.view']
+    const branch = who(both, ['empresa', 'filial'])
+    expect([await allowed(branch, `-${IDS.branch1}-all`), await allowed(branch, `-${IDS.branch2}-all`), await allowed(branch, '-all-all'), await allowed(branch, '')]).toEqual([true, false, false, false])
+    const seller = who(both, ['empresa', 'filial', 'carteira'])
+    expect([await allowed(seller, `-${IDS.branch1}-${IDS.user}`), await allowed(seller, `-${IDS.branch1}-none`), await allowed(seller, `-${IDS.branch1}-all`), await allowed(seller, `-${IDS.branch1}-${IDS.branch2}`)]).toEqual([true, true, false, false])
+    expect(await allowed(who(both, ['empresa', 'filial'], []), `-${IDS.branch1}-all`)).toBe(false)
+    for (const keys of [['funnel.view'], ['marketing.view'], ['marketing.configure', 'funnel.view']]) expect(await allowed(who(keys, ['empresa', 'filial']), `-${IDS.branch1}-all`)).toBe(false)
+  })
+
   it('canal de usuário só para o próprio usuário', async () => {
     expect(await isChannelAuthorized(auth(['vendedor']), `private-user-${IDS.user}`, deps())).toBe(true)
     expect(await isChannelAuthorized(auth(['vendedor']), 'private-user-outro', deps())).toBe(false)

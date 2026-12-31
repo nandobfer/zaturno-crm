@@ -1,5 +1,6 @@
 import { buildCompanyContext, buildSubjectAuthContext } from "@/lib/auth/context"
 import { loadViewAsTarget } from "@/lib/auth/view-as"
+import type { PermissionKey } from "@/lib/permissions/catalog"
 
 /**
  * Filiais em que o usuário pode RECEBER conversas: `null` = não elegível em nenhuma; `"global"` =
@@ -14,14 +15,19 @@ export type SellerScope = null | "global" | string[]
  * Cargos e vínculos vêm da atribuição (`users.atribuicao`, cache curto de `loadViewAsTarget`).
  */
 export async function eligibleSellerScope(companyId: string, userId: string | null | undefined): Promise<SellerScope> {
+    return receivingScope(companyId, userId, { receber: "conversations.take", ver: "conversations.view" })
+}
+
+/** Mesma regra para qualquer item distribuído: perfil ativo, acesso à empresa e as permissões de receber e de ver. */
+export async function receivingScope(companyId: string, userId: string | null | undefined, permissoes: { receber: PermissionKey; ver: PermissionKey }): Promise<SellerScope> {
     if (!userId) return null
     const target = await loadViewAsTarget(userId)
     if (!target?.ativo) return null
     const auth = buildSubjectAuthContext({ id: target.id, nome: target.nome, roles: target.roles, links: target.extra ?? [] })
-    if (!auth.can("conversations.take")) return null
+    if (!auth.can(permissoes.receber)) return null
     const ctx = buildCompanyContext(auth, { id: companyId, slug: "", nome: "", cores: { primaria: "" }, logoKey: null })
     if (!ctx) return null
-    const scope = await ctx.scope("conversations.view")
+    const scope = await ctx.scope(permissoes.ver)
     if (!scope.allowed) return null
     const filial = scope.dimensions.filial
     if (!filial || filial.kind === "global") return "global"

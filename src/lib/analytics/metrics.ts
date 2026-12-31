@@ -1,7 +1,7 @@
 import type { ProductOperation } from "./operations"
 
 type Send = "whatsapp_meta" | "whatsapp_web"
-type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
+type Operation = ProductOperation | Send | "ads_origem" | "ads_origem_retomada" | "ads_conversao" | "ads_lead_ads" | "ads_formulario" | "ads_formulario_retomada" | "ads_meta_whatsapp" | "api_read" | "api_write" | "webhook" | "mcp" | "auth"
 type Outcome = "success" | "redirect" | "rejected" | "error" | "aborted"
 /** Motivos fixos de uma oportunidade criada pelo WhatsApp ficar sem origem identificada (ZC-93). */
 const ORIGIN_ABSENCES = ["sem_metadados", "sem_autorizacao", "nao_confirmada", "anunciante_nao_confirmado", "coleta_desligada", "falha"] as const
@@ -10,6 +10,9 @@ export type OriginAbsence = (typeof ORIGIN_ABSENCES)[number]
 const CONVERSION_RESULTS = ["simulado", "bloqueado", "duplicado", "falha"] as const
 type ConversionResult = (typeof CONVERSION_RESULTS)[number]
 type ConversionOutcome = Exclude<ConversionResult, "duplicado">
+/** Formulários da Meta (ZC-96): fatos e pendências, uma vez por transição gravada. */
+const LEAD_ADS_FACTS = ["recebido", "consultado", "criado", "reaproveitado", "recuperado", "acesso", "mapeamento", "identificacao", "destino", "opt_out", "temporaria", "expirado"] as const
+export type LeadAdsFact = (typeof LEAD_ADS_FACTS)[number]
 /** Meta Ads — WhatsApp (ZC-100): categorias fixas. */
 type MetaOutcome = "aceito" | "simulado" | "aguardando" | "bloqueado" | "expirado" | "incerto" | "falha"
 const META_OUTCOMES: readonly MetaOutcome[] = ["aceito", "simulado", "aguardando", "bloqueado", "expirado", "incerto", "falha"]
@@ -43,6 +46,21 @@ export class Metrics {
     private readonly conversionFacts = new Map<ConversionResult, number>()
     private readonly conversionAttempts = new Map<ConversionOutcome, number>()
     private readonly conversionDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    private readonly leadAdsFacts = new Map<LeadAdsFact, number>()
+    private readonly leadAdsDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
+
+    countLeadAds(fact: LeadAdsFact): void {
+        this.leadAdsFacts.set(fact, (this.leadAdsFacts.get(fact) ?? 0) + 1)
+    }
+
+    observeLeadAdsDelay(seconds: number): void {
+        this.leadAdsDelay.count++
+        this.leadAdsDelay.sum += seconds
+        DELAY_LIMITS.forEach((limit, i) => {
+            if (seconds <= limit) this.leadAdsDelay.buckets[i]++
+        })
+    }
 
     private readonly meta = new Map<string, number>()
     private readonly metaDelay = { count: 0, sum: 0, buckets: DELAY_LIMITS.map(() => 0) }
@@ -157,10 +175,13 @@ export class Metrics {
         for (const result of CONVERSION_RESULTS) lines.push(`zaturno_ads_conversao_fatos_total{resultado="${result}"} ${this.conversionFacts.get(result) ?? 0}`)
         lines.push("# TYPE zaturno_ads_conversao_tentativas_total counter")
         for (const result of CONVERSION_RESULTS) if (result !== "duplicado") lines.push(`zaturno_ads_conversao_tentativas_total{modo="simulacao",resultado="${result}"} ${this.conversionAttempts.get(result) ?? 0}`)
-        const delay = "zaturno_ads_conversao_atraso_seconds"
-        lines.push(`# TYPE ${delay} histogram`)
-        DELAY_LIMITS.forEach((limit, i) => lines.push(`${delay}_bucket{le="${limit}"} ${this.conversionDelay.buckets[i]}`))
-        lines.push(`${delay}_bucket{le="+Inf"} ${this.conversionDelay.count}`, `${delay}_sum ${this.conversionDelay.sum}`, `${delay}_count ${this.conversionDelay.count}`)
+        lines.push("# TYPE zaturno_ads_lead_ads_total counter")
+        for (const fact of LEAD_ADS_FACTS) lines.push(`zaturno_ads_lead_ads_total{resultado="${fact}"} ${this.leadAdsFacts.get(fact) ?? 0}`)
+        for (const [name, delay] of [["zaturno_ads_conversao_atraso_seconds", this.conversionDelay], ["zaturno_ads_lead_ads_funil_seconds", this.leadAdsDelay]] as const) {
+            lines.push(`# TYPE ${name} histogram`)
+            DELAY_LIMITS.forEach((limit, i) => lines.push(`${name}_bucket{le="${limit}"} ${delay.buckets[i]}`))
+            lines.push(`${name}_bucket{le="+Inf"} ${delay.count}`, `${name}_sum ${delay.sum}`, `${name}_count ${delay.count}`)
+        }
         lines.push(...this.renderMeta())
         lines.push(...this.renderForms())
         const duration = "zaturno_operation_duration_seconds"
@@ -236,6 +257,19 @@ export function observeConversionAttempt(outcome: ConversionOutcome): void {
 /** Fato comercial repetido (voltar à coluna, por exemplo) que já tinha ocorrência. */
 export function observeDuplicatedFact(): void {
     measured((metrics) => metrics.countConversionFact("duplicado"))
+}
+
+export function countLeadAds(fact: LeadAdsFact): void {
+    measured((metrics) => metrics.countLeadAds(fact))
+}
+
+/** Primeira resolução comercial de uma submissão: segundos entre o recebimento e o funil. */
+export function observeLeadAdsOpportunity(criado: boolean, seconds: number): void {
+    measured((metrics) => {
+        metrics.observe("ads_lead_ads", "success", seconds)
+        metrics.countLeadAds(criado ? "criado" : "reaproveitado")
+        metrics.observeLeadAdsDelay(seconds)
+    })
 }
 
 const BLOCK_OF: Record<string, MetaBlock> = {

@@ -45,6 +45,7 @@ const MARKETING = "/{empresa}/configuracoes/marketing"
 const MARKETING_SITES = "/{empresa}/configuracoes/marketing/sites"
 const MARKETING_LINKS = "/{empresa}/configuracoes/marketing/links"
 const MARKETING_CONVERSIONS = "/{empresa}/configuracoes/marketing/conversoes"
+const MARKETING_LEAD_ADS = "/{empresa}/configuracoes/marketing/formularios-meta"
 const MARKETING_META = "/{empresa}/configuracoes/marketing/meta-whatsapp"
 const MARKETING_POLICY = "/administracao/integracoes/{id}"
 const AI_COSTS = "/administracao/integracoes/ia/custos"
@@ -151,6 +152,10 @@ export const GUIDE_TARGETS: readonly GuideTargetDef[] = [
     { id: "marketing.sites", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › lista de sites", permissoes: ["marketing.view", "marketing.configure"] },
     { id: "marketing.site-novo", rota: MARKETING_SITES, caminho: "Configurações › Marketing › Sites e formulários › botão Novo site", permissoes: ["marketing.configure"] },
     { id: "marketing.link-gerador", rota: MARKETING_LINKS, caminho: "Configurações › Marketing › Gerador de links › parâmetros e prévia", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-paginas", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › páginas conectadas", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-conectar", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › botão Conectar página", permissoes: ["marketing.configure"] },
+    { id: "marketing.meta-formularios", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › formulários", permissoes: ["marketing.view", "marketing.configure"] },
+    { id: "marketing.meta-recebimentos", rota: MARKETING_LEAD_ADS, caminho: "Configurações › Marketing › Formulários da Meta › recebimentos", permissoes: ["marketing.view"] },
     { id: "marketing.prazos", rota: MARKETING_POLICY, caminho: "Integrações › Marketing › prazos de autorização e retenção", permissoes: ["integrations.marketing.view"] },
     { id: "garimpeiro.ativo", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › interruptor e pendências para ligar", permissoes: ["garimpeiro.view"] },
     { id: "garimpeiro.criterios", rota: GARIMPEIRO, caminho: "Configurações › Agente Garimpeiro › Empresa alvo ideal › critérios e pesos", permissoes: ["garimpeiro.view"] },

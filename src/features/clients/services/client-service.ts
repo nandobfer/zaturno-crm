@@ -1,6 +1,7 @@
 import { assertCanAdd, notifyTotalChanged } from "@/features/company-plan/services/plan-limits"
 import { Types, type ClientSession } from "mongoose"
 import { dbConnect } from "@/lib/db"
+import { writeWith, type JoinedWrite } from "@/lib/db/joined-write"
 import { inTransaction } from "@/lib/db/transaction"
 import { Branch } from "@/lib/db/models/Branch"
 import { Client, type IClient } from "@/lib/db/models/Client"
@@ -414,7 +415,7 @@ export async function registerClient(ctx: CompanyContext, input: ClientData, opt
     return client.toObject() as IClient
 }
 
-export async function updateClient(ctx: CompanyContext, clientId: string, update: ClientUpdate): Promise<ClientDetailDto> {
+export async function updateClient(ctx: CompanyContext, clientId: string, update: ClientUpdate, options: { juntoCom?: JoinedWrite } = {}): Promise<ClientDetailDto> {
     await dbConnect()
     const { campos: camposInput, ...input } = update
     const current = await findScopedClient(ctx, clientId)
@@ -485,7 +486,7 @@ export async function updateClient(ctx: CompanyContext, clientId: string, update
     if (input.razaoSocial !== undefined || next.razaoSocial !== current.razaoSocial) $set.razaoSocial = next.razaoSocial
     if (razaoSocialDaFantasia !== (current.razaoSocialDaFantasia === true)) $set.razaoSocialDaFantasia = razaoSocialDaFantasia
     try {
-        await Client.updateOne({ _id: current._id, companyId: ctx.companyId }, { $set, ...historyPush, _auditContext: createAuditContext(ctx.auth.authId) })
+        await writeWith(options.juntoCom, async (...write) => Client.updateOne({ _id: current._id, companyId: ctx.companyId }, { $set, ...historyPush, _auditContext: createAuditContext(ctx.auth.authId) }, ...write))
     } catch (error) {
         if (isDuplicateKey(error)) throw duplicateDocument()
         throw error

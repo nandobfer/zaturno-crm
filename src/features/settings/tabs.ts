@@ -82,6 +82,7 @@ export const MARKETING_SETTINGS_TABS = [
     { id: "sites", label: "Sites e formulários" },
     { id: "links", label: "Gerador de links" },
     { id: "meta-whatsapp", label: "Meta Ads — WhatsApp" },
+    { id: "formularios-meta", label: "Formulários da Meta" },
 ] as const satisfies readonly ScreenTab[]
 export type MarketingSettingsSubTab = (typeof MARKETING_SETTINGS_TABS)[number]["id"]
 

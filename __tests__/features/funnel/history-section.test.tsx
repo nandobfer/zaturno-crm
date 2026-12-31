@@ -16,6 +16,7 @@ vi.mock('@/features/funnel/hooks/useFunnel', () => ({
       event({ id: 'e1', caminho: 'arrastar', de: 'venda_quente', para: 'lead', userId: 'u1', userNome: 'Ana', justificativa: 'Cliente pediu para esperar' }),
       event({ id: 'e2' }),
       event({ id: 'e3', de: 'lead', para: 'venda_quente', caminho: 'campanha', em: '2026-11-05T15:00:00Z' }),
+      event({ id: 'e4', caminho: 'meta_lead_ads', em: '2026-11-06T15:00:00Z' }),
     ],
   }),
 }))
@@ -30,7 +31,8 @@ describe('histórico do lead', () => {
     render(<HistorySection leadId="l1" />)
     expect(screen.getByText('Justificativa: “Cliente pediu para esperar”')).toBeTruthy()
     expect(screen.getByText('Manual com justificativa')).toBeTruthy()
-    expect(screen.getAllByText('Automático')).toHaveLength(2)
+    expect(screen.getAllByText('Automático')).toHaveLength(3)
+    expect(screen.getByText(/por formulário da Meta/)).toBeTruthy()
     expect(screen.getByText(/Ana · arrastando o card/)).toBeTruthy()
   })
 })

@@ -43,6 +43,7 @@ das campanhas está em `campaigns.md`, "Disparo".
 | `embeddedSignupConfigId` | texto (dígitos) | `1471217707689297` | "Config ID do Cadastro incorporado": `config_id` do `FB.login` (configuração do Login do Facebook para Empresas) |
 | `webhookVerifyToken` (segredo) | — | obrigatório | `hub.verify_token` do handshake do webhook |
 | `zaturnoAppSecret` (segredo) | — | — | `client_secret` da troca do code do Cadastro incorporado; valida a assinatura de eventos que não citam número cadastrado |
+| `leadAdsConfigId`, `leadAdsVerifyToken` (segredo) | — | — | Formulários da Meta (`marketing-lead-ads.md`); não afetam o WhatsApp |
 
 O Cadastro incorporado fica disponível com App ID (só dígitos), App Secret e Config ID preenchidos
 (`embedded-signup/config.ts`); só App ID, Config ID e versão do SDK saem para o navegador.

@@ -4,7 +4,7 @@ import { Conversation } from "@/lib/db/models/Conversation"
 import type { ILead } from "@/lib/db/models/Lead"
 import { Lead } from "@/lib/db/models/Lead"
 import { MarketingConsent, type IMarketingConsent } from "@/lib/db/models/MarketingConsent"
-import type { IContact } from "@/lib/db/models/Contact"
+import { Contact, type IContact } from "@/lib/db/models/Contact"
 import { Message } from "@/lib/db/models/Message"
 import { User } from "@/lib/db/models/User"
 import { DomainError, fieldDomainError } from "@/lib/auth/company-route"
@@ -32,6 +32,14 @@ const CONSENT_AUDIT_ENTITY = "MarketingAutorizacao"
 
 export async function loadConsents(companyId: string, contactId: Types.ObjectId, finalidade?: ConsentPurpose, session?: ClientSession): Promise<IMarketingConsent[]> {
     return (await MarketingConsent.find({ companyId: new Types.ObjectId(companyId), contactId, ...(finalidade ? { finalidade } : {}) }, null, { session }).lean()) as IMarketingConsent[]
+}
+
+/**
+ * Toda gravação de manifestação e a associação que depende dela passam pelo contato, na mesma transação: gravar o mesmo
+ * documento faz a segunda falhar, refazer e enxergar a primeira. Sem isto, uma recusa e uma autorização novas não se veem.
+ */
+export async function lockContactConsents(companyId: string, contactId: Types.ObjectId, session?: ClientSession): Promise<void> {
+    await Contact.updateOne({ _id: contactId, companyId: new Types.ObjectId(companyId) }, { $inc: { marketingRevisao: 1 } }, { session, timestamps: false })
 }
 
 /** Encerramento com a retenção do comprovante pela política em vigor na data em que a autorização terminou. */
@@ -140,6 +148,7 @@ export async function registerConsent(ctx: CompanyContext, contactId: string, in
 
     const _id = new Types.ObjectId()
     const { leads, encerradas, consentIds } = await inTransaction(async (session) => {
+        await lockContactConsents(ctx.companyId, contact._id, session)
         await MarketingConsent.create(
             [
                 {
@@ -183,7 +192,10 @@ export async function revokeConsent(ctx: CompanyContext, contactId: string, fina
     assertMarketing(ctx, "marketing.consent")
     const contact = await findMarketingContact(ctx, contactId)
     const policy = await getRetentionPolicy()
-    const ended = await inTransaction((session) => endAuthorizations({ companyId: ctx.companyId, contactId: contact._id, finalidade, ate: now, em: now, por: ctx.auth.userId, policy }, session))
+    const ended = await inTransaction(async (session) => {
+        await lockContactConsents(ctx.companyId, contact._id, session)
+        return endAuthorizations({ companyId: ctx.companyId, contactId: contact._id, finalidade, ate: now, em: now, por: ctx.auth.userId, policy }, session)
+    })
     if (ended.ids.length === 0) throw new DomainError(409, "Não há autorização para revogar nesta finalidade.", "CONSENT_NOT_ACTIVE")
     await recordAudit({
         companyId: ctx.companyId,
