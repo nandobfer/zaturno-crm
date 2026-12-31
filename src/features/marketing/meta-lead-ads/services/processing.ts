@@ -38,11 +38,17 @@ type Outcome = { estado: ReceiptState; motivo: ReceiptReason; campos?: string[] 
 
 const DUE = { returnDocument: "after", sort: { proximaEm: 1 } } as const
 
+/** Novos e retomadas se alternam a cada reserva, também entre execuções: muito movimento em um não deixa o outro sem vez. */
+let retomadaPrimeiro = false
+
 async function claim(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<IMarketingMetaReceipt | null> {
     const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, ...recoverableReceipts(await getRetentionPolicy(), now), leadgenId: { $ne: null } }
     const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
-    const fresh = await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: null }, { $set: { ...reserve, estado: "processando" }, $inc: { tentativas: 1 } }, DUE).lean()
-    return (fresh ?? (await MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: { $ne: null } }, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean())) as IMarketingMetaReceipt | null
+    const fresh = () => MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: null }, { $set: { ...reserve, estado: "processando" }, $inc: { tentativas: 1 } }, DUE).lean()
+    const resumed = () => MarketingMetaReceipt.findOneAndUpdate({ ...due, leadId: { $ne: null } }, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean()
+    const [first, second] = retomadaPrimeiro ? [resumed, fresh] : [fresh, resumed]
+    if (!id) retomadaPrimeiro = !retomadaPrimeiro
+    return ((await first()) ?? (await second())) as IMarketingMetaReceipt | null
 }
 
 /**
@@ -68,16 +74,15 @@ async function settleLink(receipt: IMarketingMetaReceipt): Promise<boolean> {
     }
 }
 
-/** Vínculos por concluir de quem não passa mais por `claim`: ficha pronta, prazo encerrado ou dados eliminados. */
-async function settleLinks(now: Date, { id, deadline = Infinity }: { id?: IMarketingMetaReceipt["_id"]; deadline?: number } = {}): Promise<void> {
+/** O próximo vínculo por concluir de quem não passa mais por `claim`: ficha pronta, prazo encerrado ou dados eliminados. `false` = nenhum. */
+async function settleNextLink(now: Date, id?: IMarketingMetaReceipt["_id"]): Promise<boolean> {
     const due = { ...(id ? { _id: id } : {}), proximaEm: { $lte: now }, vinculoContatoId: { $ne: null }, $or: [{ leadgenId: null }, overdueReceipts(await getRetentionPolicy(), now)] }
-    for (let done = 0; done < LEAD_ADS.lote && Date.now() < deadline; done++) {
-        const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
-        const receipt = (await MarketingMetaReceipt.findOneAndUpdate(due, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean()) as IMarketingMetaReceipt | null
-        if (!receipt) return
-        const settled = await settleLink(receipt)
-        await release(receipt, { proximaEm: settled ? null : nextAttempt(receipt.tentativas, now) })
-    }
+    const reserve = { token: randomUUID(), proximaEm: new Date(now.getTime() + LEAD_ADS.reservaMs) }
+    const receipt = (await MarketingMetaReceipt.findOneAndUpdate(due, { $set: reserve, $inc: { tentativas: 1 } }, DUE).lean()) as IMarketingMetaReceipt | null
+    if (!receipt) return false
+    const settled = await settleLink(receipt)
+    await release(receipt, { proximaEm: settled ? null : nextAttempt(receipt.tentativas, now) })
+    return true
 }
 
 /** Solta a reserva; `false` = outro executor (ou um cancelamento) já mudou o recebimento. */
@@ -306,12 +311,14 @@ async function drain(): Promise<number> {
     const deadline = Date.now() + LEAD_ADS.orcamentoMs
     let done = 0
     while (done < LEAD_ADS.lote && Date.now() < deadline) {
+        // Um de cada: a consulta à Meta pode gastar o tempo todo da execução, e o vínculo não pode depender do que sobrar.
+        const linked = await settleNextLink(new Date())
         const receipt = await claim(new Date())
-        if (!receipt) break
+        if (!receipt && !linked) break
+        if (!receipt) continue
         await processReceipt(receipt, new Date())
         done += 1
     }
-    await settleLinks(new Date(), { deadline })
     return done
 }
 
@@ -326,7 +333,7 @@ export function runLeadAdsQueue(): Promise<number> {
 export async function processReceiptById(id: IMarketingMetaReceipt["_id"], now = new Date()): Promise<void> {
     const receipt = await claim(now, id)
     if (receipt) await processReceipt(receipt, now)
-    else await settleLinks(now, { id })
+    else await settleNextLink(now, id)
 }
 
 export const kickLeadAdsQueue = () => runAfterResponse("lead-ads", runLeadAdsQueue)

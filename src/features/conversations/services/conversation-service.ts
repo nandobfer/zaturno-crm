@@ -334,7 +334,8 @@ export async function settleContactLink(ctx: CompanyContext, contactId: Types.Ob
     const client = contact?.clientId ? ((await Client.findOne({ _id: contact.clientId, companyId: ctx.companyId }).lean()) as IClient | null) : null
     if (!client) return
     const linked = { companyId: ctx.companyId, contactId, clientId: client._id }
-    const conversations = (await Conversation.find(linked).select("_id").lean()) as Pick<IConversation, "_id">[]
+    // A primeira conversa com responsável leva a carteira: vale a de mensagem mais recente, como no vínculo pelo Atendimento.
+    const conversations = (await Conversation.find(linked).sort({ ultimaMensagemEm: -1, _id: -1 }).select("_id").lean()) as Pick<IConversation, "_id">[]
     for (const { _id } of conversations) await applyPortfolioOnLink(ctx, _id, client)
     const sent: boolean[] = []
     for (const conversation of (await Conversation.find(linked).lean()) as IConversation[]) {

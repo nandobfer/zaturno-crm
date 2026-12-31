@@ -57,6 +57,7 @@ import { linkContact } from '@/features/conversations/services/conversation-serv
 import { runConversionsRoutine } from '@/features/marketing/conversions/services/conversion-processor'
 import { registerConsent } from '@/features/marketing/services/consent-service'
 import { FACTORY_POLICY } from '@/features/marketing/utils/expiration'
+import { LEAD_ADS } from '@/features/marketing/meta-lead-ads/constants'
 import { configureForm, getForm, listForms, simulateForm } from '@/features/marketing/meta-lead-ads/services/form-service'
 import { eraseContactMarketing } from '@/features/marketing/services/privacy-service'
 import { storeSubmission } from '@/features/marketing/meta-lead-ads/services/intake-service'
@@ -533,6 +534,48 @@ describe.skipIf(!URI)('formulários da Meta no MongoDB real', () => {
     expect(await linkTrace(conversation, stopped.leadId)).toEqual({ vinculada: true, pilulas: 1, eventos: 1, avisou: true })
     expect((await Client.findOne().lean())!.vendedorId).toEqual((await Conversation.findById(conversation).lean())!.responsavelId)
     expect(await MarketingMetaReceipt.findById(stopped._id).lean()).toMatchObject({ vinculoContatoId: null, proximaEm: null, leadgenId: null })
+  })
+
+  it.each([
+    ['ficha pronta', 1],
+    ['à espera da Meta', 2],
+  ])('Meta lenta e formulários novos ocupando todo o tempo da fila não deixam o vínculo sem vez (%s)', async (momento, rodadas) => {
+    const { conversation } = await seedLink()
+    const spy = momento === 'ficha pronta' ? failOnce(Client, 'updateOne', (_: unknown, update: { $set?: object }) => Boolean(update?.$set && 'vendedorId' in update.$set)) : fichaFails()
+    const stopped = await deliver('1')
+    spy.mockRestore()
+    expect(stopped.vinculoContatoId).not.toBeNull()
+    expect(Boolean(stopped.leadgenId)).toBe(momento !== 'ficha pronta')
+    for (const id of ['2', '3', '4']) await notify(id)
+    await MarketingMetaReceipt.updateMany({ _id: { $ne: stopped._id } }, { $set: { proximaEm: new Date(0) } })
+    await MarketingMetaReceipt.updateOne({ _id: stopped._id }, { $set: { proximaEm: new Date(1) } })
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+    try {
+      // Cada consulta gasta, sozinha, o tempo todo de uma execução.
+      mocks.read.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + LEAD_ADS.orcamentoMs + 1000)
+        return submission({ full_name: 'Bia', phone: '41988887777' })
+      })
+      for (let i = 0; i < rodadas; i++) expect(await runLeadAdsQueue()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await MarketingMetaReceipt.countDocuments({ leadId: null })).toBeGreaterThan(0)
+    expect((await MarketingMetaReceipt.findById(stopped._id).lean())!.vinculoContatoId).toBeNull()
+    expect((await Client.findOne().lean())!.vendedorId).toEqual((await Conversation.findById(conversation).lean())!.responsavelId)
+  })
+
+  it.each([
+    ['a da mensagem mais recente', 60_000],
+    ['no empate, sempre a mesma', 0],
+  ])('contato com conversas de responsáveis diferentes: a carteira segue %s, e não a ordem do banco', async (_, diferenca) => {
+    const { contact, conversation } = await seedLink()
+    const antiga = new Date(Date.now() - 3_600_000)
+    await Conversation.updateOne({ _id: conversation }, { $set: { ultimaMensagemEm: antiga } })
+    const responsavelId = new Types.ObjectId()
+    await Conversation.collection.insertOne({ _id: new Types.ObjectId(), companyId, contactId: contact, clientId: null, whatsappNumberId: new Types.ObjectId(), responsavelId, filialId: null, naoLidas: [], ultimaMensagemEm: new Date(antiga.getTime() + diferenca) } as never)
+    await deliver('1')
+    expect((await Client.findOne().lean())!.vendedorId).toEqual(responsavelId)
   })
 
   it.each(['primeira tentativa', 'retomada'])('vendedor atribuído pela equipe entre a leitura e a gravação da carteira é preservado (na %s)', async (momento) => {
